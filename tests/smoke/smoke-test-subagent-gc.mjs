@@ -8,7 +8,7 @@
  * 覆盖:
  *   G1  parseSessionHead:取首帧 header 与 subagent descriptor
  *   G2  isPluginOneShotSubagent:插件 one-shot 子代理 → hit
- *   G3  判据:continuable 子代理不回收(可续聊)
+ *   G3  判据:无可信终态的 continuable 子代理和未知 mode 保留
  *   G4  判据:非插件 label 不回收(用户/主代理的委派)
  *   G5  判据:普通会话(origin!=='subagent')不回收
  *   G6  判据:缺少 parentSession 不回收
@@ -18,10 +18,12 @@
  *   G10 recycleSessions:apply 移动会话目录 + 投影缓存,普通会话原样保留
  *   G11 备份目录同名冲突 → 跳过(不覆盖)
  *   G12 多帧 zstd 全量解码 + 坏文件不抛错
+ *   G14 真实派发/巡检入口、跨重启终态、运行中及重试竞态
  */
 
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, stat } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, stat, rename, utimes } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { zstdCompressSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -35,6 +37,168 @@ import {
   scanPluginSubagentSessions,
   recycleSessions,
 } from '../../lib/subagent-gc.js'
+
+async function exerciseHostEntrypoints() {
+  const home = await mkdtemp(path.join(tmpdir(), 'dam-subagent-gc-host-'))
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  const { MemoryEngine, flushDiagnostics } = await import('../lib/audit-engine.mjs')
+  const old = new Date(Date.now() - 4 * 24 * 3600 * 1000)
+  const parent = { session: { id: 'session-parent', header: { cwd: home } }, ctx: { get() {} } }
+  const label = 'auto-memory-short-summarize-g01'
+  const fixtures = new Map()
+  const leases = new Set()
+  const occupied = new Set()
+  const deferredAtOpen = new Map()
+  const opened = new Map()
+  const persistence = {
+    async stat(id) {
+      const fixture = fixtures.get(id)
+      if (!fixture) return undefined
+      const file = await stat(fixture.file, { bigint: true }).catch(() => null)
+      if (!file) return undefined
+      return { header: fixture.header, formatStatus: 'current', location: { kind: 'jsonl', path: fixture.file },
+        revision: [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(':') }
+    },
+    async open(id, access) {
+      assert.equal(access, 'write')
+      const count = (opened.get(id) || 0) + 1
+      opened.set(id, count)
+      if (leases.has(id) || occupied.has(id) || deferredAtOpen.get(id) === count) {
+        throw Object.assign(new Error('writer already active'), { name: 'SessionAlreadyOwnedError' })
+      }
+      const fixture = fixtures.get(id)
+      assert.ok(fixture)
+      leases.add(id)
+      return { id, access, header: fixture.header, inheritedEventCount: 0,
+        read: async () => ({ events: fixture.events }), close: async () => { leases.delete(id) } }
+    },
+  }
+  const createFixture = async (opts = {}) => {
+    const id = opts.id || randomUUID()
+    const messageId = 'message-' + id
+    const header = subHeader(id, opts.parent || parent.session.id, { version: 4 })
+    const events = [descriptor(opts.label || label, 'continuable'),
+      { type: 'agent/inbox/spliced', data: { inserted: [{ id: messageId }] } },
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { id: 'context', source: { kind: 'runtime-context' } } },
+      { type: 'user/message', data: { id: messageId, source: { kind: 'user' } } },
+      { type: 'turn/end', data: { turn: 1 } },
+    ]
+    if (opts.followup) events.push({ type: 'agent/inbox/spliced', data: { inserted: [{ id: 'followup' }] } })
+    const dir = await makeSession(path.join(home, 'sessions'), WS, id, [header, ...events])
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    await rename(path.join(dir, 'session.jsonl.zstd'), file)
+    await utimes(file, old, old)
+    const fixture = { id, messageId, header, events, dir, file }
+    fixtures.set(id, fixture)
+    return fixture
+  }
+  const makeEngine = (service = persistence) => {
+    const engine = new MemoryEngine()
+    engine.config = { subagentGcEnabled: true, subagentGcKeepDays: 3 }
+    engine.configLoaded = true
+    engine._ctxRef = { get: name => name === 'sessionPersistence' ? service : undefined }
+    engine._workbenchReady = true
+    engine._workbenchParent = parent
+    engine._readWorkbench = async () => ({})
+    engine.wbOwnerOf = () => 'current'
+    engine._wbTokenOf = () => ''
+    engine.bumpGenFor = async () => {}
+    return engine
+  }
+  const run = async (engine, fixture, result = () => Promise.resolve({ output: [{ type: 'text', text: 'done' }], stopReason: 'completed' })) => {
+    const cleaned = Promise.withResolvers()
+    const actualCleanup = engine.recycleSubagentSession.bind(engine)
+    engine.recycleSubagentSession = async (...args) => {
+      try { cleaned.resolve(await actualCleanup(...args)) } catch (error) { cleaned.reject(error) }
+    }
+    engine._subagents = { list: () => ['spawn'], startActivation: async request => {
+      assert.equal(request.parent, parent)
+      return { childId: fixture.id, messageId: fixture.messageId, result: result(), dispose() {} }
+    } }
+    assert.equal(await engine.runSubagent('fixture', 'auto-memory-summarize', parent), 'done')
+    const signal = AbortSignal.timeout(2000)
+    const guard = new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('receipt cleanup did not run')), { once: true }))
+    return Promise.race([cleaned.promise, guard])
+  }
+  const exists = file => stat(file).then(() => true, () => false)
+  try {
+    const engine = makeEngine()
+    const owned = await createFixture()
+    const sameLabel = await createFixture()
+    const otherParent = await createFixture({ parent: 'ordinary-parent' })
+    deferredAtOpen.set(owned.id, 2)
+    const immediate = await run(engine, owned)
+    assert.equal(immediate.reason, 'session-active')
+    assert.equal(await exists(owned.file), true)
+    const proofFile = path.join(home, 'subagent-gc-backup', '_terminal', owned.id + '.json')
+    const proof = JSON.parse(await readFile(proofFile, 'utf8'))
+    assert.deepEqual(Object.keys(proof).sort(), ['fingerprint', 'id', 'log', 'parent', 'version', 'workspace'])
+    assert.equal(proof.id, owned.id)
+    assert.equal(proof.parent, parent.session.id)
+    assert.equal(proof.workspace, WS)
+
+    const restartedWithoutHost = makeEngine({})
+    const noHost = await restartedWithoutHost.subagentGcSweep(true)
+    assert.equal(noHost.recycled, 0)
+    assert.equal(await exists(owned.file), true)
+    const restarted = makeEngine()
+    occupied.add(owned.id)
+    assert.equal((await restarted.subagentGcSweep(true)).recycled, 0)
+    assert.equal(await exists(owned.file), true)
+    occupied.delete(owned.id)
+    assert.equal((await restarted.subagentGcSweep(true)).recycled, 1)
+    assert.equal(await exists(owned.file), false)
+    assert.equal(await exists(path.join(home, 'subagent-gc-backup', WS, owned.id, path.basename(owned.file))), true)
+    assert.equal(await exists(sameLabel.file), true)
+    assert.equal(await exists(otherParent.file), true)
+    ok('G14 真实派发身份跨重启回收，宿主不可用/占用及同标签会话保留', true)
+
+    const followed = await createFixture({ followup: true })
+    const followedResult = await run(makeEngine(), followed)
+    assert.equal(followedResult.reason, 'unverified-session')
+    assert.equal(await exists(followed.file), true)
+    ok('G14 记录终态前已经收到的继续任务不回收', true)
+
+    for (const change of ['log', 'lease', 'proof', 'dispose']) {
+      const recovering = makeEngine()
+      const retrying = await createFixture()
+      deferredAtOpen.set(retrying.id, 2)
+      await run(recovering, retrying)
+      const options = recovering.subagentGcOptionsPre()
+      const scanned = await scanPluginSubagentSessions(options)
+      let renameAttempts = 0
+      const moved = await recycleSessions({ ...options, candidates: scanned.candidates.filter(c => c.sessionId === retrying.id), apply: true,
+        rename: async () => {
+          assert.equal(leases.has(retrying.id), true, 'rename is covered by the DSH write lease')
+          renameAttempts++
+          throw Object.assign(new Error('intermittent Windows lock'), { code: 'EPERM' })
+        },
+        sleep: async () => {
+          assert.equal(leases.has(retrying.id), false)
+          if (change === 'log') {
+            const bytes = await readFile(retrying.file)
+            await writeFile(retrying.file, Buffer.concat([bytes, zstdCompressSync(Buffer.from('{}\n'))]))
+            await utimes(retrying.file, old, old)
+          } else if (change === 'lease') occupied.add(retrying.id)
+          else if (change === 'proof') await rm(path.join(options.backupRoot, '_terminal', retrying.id + '.json'))
+          else recovering._disposed = true
+        },
+      })
+      assert.equal(renameAttempts, 1)
+      assert.equal(moved.moved.length, 0)
+      assert.equal(moved.skipped[0]?.reason, { log: 'log-changed', lease: 'session-active', proof: 'terminal-proof-changed', dispose: 'disabled' }[change])
+      assert.equal(await exists(retrying.file), true)
+    }
+    ok('G14 rename 重试重新检查终态、日志、写租约与卸载状态', true)
+  } finally {
+    await flushDiagnostics()
+    if (previous === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previous
+    await rm(home, { recursive: true, force: true })
+  }
+}
 
 let pass = 0
 let fail = 0
@@ -100,7 +264,9 @@ try {
   const base = { labelPrefix: PLUGIN_LABEL_PREFIX, keepMs: 0, now: Date.now(), mtimeMs: 1 }
   ok('G2 插件 one-shot 子代理 → hit', isPluginOneShotSubagent(head, base).hit === true)
   ok('G3 continuable 子代理不回收', isPluginOneShotSubagent(
-    { header: head.header, descriptor: descriptor('auto-memory-summarize', 'continuable') }, base).hit === false)
+    { header: head.header, descriptor: { ...head.descriptor, mode: 'continuable' } }, base).reason === 'continuable')
+  ok('G3b 未知 mode 保留', isPluginOneShotSubagent(
+    { header: head.header, descriptor: { ...head.descriptor, mode: 'mystery-mode' } }, base).reason === 'unknown-mode')
   ok('G4 非插件 label 不回收', isPluginOneShotSubagent(
     { header: head.header, descriptor: descriptor('Research official Mem0 sources', 'one-shot') }, base).hit === false)
   ok('G5 普通会话不回收', isPluginOneShotSubagent(
@@ -176,6 +342,7 @@ try {
   const scan2 = await scanPluginSubagentSessions({ sessionsRoot: root, labelPrefix: PLUGIN_LABEL_PREFIX, keepMs: 0 })
   ok('G12 坏文件不抛错且不产生候选', scan2.candidates.length === 0 && (scan2.reasons['no-header'] || 0) >= 1, JSON.stringify(scan2.reasons))
   ok('G12 空目录/缺文件也容错', typeof scan2.reasons === 'object')
+  await exerciseHostEntrypoints()
 } catch (e) {
   fail++
   console.log('  FAIL - 未捕获异常: ' + (e && e.stack ? e.stack : e))
