@@ -21,7 +21,7 @@
 [data-iter5] .i5-summary-works>section{border-top:1px solid var(--i5-hair);padding:16px 0;}
 [data-iter5] .i5-summary-works h3{font-size:calc(15px * var(--dam-user-scale,1));margin:0;}
 [data-iter5] .i5-dialog:has(.i5-native-summary-dialog){width:min(800px,100%);}
-[data-dam-theme] [data-native-continuation]{position:fixed;right:16px;bottom:16px;z-index:2147483200;width:min(500px,calc(100vw - 32px));box-sizing:border-box;}
+[data-dam-theme] [data-native-continuation]{position:fixed;right:16px;top:72px;bottom:auto;z-index:2147483200;width:min(500px,calc(100vw - 32px));max-height:max(0px,calc(100dvh - 144px));overflow:auto;box-sizing:border-box;}
 [data-dam-theme] [data-native-continuation=confirm]{width:min(680px,calc(100vw - 32px))!important;}
 [data-dam-theme] .i5-continuation-heading{display:flex;gap:12px;align-items:center;padding-bottom:16px;border-bottom:1px solid var(--i5-line);}
 [data-dam-theme] .i5-continuation-heading>svg{color:var(--i5-blue);flex:none;}
@@ -160,8 +160,8 @@
 [data-dam-theme] :is([data-native-dialog=notice],[data-native-dialog=welcomeBack]){width:100%!important;}
 [data-dam-theme] [data-native-dialog=summary]{width:min(800px,calc(100vw - 32px))!important;}
 [data-dam-theme] [data-native-dialog] [data-dam-btn]{padding:8px 16px;min-height:36px;border-radius:7px!important;}
-[data-dam-theme] [data-dam-autocont]{background:linear-gradient(180deg,var(--i5-face) 0%,color-mix(in srgb,var(--i5-face) 96%,var(--i5-bg)) 60%)!important;color:var(--i5-text)!important;padding:20px!important;border:1px solid var(--i5-line)!important;border-radius:14px!important;box-shadow:0 16px 48px color-mix(in srgb,var(--i5-text) 18%,transparent),inset 0 1px 0 color-mix(in srgb,var(--i5-on-accent) 60%,transparent)!important;backdrop-filter:none!important;font-family:inherit!important;font-size:calc(14px * var(--dam-user-scale,1))!important;line-height:1.7!important;max-height:calc(100dvh - 32px);overflow:auto;}
-[data-dam-theme] [data-dam-autocont]:has([data-dam-autocont-confirm]){width:620px;max-width:calc(100vw - 32px)!important;right:50%!important;bottom:50%!important;transform:translate(50%,50%);}
+[data-dam-theme] [data-dam-autocont]{background:linear-gradient(180deg,var(--i5-face) 0%,color-mix(in srgb,var(--i5-face) 96%,var(--i5-bg)) 60%)!important;color:var(--i5-text)!important;padding:20px!important;border:1px solid var(--i5-line)!important;border-radius:14px!important;box-shadow:0 16px 48px color-mix(in srgb,var(--i5-text) 18%,transparent),inset 0 1px 0 color-mix(in srgb,var(--i5-on-accent) 60%,transparent)!important;backdrop-filter:none!important;font-family:inherit!important;font-size:calc(14px * var(--dam-user-scale,1))!important;line-height:1.7!important;}
+[data-dam-theme] [data-dam-autocont]:has([data-dam-autocont-confirm]){width:620px;max-width:calc(100vw - 32px)!important;top:auto!important;right:50%!important;bottom:50%!important;transform:translate(50%,50%);}
 /* ★#283（2026-10-08）：弹窗族补 `box-sizing:border-box`。全局 reset 的唯一形态是
  *   `[data-iter5] *{box-sizing:border-box}`，而 DialogHost 挂载链（client.js:17047 → Iter5Surface）
  *   返回的节点只带 data-dam-theme / data-i5-style / data-deep、**不带 data-iter5** ⇒ reset 够不到；

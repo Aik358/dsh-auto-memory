@@ -705,7 +705,8 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 //   生成区与源一致、手写区未被触碰 ⇒ **有意演进，非意外污染**。按守卫报出的 actual 重钉。
 // v3.4.5 updates the client version fingerprint/release notes and #580 upgrade-wizard behavior; this suite supplies the digest.
 // v3.4.6 changes the client fingerprint and in-app release notes in the handwritten section.
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "35d2993aa8b9cee004411d9a843a60325d2b201eb0fa96a2c6f60c4204dac727", 'Reviewed native-reference entry (LF-normalized) baseline')
+// #591 adds opaque continuation colors to the handwritten legacy override.
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "78a10b677948d0a1ba2af6a2000d00f8ee77e8aadd69e1a3f88fd84309068d66", 'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。

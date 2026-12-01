@@ -145,7 +145,7 @@ console.log('[L-B1] D · 作用域：新增规则只落在 welcomeBack')
 /* ---------- E：浮层避让（★L-B2）：接续卡必须被抬到「欢迎回来」卡上方 ---------- */
 console.log('[L-B1] E · 浮层避让：接续卡在上、欢迎回来卡在下')
 {
-  const avoid = /body:has\(\[data-native-dialog-overlay=welcomeBack\]\)\s*\[data-native-continuation\]\{([^}]*)\}/.exec(overlayRaw)
+  const avoid = /body:has\(aside\.i5-native-notice\[data-native-dialog=welcomeBack\]\)\s*\[data-native-continuation\]\{([^}]*)\}/.exec(overlayRaw)
   const wbMax = /body:has\(\[data-native-continuation\]\)\s*aside\.i5-native-notice\[data-native-dialog=welcomeBack\]\{([^}]*)\}/.exec(overlayRaw)
   ok(!!avoid, 'E-1 存在「接续卡上移」避让规则（条件锚在 body:has(...) 上）')
   ok(!!wbMax, 'E-2 存在「欢迎卡高度上界」规则 ⇒ 不相交由上界保证（非估计）')
@@ -153,8 +153,9 @@ console.log('[L-B1] E · 浮层避让：接续卡在上、欢迎回来卡在下'
   const numMul = (s) => { const m = /calc\(\s*(-?[\d.]+)px\s*\*\s*var\(--dam-scale,([\d.]+)\)\)/.exec(s || 0); return m ? Number(m[1]) * Number(m[2]) : null }
   const a = numAdd(avoid && avoid[1]), m2 = numMul(wbMax && wbMax[1])
   ok(a != null && m2 != null, 'E-3 两侧数值均可解析（避让位=' + a + ' 上界=' + m2 + '）')
-  ok(a != null && m2 != null && a - m2 - 16 >= 8, 'E-4 ★方向与间隙：避让位(' + a + ') − 上界(' + m2 + ') − 16 = ' + (a - m2 - 16) + 'px ≥ 8px ⇒ 接续卡恒在欢迎卡上方且不相交')
-  ok(a != null && a > 16, 'E-5 避让位严格大于基线 16px（实测 ' + a + '）⇒ 确实被抬到上方')
+  const bottom = Number((/aside\.i5-native-notice\{[^}]*?bottom:(\d+)px/.exec(overlayRaw) || [])[1])
+  ok(a != null && m2 != null && a - m2 - bottom >= 8, 'E-4 接续卡避让位减去欢迎卡上界与底边距后保留至少 8px')
+  ok(a != null && a > bottom, 'E-5 接续卡的底边位于欢迎卡上方')
 }
 console.log('')
 console.log('[L-B1] 结果: ' + pass + ' PASS / ' + fail + ' FAIL')

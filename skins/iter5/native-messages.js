@@ -27,9 +27,91 @@
             h(UpgradeDetectEntryPre, { key: 'i5-upd-detect', style: { marginRight: 'auto', padding: '7px 12px', borderRadius: '9px', border: '1px solid var(--i5-line, rgba(128,128,128,.35))', background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: '12.5px' } }),
             h('button', { className: 'i5-primary', onClick: props.onClose }, t('gotIt')))))
     }
+    function fitAutoContinueCard(card, composerParts, welcome) {
+      var viewportHeight = card.ownerDocument.documentElement.clientHeight
+      var bottom = viewportHeight - 16
+      for (var i = 0; i < composerParts.length; i++) {
+        var rect = composerParts[i].getBoundingClientRect()
+        if (rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < viewportHeight) bottom = Math.min(bottom, rect.top - 12)
+      }
+      if (welcome) {
+        // Keep the welcome card above the composer and leave space for the continuation controls.
+        var welcomeHeight = Math.floor((bottom - 20) / 2)
+        welcome.style.bottom = Math.max(20, viewportHeight - bottom) + 'px'
+        welcome.style.maxHeight = 'min(calc(224px * var(--dam-scale,1)), ' + Math.max(0, welcomeHeight) + 'px)'
+        welcome.style.overflow = 'auto'
+        welcome.style.visibility = welcomeHeight < 56 ? 'hidden' : ''
+        if (welcomeHeight >= 56) bottom = Math.min(bottom, welcome.getBoundingClientRect().top - 12)
+      }
+      // On a short viewport, use the top gutter before taking space from the composer.
+      var top = Math.min(72, Math.max(8, bottom - 56))
+      var available = Math.max(0, Math.floor(bottom - top))
+      card.style.maxHeight = available + 'px'
+      // A bordered card cannot fit into a box smaller than its padding and border.
+      card.style.visibility = available < 42 ? 'hidden' : ''
+      if (card.getAttribute('data-native-continuation') === 'confirm' && damSkinCssFlavor() === 'iter5') {
+        card.style.removeProperty('top')
+        var half = card.getBoundingClientRect().height / 2
+        var center = Math.max(top + half, Math.min(viewportHeight / 2, bottom - half))
+        card.style.setProperty('bottom', (viewportHeight - center) + 'px', 'important')
+      } else {
+        card.style.top = top + 'px'
+        card.style.setProperty('bottom', 'auto')
+      }
+    }
+    function watchAutoContinueCard(card) {
+      var doc = card.ownerDocument
+      var view = doc.defaultView
+      var obstacles = [], frame = null, welcome = null, welcomeStyle = []
+      var resize = typeof view.ResizeObserver === 'function' ? new view.ResizeObserver(schedule) : null
+      var mount = typeof view.MutationObserver === 'function' ? new view.MutationObserver(schedule) : null
+      function restoreWelcome() {
+        welcomeStyle.forEach(function (entry) { welcome.style.setProperty(entry[0], entry[1], entry[2]) })
+      }
+      function fit() {
+        frame = null
+        var composer = Array.from(doc.querySelectorAll('[data-composer-seat],[data-composer-card]'))
+        var nextWelcome = doc.querySelector('aside.i5-native-notice[data-native-dialog=welcomeBack]')
+        if (nextWelcome !== welcome) {
+          restoreWelcome()
+          welcome = nextWelcome
+          welcomeStyle = welcome ? ['bottom', 'max-height', 'overflow', 'visibility'].map(function (name) {
+            return [name, welcome.style.getPropertyValue(name), welcome.style.getPropertyPriority(name)]
+          }) : []
+        }
+        var next = welcome ? composer.concat(welcome) : composer
+        if (resize) {
+          obstacles.forEach(function (node) { if (!next.includes(node)) resize.unobserve(node) })
+          next.forEach(function (node) { if (!obstacles.includes(node)) resize.observe(node) })
+        }
+        obstacles = next
+        fitAutoContinueCard(card, composer, welcome)
+      }
+      function schedule() { if (frame === null) frame = view.requestAnimationFrame(fit) }
+      if (resize) resize.observe(card)
+      if (mount) mount.observe(doc.body, { childList: true, subtree: true })
+      view.addEventListener('resize', schedule)
+      view.addEventListener('dam-skin-changed', schedule)
+      fit()
+      return function () {
+        if (resize) resize.disconnect()
+        if (mount) mount.disconnect()
+        if (frame !== null) view.cancelAnimationFrame(frame)
+        view.removeEventListener('resize', schedule)
+        view.removeEventListener('dam-skin-changed', schedule)
+        restoreWelcome()
+      }
+    }
     function Iter5AutoContinue(props) {
       var confirmation = props.confirmation
-      return h('section', { 'data-dam-autocont': '', 'data-native-continuation': confirmation ? 'confirm' : props.executing ? 'progress' : 'notice', role: 'region', 'aria-label': L('会话接续', 'Session continuation') },
+      var continuationCard = useRef(null)
+      var isConfirming = !!confirmation
+      var useCardLayout = React.useLayoutEffect || useEffect
+      useCardLayout(function () {
+        var card = continuationCard.current
+        if (card && card.ownerDocument.defaultView) return watchAutoContinueCard(card)
+      }, [isConfirming])
+      return h('section', { ref: continuationCard, 'data-dam-autocont': '', 'data-native-continuation': confirmation ? 'confirm' : props.executing ? 'progress' : 'notice', role: 'region', 'aria-label': L('会话接续', 'Session continuation') },
         h('header', { className: 'i5-continuation-heading' }, h(Iter5Icon, { name: 'handoff' }), h('h2', null, confirmation ? L('准备接续当前会话', 'Ready to continue this session') : props.executing ? L('正在接续', 'Continuing session') : L('接续状态', 'Continuation status')),
           h('button', { 'data-dam-autocont-close': '', 'aria-label': L('关闭交接提示', 'Dismiss handoff notice'), onClick: props.onDismiss }, h('svg', { width: 12, height: 12, viewBox: '0 0 12 12', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', 'aria-hidden': true }, h('path', { d: 'M3 3l6 6M9 3l-6 6' })))),
         confirmation ? h('div', { 'data-dam-autocont-confirm': '' },
