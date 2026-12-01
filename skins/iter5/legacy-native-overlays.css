@@ -42,7 +42,13 @@
 [data-dam-theme] .i5-native-notice>header{display:flex;gap:10px;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--i5-line,rgba(128,128,128,.25));}
 [data-dam-theme] .i5-native-notice h2{font-size:calc(16px * var(--dam-scale,1));font-weight:650;margin:0;flex:1;}
 [data-dam-theme] .i5-native-notice>footer{display:flex;gap:10px;justify-content:flex-end;align-items:center;margin-top:12px;}
-[data-dam-theme] [data-native-continuation]{box-sizing:border-box;position:fixed;right:16px;bottom:16px;z-index:2147483200;width:min(500px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:18px;border:1px solid var(--i5-line,rgba(128,128,128,.35));border-radius:14px;background:var(--i5-surface,rgba(255,255,255,.96));color:var(--i5-text,inherit);box-shadow:0 16px 48px color-mix(in srgb,var(--i5-text,#000) 18%,transparent);font-size:calc(13px * var(--dam-scale,1));line-height:1.7;}
+/* ★2026-12-01：接续卡基线由 bottom:16px 改为**顶右锚** top:72px / bottom:auto。
+ *   原因：bottom:16px 正好压住输入框右下角的发送按钮，弹卡时无法点发送。
+ *   注意 top 与 bottom **不能同时有值** —— fixed 下会拉伸成贯穿半屏的带子；
+ *   故此处显式 bottom:auto，且下方 confirm 居中规则同步补 top:auto。
+ *   上界改 calc(100dvh - 88px)：卡片自顶 72px 起算，内容长时自身滚动、不向下探到输入区。
+ */
+[data-dam-theme] [data-native-continuation]{box-sizing:border-box;position:fixed;right:16px;top:72px;bottom:auto;z-index:2147483200;width:min(500px,calc(100vw - 32px));max-height:calc(100dvh - 88px);overflow:auto;padding:18px;border:1px solid var(--i5-line,rgba(128,128,128,.35));border-radius:14px;background:var(--i5-surface,rgba(255,255,255,.96));color:var(--i5-text,inherit);box-shadow:0 16px 48px color-mix(in srgb,var(--i5-text,#000) 18%,transparent);font-size:calc(13px * var(--dam-scale,1));line-height:1.7;}
 [data-dam-theme] [data-native-continuation] *{box-sizing:border-box;}
 [data-dam-theme] [data-native-continuation=confirm]{width:min(680px,calc(100vw - 32px));}
 [data-dam-theme] .i5-continuation-heading{display:flex;gap:12px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--i5-line,rgba(128,128,128,.25));}

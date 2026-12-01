@@ -69,7 +69,11 @@ const baseCont = declOf('[data-dam-theme] [data-native-continuation]{', 'bottom'
 const baseWbBottom = declOf('aside.i5-native-notice[data-native-dialog=welcomeBack]{', 'bottom')
 const shared = declOf(':is([data-native-dialog-overlay=notice],[data-native-dialog-overlay=welcomeBack]){', 'bottom')
 console.log('   接续卡基线 bottom = ' + baseCont + ' ｜ 欢迎卡段内 bottom = ' + baseWbBottom + ' ｜ 共享规则 bottom = ' + shared)
-ok(evalLen(baseCont, 1) === 16, '2a 接续卡基线仍为 bottom:16px（实测 ' + baseCont + '）')
+// ★2026-12-01：基线由 bottom:16px 改为**顶右锚**（避让输入框发送按钮）。
+//   本判据随之钉新基线；并在同一条里断言 bottom 必须是 auto —— 只断 top 不够：
+//   top 与 bottom 同时有值会把 fixed 元素拉成贯穿屏的带子（改动过程中真实踩到）。
+const baseTop = declOf('[data-dam-theme] [data-native-continuation]{', 'top')
+ok(evalLen(baseTop, 1) === 72 && String(baseCont).trim() === 'auto', '2a ★接续卡基线为顶右锚 top:72px / bottom:auto（实测 top=' + baseTop + ' bottom=' + baseCont + '）')
 ok(baseWbBottom === null, '2b 欢迎卡段内未覆盖 bottom ⇒ 仍走共享规则（实测 ' + baseWbBottom + '）')
 ok(/px/.test(String(shared || '')), '2c 共享规则仍把欢迎卡放右下角（bottom=' + shared + '）')
 
