@@ -22,10 +22,10 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { Readable } from 'node:stream'
-import { pathToFileURL as __p2u } from 'node:url'
+import { fileURLToPath, pathToFileURL as __p2u } from 'node:url'
 const ROOT_DIR = new URL('../../', import.meta.url)
-const ROOT_IDX = new URL('lib/index.js', ROOT_DIR).pathname.replace(/^\/([A-Za-z]:)/, '$1')
-const ROOT_CL = new URL('lib/client.js', ROOT_DIR).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+const ROOT_IDX = fileURLToPath(new URL('lib/index.js', ROOT_DIR))
+const ROOT_CL = fileURLToPath(new URL('lib/client.js', ROOT_DIR))
 const IDX_PATH = process.env.IDX_PATH || ROOT_IDX
 const CL_PATH = process.env.CL_PATH || ROOT_CL
 import { apply, API, MemoryEngine } from '../lib/audit-engine.mjs'
@@ -167,7 +167,6 @@ try {
 // ══════════ E 组：变异反向验证（改回旧写法 ⇒ 必须红）══════════
 if (process.env.V3313_CHILD !== '1') {
   const { spawnSync } = await import('node:child_process')
-  const { fileURLToPath } = await import('node:url')
   const realIdx = await fs.readFile(new URL('../../lib/index.js', import.meta.url), 'utf8')
   const realCl = await fs.readFile(new URL('../../lib/client.js', import.meta.url), 'utf8')
 

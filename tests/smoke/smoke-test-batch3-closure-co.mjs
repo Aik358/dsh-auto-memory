@@ -58,6 +58,7 @@ async function run(Engine, { days = 2, response = ' (\u65e0) \n' } = {}) {
     calls.push({ prompt, label, owner });
     return response;
   };
+  engine.runSubagentOutcomePre = async (...args) => ({ kind: 'ok', text: await engine.runSubagent(...args) });
   engine.ensureBudget = async () => ({ ok: true });
   engine.appendText = async (file, text) => {
     writes.push({ file, text });

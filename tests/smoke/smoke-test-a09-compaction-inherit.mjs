@@ -52,19 +52,17 @@ console.log('[A09-1] 正路径:#429 实测形态 —— 两 preset 相同策略'
   ok(got.source === 'modelPolicy:code', '正路径⑤:source 指向命中的 modelPolicy', String(got.source))
 }
 
-console.log('[A09-2] 负路径①:真歧义 ⇒ ambiguous=true 且各字段独立取最小')
+console.log('[A09-2] 完整参数组合与歧义标记')
 {
   // 两 preset 的**生效元组**不同:0.7/32768 vs 0.6/65536
   const scanned = [
     preset('code', null, 32768, [{ provider: 'p', model: 'm', thresholdRatio: 0.7 }]),
     preset('debug', null, 65536, [{ provider: 'p', model: 'm', thresholdRatio: 0.6 }]),
   ]
-  const got = pickOfficialParamsPre(scanned, 'p', 'm')
-  ok(got.ambiguous === true, '★负路径①:生效元组不同 ⇒ 必须判歧义', JSON.stringify(got))
-  // ★保留既有取值方向:各字段**独立**取最小(ratio 最小 0.6 / headroom 最小 32768)
-  ok(got.ratio === 0.6, '负路径①:ratio 取最小(最早提示,保守方向)', String(got.ratio))
-  ok(got.headroomTokens === 32768, '负路径①:headroom 独立取最小(不被 ratio 的选择牵连)', String(got.headroomTokens))
-  ok(got.source === 'modelPolicy:code', '负路径①:source 按**生效元组**命中(0.6|32768 来自 code)', String(got.source))
+  const got = pickOfficialParamsPre(scanned, 'p', 'm', (policy) =>
+    Math.min(100000 * policy.ratio, 90000 - policy.headroomTokens))
+  ok(got.ambiguous === true, '生效元组不同则标记歧义', JSON.stringify(got))
+  eq([got.ratio, got.headroomTokens, got.source], [0.6, 65536, 'modelPolicy:debug'], '窗口和预留给定时，选择触发线最早的完整策略')
   // 对照:把其中一个字段改到与最小者相同 ⇒ 元组仍不同 ⇒ 依旧歧义(防「只看单字段」回归)
   const half = [
     preset('code', null, 32768, [{ provider: 'p', model: 'm', thresholdRatio: 0.6 }]),
@@ -129,13 +127,13 @@ console.log('[A09-5] 字段级继承链(inheritFieldPre):policy > preset > 官�
 
 console.log('[A09-6] 与宿主接线的一致性(取值方向未被改动)')
 {
-  // 「未命中 modelPolicy」分支仍取所有 preset 的最紧值 —— #429 不动这条既有语义。
+  // 未命中 modelPolicy 时，候选分别继承各自 preset 的全局值。
   const scanned = [
     preset('a', 0.7, 65536, []),
     preset('b', 0.75, 32768, []),
   ]
   const got = pickOfficialParamsPre(scanned, 'x', 'y')
-  ok(got.ratio === 0.7 && got.headroomTokens === 32768, '未命中 policy ⇒ 各字段仍独立取最紧(min)', JSON.stringify(got))
+  eq([got.ratio, got.headroomTokens, got.source], [0.7, 65536, 'preset:a'], '无窗口信息时仍返回一整组实际候选')
   ok(got.ambiguous === true, '未命中 policy 且两 preset 生效元组不同 ⇒ 标歧义')
   // 单 preset 命中 ⇒ 不歧义
   ok(pickOfficialParamsPre([preset('a', 0.7, 65536, [])], 'x', 'y').ambiguous === false, '单候选不歧义')

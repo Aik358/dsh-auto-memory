@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import { syncBuiltinESMExports } from 'node:module'
 import vm from 'node:vm'
 import { readEffectiveEmbeddingConfigPre } from '../../lib/embedding-config.js'
+import { buildPythonCandidatesPre, pythonVenvExecutablePre, PY_MANAGED_DEPS_PROBE_SCRIPT } from '../../lib/python-runtime.js'
 
 const dir = fs.mkdtempSync(path.join(tmpdir(), 'dam-python-deps-identity-'))
 const originalExec = cp.execFile
@@ -44,11 +45,19 @@ function fixture(name, config, models = true) {
   }
   const engine = { config: {}, _pyRtGeneration: 0,
     _probeWorkerHealthOnce: async () => ({ tried: true, healthSeen: true, ready: true }) }
+  const runCommand = async (_, args) => {
+    if (args[1] === 'venv') {
+      const staged = pythonVenvExecutablePre(args[2])
+      fs.mkdirSync(path.dirname(staged), { recursive: true })
+      fs.writeFileSync(staged, 'fixture interpreter')
+    }
+    return { ok: true, stdout: args.includes(PY_MANAGED_DEPS_PROBE_SCRIPT) ? 'deps-ok' : '3.11' }
+  }
   vm.runInNewContext(source.slice(start, end), { engine, Date, Map, JSON, String, Number, path,
     readEffectiveEmbeddingConfigPre, existsSync: fs.existsSync, pluginRootDir: () => '/fixture/plugin',
-    resolveDshHomePre: () => home, buildPythonCandidatesPre: () => [],
-    resolvePythonInterpreterPre: async () => ({ chosen: python, probed: [] }) })
-  return { home, file, modelDir, engine, setup: createPythonSetupPre({ dshHome: home }) }
+    resolveDshHomePre: () => home, buildPythonCandidatesPre,
+    resolvePythonInterpreterPre: async (candidates) => ({ chosen: candidates[0].path, probed: [] }) })
+  return { home, file, modelDir, engine, setup: createPythonSetupPre({ dshHome: home, runCommand }) }
 }
 
 try {
@@ -61,6 +70,7 @@ try {
     assert.notEqual(runtime.error, 'embedding 配置缺少有效 provider/modelDir', 'dependency installation must not leave a preferences-only embedding configuration')
     assert.equal(installed.configOk, true)
     assert.equal(runtime.state, 'verified-ok')
+    assert.equal(runtime.chosen, installed.venvPython, 'runtime chooses the environment published by dependency setup')
     assert.equal(runtime.modelPath, path.join(f.modelDir, 'model_int8.onnx'))
     const saved = JSON.parse(fs.readFileSync(f.file))
     assert.equal(saved.dimension, 1024)
@@ -79,7 +89,9 @@ try {
     const f = fixture('explicit-' + Object.keys(initial).join('-'), initial)
     await f.setup.detect()
     await f.setup.ensureDeps({ gpu: true })
-    assert.deepEqual(JSON.parse(fs.readFileSync(f.file)), { ...initial, gpu: true }, 'explicit engine identity must not be replaced by dependency installation')
+    const { managedPythonVenv, ...saved } = JSON.parse(fs.readFileSync(f.file))
+    assert.match(managedPythonVenv, /^venv-[0-9a-f]{24}$/)
+    assert.deepEqual(saved, { ...initial, gpu: true }, 'explicit engine identity must not be replaced by dependency installation')
   }
   const corrupt = fixture('corrupt', '{broken')
   await corrupt.setup.detect()

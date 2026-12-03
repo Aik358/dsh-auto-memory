@@ -123,14 +123,14 @@ const waterIdx = idxSrc.indexOf("kind: 'water'")
 ok(waterIdx > 0, '★正：水位检查点 kind=water（可在 T2 渲染里被折叠）')
 ok(idxSrc.slice(waterIdx - 300, waterIdx + 300).includes("sourceRef: 'auto:water'"), '★正：sourceRef=auto:water（可追溯是系统自动写的）')
 ok(idxSrc.slice(waterIdx - 600, waterIdx + 600).includes('idemKey'), '★正：有 idemKey（同分钟幂等，防重复检查点）')
-ok(/const r = _waterWrittenToEvent \? null : await this\.writeHandoffLedger/.test(idxSrc), '★正：事件写成功则跳过账本（消污染源），失败才兜底')
+ok(/const r = materialWritten \|\| rt\.disposed \? null : await this\.writeHandoffLedger/.test(idxSrc), '★正：事件写成功则跳过账本（消污染源），失败才兜底')
 ok(idxSrc.slice(waterIdx - 1500, waterIdx + 1500).includes('fail-soft'), '★正：事件写入 fail-soft（不得阻塞接续）')
 
 console.log('[E-10] planUpdatePending 写读错位（E-5）：必须写到 agent 的 runtime')
 // 这是**实跑确认过的既有真 bug**：get state() 无 ALS 时落 default runtime，读取方在 withAgent 内。
-const w1 = idxSrc.indexOf("const _stFinal1 = _stW1 || this.state")
-ok(w1 > 0, '★正：checkWaterLevel 的置位改用 runtimeFor(agent).state（带旧口径兜底）')
-ok(idxSrc.slice(w1 - 600, w1 + 200).includes('runtimeFor(agent)'), '★正：确实取了 runtimeFor(agent)')
+const waterBody = idxSrc.slice(idxSrc.indexOf('async checkWaterLevel('), idxSrc.indexOf('async locateSessionLogPre('))
+ok(waterBody.includes('rtOwn.state.planUpdatePending = {'), '水位检查把白板待更新标记写入目标会话')
+ok(waterBody.includes('const rtOwn = this.runtimeFor(agent)'), '水位检查从当前代理取得该会话的 runtime')
 const w2 = idxSrc.indexOf('const _stFinal2 = _stW2 || this.state')
 ok(w2 > 0, '★正：markContinuedSession 的置位也修正了（只有 sid，走 runtimes 兜底）')
 // 注意：读取端 `this.state.planUpdatePending = null`（取了就清）**是对的** —— 它必须清

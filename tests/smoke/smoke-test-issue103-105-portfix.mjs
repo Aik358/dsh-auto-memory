@@ -16,6 +16,7 @@ import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { createJsonlTailCursorPre } from '../../lib/jsonl-tail-cursor.js'
 import { SessionRuntimeStore } from '../../lib/index.js'
+import { createPythonSetupPre } from '../../lib/python-setup.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '../..')
@@ -23,7 +24,6 @@ let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log('  ok   - ' + m) } else { fail++; console.log('  FAIL - ' + m) } }
 const cnt = (h, n) => { let c = 0, i = 0; for (;;) { const p = h.indexOf(n, i); if (p < 0) return c; c++; i = p + n.length } }
 const IX = fs.readFileSync(path.join(ROOT, 'lib/index.js'), 'utf8')
-const PS = fs.readFileSync(path.join(ROOT, 'lib/python-setup.js'), 'utf8')
 
 console.log('[G1] #104 会话释放清理：生产侧成对 + **行为可达**')
 // 生产侧：回填必须成对存在（删任一侧，对侧即为死判据）
@@ -75,27 +75,71 @@ ok(cnt(IX, 'const hubFeedCursor = createJsonlTailCursorPre(') === 1, 'G2g 游标
 ok(cnt(IX, 'hubFeedCursor.take(lines)') === 1, 'G2h 游标已在 hubFeedTick 内使用')
 ok(IX.indexOf('const hubFeedCursor') < IX.indexOf('hubFeedCursor.take(lines)'), 'G2i 哨兵：声明先于使用（否则运行期 ReferenceError，而 node --check 不报）')
 
-console.log('[G3] #105 Python 档下载链路：真 API + 根因对照')
-ok(cnt(PS, "resp.body.on(") === 0, 'G3a 已无对 WHATWG 流调 .on() 的旧写法')
-ok(cnt(PS, 'Readable.fromWeb(resp.body)') === 1, 'G3b 有 Readable.fromWeb（WHATWG → Node 流）')
-ok(cnt(PS, 'await pipeline(src, createWriteStream(part') === 1, 'G3c 有 pipeline 真写入（旧实现全程无 stream.write）')
-ok(cnt(PS, 'new AbortController()') === 2 && PS.includes('modelAbort = controller') && PS.includes('cancelled, controller.signal'), 'G3d 取消走 AbortController（同时传给 fetch，断的是连接）')
-ok(cnt(PS, "import { pipeline } from 'node:stream/promises'") === 1, 'G3e 已导入 stream/promises')
+console.log('[G3] #105 Python 档下载链路：产线下载、完整性校验和取消')
 {
-  // 根因断言：fetch 的 body 是 WHATWG ReadableStream，**没有 .on** ⇒ 旧实现在本 Node 版本必然抛。
-  const resp = await fetch('data:text/plain,hello')
-  ok(typeof resp.body.on === 'undefined', 'G3f 根因：fetch().body 没有 .on（旧写法必抛，实得 typeof=' + typeof resp.body.on + '）')
-  ok(typeof resp.body.getReader === 'function', 'G3g 对照：它是 WHATWG 流（有 getReader）')
-  // 真链路：fromWeb → pipeline → 落盘，逐字节一致
-  const tmp = path.join(os.tmpdir(), 'dam-105-probe-' + process.pid + '.bin')
-  const { Readable } = await import('node:stream')
-  const { pipeline } = await import('node:stream/promises')
-  const { createWriteStream } = await import('node:fs')
-  const payload = 'x'.repeat(4096)
-  const r2 = await fetch('data:text/plain,' + payload)
-  await pipeline(Readable.fromWeb(r2.body), createWriteStream(tmp))
-  ok(fs.statSync(tmp).size === 4096, 'G3h ★真链路跑通：fromWeb + pipeline 落盘 4096 字节（实得 ' + fs.statSync(tmp).size + '）')
-  fs.rmSync(tmp, { force: true })
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dam-105-probe-'))
+  const originalFetch = globalThis.fetch
+  const originalOverride = process.env.DSH_M7_EMBEDDING_CONFIG
+  delete process.env.DSH_M7_EMBEDDING_CONFIG
+  try {
+    const fetched = []
+    const written = []
+    const payload = Buffer.from(Array.from({ length: 4096 }, (_, i) => i % 251))
+    const setup = createPythonSetupPre({
+      dshHome: path.join(root, 'download'),
+      removeDir: (file) => {
+        written.push({ file, bytes: fs.readFileSync(file) })
+        fs.rmSync(file)
+      },
+    })
+    globalThis.fetch = async (url) => {
+      const response = new Response(payload, { headers: { 'content-length': String(payload.length) } })
+      fetched.push({ url, body: response.body })
+      return response
+    }
+    // This response must reach the disk, then fail the shipped model's size
+    // check before any tokenizer files are fetched.
+    const incomplete = await setup.downloadModel()
+    ok(fetched.length === 2 && fetched.every(({ url }) => url.endsWith('/onnx/model_int8.onnx')),
+      'G3a 两个镜像都先取模型，模型校验失败后不下载 tokenizer')
+    ok(fetched.every(({ body }) => typeof body.getReader === 'function' && typeof body.on === 'undefined'),
+      'G3b 生产下载处理没有 Node .on() 接口的 WHATWG 流')
+    ok(written.length === 2 && written.every(({ file, bytes }) => file === setup.modelPath() && bytes.equals(payload)),
+      'G3c 生产下载逐字节写入 4096 字节，再交给模型校验')
+    ok(incomplete.phase === 'error' && /大小不符/.test(incomplete.error) && !incomplete.modelReady && !fs.existsSync(setup.modelPath()),
+      'G3d 模型大小校验失败后清理产物并拒绝就绪')
+
+    const cancelSetup = createPythonSetupPre({ dshHome: path.join(root, 'cancel') })
+    let requestStarted, rejectTransport, signal, calls = 0, aborts = 0
+    const started = new Promise((resolve) => { requestStarted = resolve })
+    globalThis.fetch = (_url, options) => {
+      if (++calls > 1) return Promise.reject(new Error('取消后不应尝试另一个镜像'))
+      signal = options?.signal
+      return new Promise((_, reject) => {
+        rejectTransport = reject
+        signal?.addEventListener('abort', () => {
+          aborts++
+          reject(new DOMException('fixture fetch aborted', 'AbortError'))
+        }, { once: true })
+        requestStarted()
+      })
+    }
+    const pending = cancelSetup.downloadModel()
+    await Promise.race([started, pending])
+    ok(signal instanceof AbortSignal && !signal.aborted, 'G3e 模型 fetch 收到有效且未取消的信号')
+    cancelSetup.cancelDownload()
+    if (aborts === 0) rejectTransport?.(new Error('fixture forced exit because the transport did not see an abort'))
+    const cancelled = await pending
+    ok(aborts === 1 && signal.aborted, 'G3f 取消下载使进行中的模型 fetch 收到一次 abort 事件')
+    ok(calls === 1 && cancelled.phase === 'idle' && cancelled.activeOperation === '',
+      'G3g 已取消的下载结束并释放操作，无镜像重试')
+    ok(!cancelled.modelReady && !fs.existsSync(cancelSetup.modelPath()), 'G3h 取消前未完成的模型不可发布')
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalOverride === undefined) delete process.env.DSH_M7_EMBEDDING_CONFIG
+    else process.env.DSH_M7_EMBEDDING_CONFIG = originalOverride
+    fs.rmSync(root, { recursive: true, force: true })
+  }
 }
 
 console.log('\n[portfix] ' + pass + ' passed, ' + fail + ' failed')

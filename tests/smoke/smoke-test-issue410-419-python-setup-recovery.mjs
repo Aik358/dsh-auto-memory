@@ -5,15 +5,12 @@ import { tmpdir } from 'node:os'
 import cp from 'node:child_process'
 import { promisify } from 'node:util'
 import { syncBuiltinESMExports } from 'node:module'
+import { pythonVenvExecutablePre, PY_MANAGED_DEPS_PROBE_SCRIPT } from '../../lib/python-runtime.js'
 
 const dir = fs.mkdtempSync(path.join(tmpdir(), 'dam-python-recovery-'))
 const originalExec = cp.execFile, originalStat = fs.statSync
-let pipFailures = 0
 const fakeExec = () => {}
-fakeExec[promisify.custom] = async (_, args) => {
-  if (args.includes('pip') && pipFailures-- > 0) throw Error('fixture pip failed')
-  return { stdout: '3.12', stderr: '' }
-}
+fakeExec[promisify.custom] = async () => ({ stdout: '3.12', stderr: '' })
 cp.execFile = fakeExec; syncBuiltinESMExports()
 const { createPythonSetupPre } = await import('../../lib/python-setup.js')
 const modelBytes = 568456694
@@ -74,8 +71,20 @@ try {
   const pipHome = path.join(dir, 'pip')
   const venv = path.join(pipHome, 'python-engine', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
   fs.mkdirSync(path.dirname(venv), { recursive: true }); fs.writeFileSync(venv, 'fixture interpreter')
-  const pip = createPythonSetupPre({ dshHome: pipHome })
-  await pip.detect(); pipFailures = 2
+  let failPip = true
+  const pip = createPythonSetupPre({ dshHome: pipHome, runCommand: async (_, args) => {
+    if (args[1] === 'venv') {
+      const staged = pythonVenvExecutablePre(args[2])
+      fs.mkdirSync(path.dirname(staged), { recursive: true })
+      fs.writeFileSync(staged, 'fixture interpreter')
+    }
+    if (args.includes('pip') && failPip) {
+      failPip = false
+      return { ok: false, stderr: 'fixture pip failed' }
+    }
+    return { ok: true, stdout: args.includes(PY_MANAGED_DEPS_PROBE_SCRIPT) ? 'deps-ok' : '3.12' }
+  } })
+  await pip.detect()
   assert.match((await pip.ensureDeps({ gpu: false })).error, /fixture pip failed/)
   const recovered = await pip.ensureDeps({ gpu: false })
   assert.equal(recovered.depsOk, true); assert.equal(recovered.error, '')

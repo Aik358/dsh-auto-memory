@@ -74,7 +74,7 @@ const hasWtGuard = /_noTimeout\s*=\s*!Number\.isFinite\(_msRaw\)/.test(SRC)
 ok(hasAbortGuard, '★★_runSubagentOnce 的 abort 定时器有 noTimeout 分支')
 ok(hasWtGuard, '★★withTimeout 有 noTimeout 分支')
 ok(!/const timer = setTimeout\(\(\) => controller\.abort/.test(SRC) ||
-   /_noTimeout \? null : setTimeout/.test(SRC),
+   /const deadline = _noTimeout \? null : new Promise/.test(SRC),
    '★★abort 定时器注册已改为条件注册')
 
 console.log('')

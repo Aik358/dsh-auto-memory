@@ -313,10 +313,16 @@ console.log('[A1] ④ #251 apply 挂载失败回滚')
   }
   // 宿主（cordis）卸载时会依次执行 effect 的返回值（disposer）；这里如实模拟。
   const disposeSurface = (m) => { for (const { fn } of m.effects) { try { const r = fn(); if (typeof r === 'function') r() } catch (e) {} } }
-  // ★#251 断言口径：**sources effect 名下解绑的**必须是完整集合 —— 5 个 timer 是
-  //   「60s hub feed / 90s hub boot / 1h notices / 5min retry / 15s heartbeat」，
-  //   少一个都算遗留（旧实现漏了 hub feed 的两个：它们挂在 engine._hubFeedDisposers、
-  //   而该数组只被末段清理块消费，工具注册抛错时已创建却无人清理）。
+  // Name the background duties by their configured cadence. Cleanup must still
+  // account for every timer the mount registered, including incidental timers.
+  const requiredSchedule = (m) => {
+    const missing = []
+    for (const [duty, interval] of [['心跳', 15_000], ['hub feed', 60_000], ['notices', 3_600_000]]) {
+      if (!m.timers.some(({ ms }) => ms === interval)) missing.push(duty)
+    }
+    if (!m.timeouts.some(({ ms }) => ms === 90_000)) missing.push('hub 启动喂数')
+    return missing
+  }
   const leftover = (m) => {
     const seen = new Set(m.clearedTimers.concat(m.clearedTimeouts))
     const alive = (arr) => arr.filter(({ t }) => !seen.has(t)).map(({ ms }) => ms)
@@ -328,7 +334,8 @@ console.log('[A1] ④ #251 apply 挂载失败回滚')
   {
     const m = mount(null)
     ok(!m.thrown, '④ 成功挂载不抛错', m.thrown && m.thrown.message)
-    ok(m.timers.length >= 3, '④ 成功挂载确实建立了后台计时器', 'timers=' + m.timers.length)
+    const missing = requiredSchedule(m)
+    ok(missing.length === 0, '④ 成功挂载注册心跳、定期喂数、启动喂数和 notices', JSON.stringify(missing))
     // ★2026-10-24 v4 批次 C-3 归因：这里原本固定 sleep(60) 后断言心跳文件存在。
     //   轻车道并行 4 路时，心跳写盘的调度会被推后 >60ms ⇒ 偶发假红（本轮全量实测：本条 + 下方
     //   「重新挂载后心跳恢复」两条同时红，构成 50 PASS / 2 FAIL；单跑 3 次全绿，且本套件未被本批改动）。
@@ -339,7 +346,6 @@ console.log('[A1] ④ #251 apply 挂载失败回滚')
     disposeSurface(m); disposeSurface(m); disposeSurface(m)   // 幂等：重复 dispose 必须无害
     m.restore()
     const lo = leftover(m)
-    ok(lo.intervalsCreated >= 4, '④ 成功挂载确实建立了 4 个 interval（hub feed / notices / retry / heartbeat）', JSON.stringify(lo))
     ok(lo.intervals.length === 0 && lo.longTimeouts.length === 0, '④ dispose 后无遗留计时器（含 hub feed 与 90s boot）', JSON.stringify(lo))
     try { fs.rmSync(hb, { force: true }) } catch (e) {}
     for (const { fn } of m.timers) { try { fn() } catch (e) {} }
@@ -352,7 +358,10 @@ console.log('[A1] ④ #251 apply 挂载失败回滚')
     const m = mount(at)
     ok(!!m.thrown, '④ 注入 ' + at + '：挂载如实抛出（不静默半挂载）', m.thrown && m.thrown.message)
     const lo = leftover(m)
-    ok(lo.intervalsCreated === 0 || lo.intervalsCreated >= 4, '④ 注入 ' + at + '：计时器创建计数合理（0=尚未走到，≥4=已建但已回滚）', JSON.stringify(lo))
+    const missing = requiredSchedule(m)
+    const beforeScheduling = m.timers.length === 0 && !m.timeouts.some(({ ms }) => ms === 90_000)
+    ok(missing.length === 0 || (at !== 'webServer' && beforeScheduling),
+      '④ 注入 ' + at + '：要么在调度前失败，要么实际触发已登记后台任务的回滚', JSON.stringify({ missing, ...lo }))
     ok(lo.intervals.length === 0 && lo.longTimeouts.length === 0, '④ 注入 ' + at + '：回滚后无遗留计时器', JSON.stringify(lo))
     try { fs.rmSync(hb, { force: true }) } catch (e) {}
     m.restore()

@@ -156,7 +156,7 @@ const tmp = mkdtempSync(pathModule.join(tmpdir(), 'dam-i333-'))
 // ── maintain 归档回灌段的可执行实例 ──
 function makeMaint(src, opts) {
   const block = extractMaintFallback(src)
-  const factory = new Function('path', 'p', 'archiveDir', 'archived', 'agent', 'noteMsg',
+  const factory = new Function('path', 'p', 'archiveDir', 'archived', 'agent', 'noteMsg', 'distill',
     'return async function () {' + block + '\nreturn { noteMsg } }')
   const calls = []
   const self = {
@@ -172,7 +172,8 @@ function makeMaint(src, opts) {
     budgetRefusalTextPre: (r) => '项目笔记已达容量上限(' + r.acct.used + '/' + r.acct.limit + ' 字符)',
     state: {},
   }
-  const fn = factory(pathModule, { notesPath: opts.notesPath }, opts.archiveDir, opts.archived, null, '')
+  const distill = opts.distill || { kind: 'blocked' }
+  const fn = factory(pathModule, { notesPath: opts.notesPath }, opts.archiveDir, opts.archived, null, '', distill)
   return { run: () => fn.call(self), calls }
 }
 
@@ -193,6 +194,7 @@ function makeMaint(src, opts) {
   ok(existsSync(pathModule.join(archiveDir, '2026-01-01.md')), '④ ★硬约束：归档副本未被删除')
   ok(/未回灌全文/.test(String(r.noteMsg)) && String(r.noteMsg).includes(archiveDir), '④ 回执如实说明未回灌且带归档路径', String(r.noteMsg).slice(0, 80))
   ok(/memory_read\(kind="archive"\)/.test(String(r.noteMsg)), '④ 回执内含**取回命令**（此前单向门）')
+  ok(String(r.noteMsg).includes('AI 蒸馏不可用'), '④ 未派发 AI 时保底归档并说明蒸馏不可用')
   // 本夹具 limit=300、笔记已 80 字符 ⇒ 完整指针(252)与极简指针都放不下 ⇒ 走「只进 noteMsg」一级，
   // calls 应为 0（一次都没写进笔记）。这正是新增的逐级降级：**不静默**，回执一定有。
   ok(calls.length === 1 && !calls[0].includes(fullText) && calls[0].includes(archiveDir),
@@ -209,8 +211,9 @@ function makeMaint(src, opts) {
   writeFileSync(pathModule.join(archiveDir, '2026-01-01.md'), fullText, 'utf8')
   const notesPath = pathModule.join(dir, 'MEMORY.md')
   writeFileSync(notesPath, 'x'.repeat(10), 'utf8')
-  const { run, calls } = makeMaint(SRC, { notesPath, archiveDir, archived, limit: 100000 })
-  await run()
+  const { run, calls } = makeMaint(SRC, { notesPath, archiveDir, archived, limit: 100000, distill: { kind: 'failed' } })
+  const r = await run()
+  ok(String(r.noteMsg).includes('AI 蒸馏失败'), '⑤ 已派发但失败时，原文归档并明确报告蒸馏失败')
   // ★#333② 行为变更：容量足够也**只写指针**（旧断言「保持原行为（全文回灌）」已按新裁定作废）。
   ok(calls.length === 1 && !calls[0].includes(fullText), '⑤ 容量足够时**仍不回灌全文**（新判据）')
   ok(!readFileSync(notesPath, 'utf8').includes(fullText), '⑤ 磁盘确无归档全文（负路径）')

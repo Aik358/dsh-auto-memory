@@ -1415,7 +1415,7 @@
             rows.push(L('索引就绪', 'Index ready') + '：' + (sem && sem.indexReady === true ? L('是', 'yes') : (L('否', 'no') + (sem && sem.engineSwitch && sem.engineSwitch.error ? ' (' + String(sem.engineSwitch.error) + ')' : L('（索引未建成时唤回不会有候选）', ' (recall finds nothing until the index is built)')))))
             rows.push(L('当前档位', 'Resolved tier') + '：' + (tier === 'c3' ? 'C3 · Python' : tier === 'c2' ? 'C2 · JS' : tier ? ('C1 · ' + tier) : L('检测中', 'detecting')));
             // ★★H7（2026-11-04 用户裁定「设置页和面板页会显示」）：**规约预算读数**。
-            //   注入面行为不变（超限仍全量注入 + 加告警），这里只是让用户不必读 prompt 才知道超了。
+            //   读数来自实际准入的规约段。阈值只用于这里的显示。
             //   文案照用户原话写「仅提示，不截断」。取不到（宿主未升级 / 首次渲染）⇒ 整行不渲染。
             (function () {
               var rb = (cfg && cfg._rulesBudget) || null
@@ -1427,7 +1427,7 @@
               }
               rows.push(L('规约预算', 'Rules budget') + '：' + L('用户', 'user') + ' ' + fmt(rb.user) + ' · ' + L('项目', 'project') + ' ' + fmt(rb.project))
               if (rb.anyOver === true) {
-                rows.push(L('⚠ 已超预算线：仅提示，不截断（全文照常注入）', '⚠ over budget: advisory only, NOT truncated (full text still injected)'))
+                rows.push(L('⚠ 已超预算线（仅提示）', '⚠ Rules over budget (advisory)'))
               }
             })()
             if (sem && sem.pythonRuntime) {

@@ -37,6 +37,9 @@ async function importModule(rel, replace = [], exportSuffix = '') {
     src = src.replace(from, to)
   }
   const base = pathToFileURL(abs).href
+  // The fixture's data: URL has no module directory. Preserve the file URL
+  // used by production code to resolve its own assets and static imports.
+  src = src.replaceAll('import.meta.url', () => JSON.stringify(base))
   src = src.replace(/from '([^']+)'/g, (m, spec) => spec.startsWith('.') ? "from " + JSON.stringify(new URL(spec, base).href) : m)
   const url = 'data:text/javascript;base64,' + Buffer.from(src + exportSuffix, 'utf8').toString('base64')
   return await import(url)
@@ -203,41 +206,60 @@ console.log('[C] #264 OCR-02：插件卸载后，迟到的请求不得再启动 
 {
   const root = mkroot('py264')
   const restoreEnv = withIsolatedEnv(root)
+  const originalOverride = process.env.DSH_M7_EMBEDDING_CONFIG
+  delete process.env.DSH_M7_EMBEDDING_CONFIG
   const savedTimers = { setInterval: globalThis.setInterval }
+  const effects = []
   try {
     globalThis.setInterval = () => ({ unref() {} })
     const mod = await loadEngine()
-    const effects = []
     let captured = null
     const proto = mod.MemoryEngine.prototype
     const origLoad = proto.loadConfigSync
     proto.loadConfigSync = function (...a) { captured = this; return origLoad.apply(this, a) }
-    mod.apply(fakeCtx(effects), {})
-    proto.loadConfigSync = origLoad
+    try { mod.apply(fakeCtx(effects), {}) } finally { proto.loadConfigSync = origLoad }
     const engine = captured
     ok(engine && engine._pythonSetup, '★ 真 apply() 后拿到产线的 Python 向导实例')
 
+    // A pre-existing venv makes the live path observable without running Python.
+    const existing = engine._pythonSetup.venvPython()
+    mkdirSync(path.dirname(existing), { recursive: true })
+    writeFileSync(existing, 'fixture interpreter')
+    const python = path.join(root, 'fixture-command-must-not-spawn')
     engine._disposed = false
-    const liveErr = await engine._pythonSetup.ensureVenv('python').then(() => null, (e) => e)
-    ok(!liveErr || liveErr.code !== 'PLUGIN_DISPOSED', '未卸载时准入门放行（不误伤正常安装请求）')
+    const live = await engine._pythonSetup.ensureVenv(python)
+    ok(live.phase === 'idle' && live.venvOk && live.venvPython === existing, '未卸载时准入门放行并复用已有环境')
 
     engine._disposed = true
-    let late = null
-    try { await engine._pythonSetup.ensureVenv('python') } catch (e) { late = e }
+    const late = await engine._pythonSetup.ensureVenv(python).then(() => null, (e) => e)
     ok(!!late && late.code === 'PLUGIN_DISPOSED', '★ 卸载后（_disposed=true）迟到请求被拒：code=PLUGIN_DISPOSED（实 ' + (late && late.code) + '）')
     eq(engine._pythonSetup.status().phase, 'idle', '被拒的请求没有启动任何安装（phase 仍为 idle）')
+
+    const cold = mkroot('py264-cold')
+    const wouldSpawn = new Error('fixture: reached venv creation without starting Python')
+    let starts = 0
+    const options = {
+      dshHome: () => cold, isLive: () => false,
+      beforeEnvironmentChange: () => { starts++; throw wouldSpawn },
+    }
+    const prod = await import(new URL('../../lib/python-setup.js', import.meta.url).href)
+    const current = prod.createPythonSetupPre(options)
+    const blocked = await current.ensureVenv(python).then(() => null, (e) => e)
+    ok(blocked?.code === 'PLUGIN_DISPOSED' && starts === 0 && !existsSync(current.engineRoot()),
+      '★ 无 venv 时，卸载后拒绝发生在环境创建和启动 Python 之前')
 
     const ps = await importModule('lib/python-setup.js', [
       ["  const isLive = typeof opts.isLive === 'function' ? opts.isLive : () => true", '  const isLive = () => true'],
     ])
-    const legacy = ps.createPythonSetupPre({ dshHome: () => root, diag: () => {} })
-    let legacyErr = null
-    try { await legacy.ensureVenv('python') } catch (e) { legacyErr = e }
-    ok(!legacyErr || legacyErr.code !== 'PLUGIN_DISPOSED', '负路径（旧行为·无准入）：同一情形不再被拒（实 ' + (legacyErr && legacyErr.code) + '）—— 证明判据有鉴别力')
-
-    for (const c of effects) { try { c() } catch (_) {} }
+    const legacy = ps.createPythonSetupPre(options)
+    const allowed = await legacy.ensureVenv(python).then(() => null, (e) => e)
+    ok(allowed === wouldSpawn && starts === 1 && !existsSync(legacy.engineRoot()),
+      '负路径（恢复旧行为）：同一卸载场景触及环境创建哨兵，且夹具阻止实际进程')
   } finally {
+    for (const c of effects) { try { c() } catch (_) {} }
     globalThis.setInterval = savedTimers.setInterval
+    if (originalOverride === undefined) delete process.env.DSH_M7_EMBEDDING_CONFIG
+    else process.env.DSH_M7_EMBEDDING_CONFIG = originalOverride
     restoreEnv()
   }
 }

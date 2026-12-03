@@ -773,8 +773,8 @@ test('10 saved enabled controls only dynamic delivery; absent policy keeps old g
   };
   check(current);
   const mutant = await loadHost(replace(INDEX,
-    "if (_savedPolicyPre ? _savedPolicyPre.enabled === false : engine.config && engine.config.injectEnabled === false) return ''",
-    "if (engine.config && engine.config.injectEnabled === false) return ''"), 'ignore-saved-enabled');
+    'if (_savedPolicyPre ? _savedPolicyPre.enabled === false : engine.config && engine.config.injectEnabled === false) {',
+    'if (engine.config && engine.config.injectEnabled === false) {'), 'ignore-saved-enabled');
   assert.throws(() => check(mutant), { code: 'ERR_ASSERTION' });
   check(current);
   const compactCfg = { snapshotReinjectOnCompact: true };

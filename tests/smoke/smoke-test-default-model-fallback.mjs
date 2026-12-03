@@ -22,6 +22,8 @@ const optResolverStart = source.indexOf('function resolveSubAgentOptionsPre(')
 const optResolverEnd = source.indexOf('\n}', optResolverStart) + 2
 const adapterStart = source.indexOf('async function callSubagentStartPre(')
 const adapterEnd = source.indexOf('\n}', adapterStart) + 2
+const errorReaderStart = source.indexOf('function subagentResultErrorMessagePre(')
+const errorReaderEnd = source.indexOf('\n}', errorReaderStart) + 2
 let failed = 0
 
 async function check(name, fn) {
@@ -47,6 +49,7 @@ async function run(settings, registered = ['spawn'], config = { subagentProvider
   if (parserStart >= 0) vm.runInContext(source.slice(parserStart, parserEnd), context)
   if (optResolverStart >= 0) vm.runInContext(source.slice(optResolverStart, optResolverEnd), context)
   if (adapterStart >= 0) vm.runInContext(source.slice(adapterStart, adapterEnd), context)
+  vm.runInContext(source.slice(errorReaderStart, errorReaderEnd), context)
   const engine = vm.runInContext(source.slice(optionsStart, optionsEnd) + '\nnew (class { ' + source.slice(start, end) + ' })()', context)
   Object.assign(engine, {
     config, _workbenchReady: true, _workbenchEpoch: () => 'epoch',
@@ -120,7 +123,8 @@ for (const defaults of [
     engine.config = {}
     const result = await engine.resolveWaterWindow()
     assert.equal(result.window, 1000000)
-    assert.equal(result.source, 'auto:valid-provider/valid-model')
+    assert.equal(result.source, 'estimate:valid-provider/valid-model')
+    assert.equal(result.exactRoute, false)
   })
 }
 if (failed) process.exitCode = 1

@@ -26,7 +26,7 @@ const rr = await import(pathToFileURL(path.join(REPO, "lib/injection/render-rule
 // ══════════ A. 真 import + 真委托 ══════════
 {
   ok(idx.indexOf("from './injection/render-rules.js'") >= 0, "★★[RP] lib/index.js 真 import render-rules.js");
-  ok(/import\s*\{\s*renderRulesForTierPre\s*\}/.test(idx), "★★[RP] 具名导入 renderRulesForTierPre");
+  ok(/import\s*\{\s*renderRulesForTierPre\s*,\s*rulesBudgetViewPre\s*\}/.test(idx), "★★[RP] 具名导入渲染器和共享预算投影");
   ok(idx.indexOf("const _rp = renderRulesForTierPre({") >= 0, "★★[RP] 规则出口**真调用**（不是只 import 不用）");
   ok(typeof rr.renderRulesForTierPre === "function", "★[RP] 公共模块导出真函数");
 }
@@ -112,9 +112,10 @@ const MT = "【真实维护块·取自 DEFAULT_PROMPT_LAYERS】";
   const impM = idx.match(/import\s*\{([^}]*)\}\s*from\s*'[^']*injection\/render-rules\.js'/);
   ok(!!impM, "★★[RP] 能定位到 render-rules.js 的 import 语句");
   const imported = impM ? impM[1].split(",").map((x) => x.trim()).filter(Boolean) : ["<未解析>"];
-  ok(imported.length === 1 && imported[0] === "renderRulesForTierPre",
-    "★★[RP] 薄适配边界：**只**从该模块引 renderRulesForTierPre", imported.join(","));
-  const leaked = imported.filter((k) => k !== "renderRulesForTierPre");
+  const permitted = ["renderRulesForTierPre", "rulesBudgetViewPre"];
+  ok(imported.length === permitted.length && permitted.every(name => imported.includes(name)),
+    "★★[RP] 薄适配边界：只导入渲染器与共享预算投影", imported.join(","));
+  const leaked = imported.filter((k) => !permitted.includes(k));
   ok(leaked.length === 0, "★★[RP] 无其它 RP 符号被引入生产", leaked.join(",") || "0 泄漏");
   // 生产不得复制 note 前缀规则（在 renderMemoryDynamic 内不得再出现独立的（说明）判定）
   const dyn = idx.slice(idx.indexOf("renderMemoryDynamic(context)"), idx.indexOf("const _renderRulesSlimInline"));

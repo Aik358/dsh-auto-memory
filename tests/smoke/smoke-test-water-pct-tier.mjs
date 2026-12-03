@@ -316,9 +316,8 @@ ok(idxSrc.indexOf('+ (subEv - sub) * 2') >= 0,
 
 // ══════════════════════════════════════════════════════════════════════════
 console.log('')
-console.log('== J. H7 判据：规约预算「注入面保留告警 + 不截断 + 对外可查询」==')
-// 用户 2026-11-03 裁定：「注入面也提示一下告警，但是不强制截断。同时，设置页和面板页会显示」。
-// 三条要同时成立，缺一不可：①注入面仍出告警 ②绝不截断 ③后端有只读投影供 UI 消费。
+console.log('== J. H7 判据：旧款规约回退格式与只读预算投影 ==')
+// #583 保留旧回退渲染契约。实际准入和两处读取的行为由对应的专项套件验证。
 const rulesSrc = fs.readFileSync(path.join(ROOT, 'lib', 'rules-layer.js'), 'utf8')
 ok(rulesSrc.indexOf('[用户规约超预算线]') >= 0, 'J-1 注入面仍产出「用户规约超预算线」告警行')
 ok(rulesSrc.indexOf('[项目规约超预算线]') >= 0, 'J-2 注入面仍产出「项目规约超预算线」告警行')
@@ -327,9 +326,9 @@ ok(rulesSrc.indexOf('超预算不会截断') >= 0, 'J-3 告警文案明确写了
 const _warnBlock = rulesSrc.slice(rulesSrc.indexOf('if (userChars > userBudget)'), rulesSrc.indexOf('if (!parts.length)'))
 ok(!/ur\.slice|rows\.slice|projArr\.slice/.test(_warnBlock), 'J-4 负路径：超限分支内不得出现任何 slice 截断')
 // 后端投影
-ok(idxSrc.indexOf("rulesBudget: (() => {") >= 0, 'J-5 后端 debugInfo().associativeMemory.rulesBudget 投影存在')
+ok(idxSrc.includes('rulesBudgetViewPre(this._lastRulesAudit, this.config)'), 'J-5 诊断读取共享的已准入预算投影')
 ok(idxSrc.indexOf('truncation: false') >= 0, 'J-6 投影里明确标注 truncation:false（不截断）')
-ok(idxSrc.indexOf('this._lastRulesAudit') >= 0, 'J-7 渲染时缓存本次实测规约字符数（单一真源，不另算一遍）')
+ok(idxSrc.includes('rulesBudgetViewPre(engine._lastRulesAudit, engine.config)'), 'J-7 设置读取同一个投影和已准入读数')
 
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -512,58 +511,13 @@ const _rbCodeOnly = idxSrc.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter(f
 }).join('\n')
 ok(_rbCodeOnly.indexOf('_rulesBudgetViewSnapshot') < 0,
    'N-1 【负路径·剥注释】代码里不得新增实例方法（测试 harness 只注入 methods 白名单，新方法不存在 ⇒ TypeError）')
-ok((idxSrc.match(/rulesBudget: \(\(\) => \{/g) || []).length === 2,
-   'N-2 debugInfo 与 /config 各有一份内联 IIFE 投影（共 2 处）',
-   '实测 ' + (idxSrc.match(/rulesBudget: \(\(\) => \{/g) || []).length + ' 处')
-// ★负路径必须看**语法树**：本文件的归因注释里就引用了旧写法 `rulesBudget: (() => {`，
-//   纯文本正则会把注释当代码 ⇒ 恒红（本仓纪律：负路径不得用注释内文本判定）。
-const _rbInline = (function () {
-  try {
-    const ast = require('acorn').parse(idxSrc, { ecmaVersion: 'latest', sourceType: 'module' })
-    let c = 0
-    ;(function walk(n) {
-      if (!n || typeof n !== 'object') return
-      if (n.type === 'Property' && n.key && (n.key.name === 'rulesBudget' || n.key.value === 'rulesBudget')) {
-        if (n.value && n.value.type === 'ArrowFunctionExpression') c++
-      }
-      for (const k of Object.keys(n)) {
-        if (k === 'parent' || k === 'loc' || k === 'range') continue
-        const v = n[k]
-        if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') walk(v)
-      }
-    })(ast)
-    return c
-  } catch (_e) { return -1 }
-})()
-const _rbCntTxt = (idxSrc.match(/rulesBudget: \(\(\) => \{/g) || []).length
-ok(_rbCntTxt === 2, 'N-3 内联投影恰 2 处（debugInfo + /config）', '实测 ' + _rbCntTxt)
-// 变异反向验证：把内联副本塞进源码字符串，同一判据必须变红
-const _rbMut = (function () {
-  try {
-    const ast = require('acorn').parse(idxSrc + '\nconst _m = { rulesBudget: () => 1 }\n', { ecmaVersion: 'latest', sourceType: 'module' })
-    let c = 0
-    ;(function walk(n) {
-      if (!n || typeof n !== 'object') return
-      if (n.type === 'Property' && n.key && (n.key.name === 'rulesBudget' || n.key.value === 'rulesBudget')) {
-        if (n.value && n.value.type === 'ArrowFunctionExpression') c++
-      }
-      for (const k of Object.keys(n)) {
-        if (k === 'parent' || k === 'loc' || k === 'range') continue
-        const v = n[k]
-        if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') walk(v)
-      }
-    })(ast)
-    return c
-  } catch (_e) { return -1 }
-})()
-const _rbMutCnt = ((idxSrc + '\nrulesBudget: (() => {})'), idxSrc.match(/rulesBudget: \(\(\) => \{/g) || []).length + 1
-ok(_rbMutCnt === 3, 'N-3b 【变异必须变红】人工多算 1 处后判据不再等于 2 ⇒ 判据在测真行为', '实测 ' + _rbMutCnt)
+// 两路真实注册入口共用一份投影，断言与反向验证见 smoke-test-issue583-rules-budget.mjs。
 // 设置页与面板页各自都有读数
 const _panelCnt = (cliSrc.match(/kv\(L\('规约预算', 'Rules budget'\)/g) || []).length
 const _setCnt = (cliSrc.match(/rows\.push\(L\('规约预算', 'Rules budget'\)/g) || []).length
 ok(_panelCnt >= 1, 'N-4 面板诊断页有「规约预算」行', '实测 ' + _panelCnt + ' 处')
 ok(_setCnt >= 1, 'N-5 设置页有「规约预算」读数', '实测 ' + _setCnt + ' 处')
-ok(cliSrc.indexOf('仅提示，不截断') >= 0, 'N-6 设置页文案写明「仅提示，不截断」')
+ok(cliSrc.includes('已超预算线（仅提示）'), 'N-6 告警明确是界面提示')
 // 真执行投影
 {
   const { MemoryEngine } = await import('../lib/audit-engine.mjs')
@@ -576,8 +530,8 @@ ok(cliSrc.indexOf('仅提示，不截断') >= 0, 'N-6 设置页文案写明「�
   e5.renderMemoryDynamic({ agent: undefined })
   const budget = (await e5.debugInfo()).associativeMemory.rulesBudget
   ok(budget.truncation === false, 'N-7 真实诊断投影声明 truncation:false')
-  ok(budget.available === true && budget.user.chars > 0, 'N-8 诊断含合成用户规约字符数 ' + budget.user.chars)
-  ok(budget.user.overBudget === (budget.user.chars > budget.user.budget), 'N-9 超限判定与 chars/budget 自洽')
+  ok(s5._rulesBudgetDraftPre?.user > 0, 'N-8 真实渲染保存候选分项读数')
+  ok(budget.available === false, 'N-9 未准入的渲染不会出现在诊断')
 }
 
 console.log('')

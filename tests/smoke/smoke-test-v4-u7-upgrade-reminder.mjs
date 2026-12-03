@@ -32,12 +32,14 @@ const ok = (c, n, d) => { if (c) { pass++; console.log('  PASS ' + n + (d ? '  =
 console.log('[U7-1] 结构与 zone 登记');
 {
   const src = IX;
-  // ① 同一份状态只解析一次：readUpgradeStatePre 是唯一读盘口，内部只 1 处 readFileSync
+  // ① 普通展示和写事务共用同一个状态文件解析器。
   const readFnStart = src.indexOf('  async readUpgradeStatePre(');
   const readFnEnd = src.indexOf('\n  }', readFnStart);
   const readFn = src.slice(readFnStart, readFnEnd);
-  const rfCount = (readFn.match(/readFileSync\(/g) || []).length;
-  ok(readFnStart > 0 && rfCount === 1, '★★★U7-1a readUpgradeStatePre 内 readFileSync 恰好 1 处（唯一读盘口）', String(rfCount));
+  const store = fs.readFileSync(path.join(ROOT, 'lib', 'upgrade-job-state.js'), 'utf8');
+  const rfCount = (store.match(/readFileSync\(/g) || []).length;
+  ok(readFnStart > 0 && readFn.includes('readUpgradeJobState(file)') && rfCount === 1,
+    'U7-1a 展示委托统一状态读取口，解析器只读一次', String(rfCount));
   // 负路径：renderMemoryDynamic 内不得再读 upgrade-state
   const rmdStart = src.indexOf('  renderMemoryDynamic(context) {');
   // ★判据实现教训：首版用「renderMemoryDynamic 到 renderSlimSnapshotPre」切片 —— 但**顺序是反的**

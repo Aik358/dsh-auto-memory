@@ -43,14 +43,14 @@ function extractFn(header) {
 console.log('[autocont-host] A1 源码守卫')
 ok(SRC.includes('armAutoContinue(agent, wl, opts = null) {'), 'armAutoContinue 定义存在')
 // 2.2.7:pre-step 水位测量后同样 arm(否则长回合里官方压缩抢先、接续永不触发)
-ok(/checkWaterLevelAtStep\(agent, minGapMs = 0\)[\s\S]{0,900}?this\.armAutoContinue\(agent, \{ ratio: rt2\.waterLevel[\s\S]{0,220}?awaitIdle: true/.test(SRC),
+ok(/checkWaterLevelAtStep\(agent, minGapMs = 0\)[\s\S]{0,1400}?this\.armAutoContinue\(agent, sample, \{ awaitIdle: true/.test(SRC),
   'pre-step 测量后 arm 自动接续(awaitIdle 标记,避免打断进行中回合;默认不节流)')
 // 2026-09-14:会话真实模型未知时不按比例 arm(首轮 request/header 尚未写入会话)。
 // 这条链要三处齐备才生效:checkWaterLevel 记字段 → 两个 arm 调用点透传 → armAutoContinue 做闸。
 // 少任何一处都表现为"接线看着有、行为不生效",故逐处守卫。
-ok(/rt\.waterLevelModelKnown = !!\(sessModel\.provider \|\| sessModel\.model\)/.test(SRC),
+ok(/rt\.waterLevelModelKnown = routeKnown && windowVerified/.test(SRC),
   'checkWaterLevel 记录「会话真实模型是否已知」')
-ok((SRC.match(/modelKnown: rt2\.waterLevelModelKnown, hard: rt2\.waterLevelHard/g) || []).length === 2,
+ok(/modelKnown: rt\.waterLevelModelKnown, windowVerified, hard,/.test(SRC) && (SRC.match(/armAutoContinue\(agent, sample/g) || []).length === 2,
   '两个 arm 调用点均透传 modelKnown/hard(pre-step 与 turn-stopping 行为必须一致)')
 ok(/if \(!shouldArmAutoContinuePre\(wl\)\)/.test(SRC),
   'armAutoContinue 以 shouldArmAutoContinuePre 作前置闸')
@@ -58,7 +58,7 @@ ok(SRC.includes('async tickAutoContinue() {'), 'tickAutoContinue 定义存在')
 ok(SRC.includes('async hostAutoContinue() {'), 'hostAutoContinue 定义存在')
 ok(SRC.includes('autoContinueState(selfSid) {'), 'autoContinueState 定义存在(带 selfSid 会话归属过滤)')
 ok(SRC.includes('async decideAutoContinue(action, edgeAt, sessionId) {'), 'decideAutoContinue 定义存在')
-ok(/engine\.checkWaterLevel\(agent\)\.then\(function \(\) \{/.test(SRC) && /engine\.armAutoContinue\(agent, \{ ratio: rt2\.waterLevel/.test(SRC),
+ok(/engine\.checkWaterLevel\(agent\)\.then\(function \(sample\) \{/.test(SRC) && /engine\.armAutoContinue\(agent, sample\)/.test(SRC),
   'turn-stopping 在 checkWaterLevel 完成后 arm(宿主兜底接线)')
 // ★2026-11-02：心跳里的 tickAutoContinue 已从裸 void 改为 bgGuard 收口（宿主 fail-loud 防自杀）。
 //   断言原意是「心跳驱动接续」⇒ 两种形态都认。
@@ -158,7 +158,7 @@ function makeEngine(opts) {
   const fns = {}
   // 2026-09-10:hostAutoContinue 现在会调 this.inheritPermissionPreset / hostRefreshRitual 继承权限与刷材料,
   // 夹具是"从源码抽方法拼假 engine",新增的被调方法必须一并抽取,否则 this 上不存在(TypeError)。
-  for (const h of ['armAutoContinue(agent, wl, opts = null) {', 'async tickAutoContinue() {', 'async hostAutoContinue() {', 'autoContinueState(selfSid) {', 'async decideAutoContinue(action, edgeAt, sessionId) {', 'async inheritPermissionPreset(oldAgent, newSid, opts = {}) {', 'agentForSessionId(sid) {', 'async inheritPermissionForContinue(fromSessionId, toSessionId, opts = {}) {', 'async hostRefreshRitual(oldSid) {', 'waterKey(sid) {', 'loadContinuedSessions() {', 'isContinuedSession(sid) {']) {
+  for (const h of ['armAutoContinue(agent, wl, opts = null) {', 'async tickAutoContinue() {', 'continuationReceiptPre(sid) {', 'async hostAutoContinue() {', 'autoContinueState(selfSid) {', 'async decideAutoContinue(action, edgeAt, sessionId) {', 'async inheritPermissionPreset(oldAgent, newSid, opts = {}) {', 'agentForSessionId(sid) {', 'async inheritPermissionForContinue(fromSessionId, toSessionId, opts = {}) {', 'async hostRefreshRitual(oldSid) {', 'waterKey(sid) {', 'loadContinuedSessions() {', 'isContinuedSession(sid) {']) {
     // 2026-09-14:armAutoContinue 起用模块级纯函数 shouldArmAutoContinuePre(会话真实模型未知时
     // 不许按比例 arm)。抽出的函数体在 new Function 里重建,作用域中没有模块级绑定 ⇒
     // 必须与 diag/AbortSignal 一并注入,否则抛 ReferenceError 并被 armAutoContinue 自身的
@@ -547,10 +547,10 @@ console.log('[autocont-host] A9 接续会话标题 + 双口径(2026-09-10 实机
   //   保留的第二个数是「距硬墙余量」(硬限 − 预留)。ring 与触发比例同分母是硬性验收项。
   ok(/[A-Za-z_$.]+\.state\.waterLevelRing = \(triggerWin > 0 && Number\.isFinite\(estTokens\)\) \? \(estTokens \/ triggerWin\) : 0/.test(SRC),
     '水位记录同时算出 ring 读数,且与触发比例同分母(判定窗)')
-  ok(/const hardWin = Number\(sig\.overflow && sig\.overflow\.windowTokens\) \|\| 0/.test(SRC) &&
+  ok(/const hardWin = Number\(sig\.overflow\?\.windowTokens\) \|\| 0/.test(SRC) &&
      /[A-Za-z_$.]+\.state\.waterLevelWall = hardWin > 0 \? Math\.max\(0, hardWin - reserve\) : 0/.test(SRC),
     '撞过墙的会话能算出「真实可写上限」(provider 自报硬限 − 预留),供显示距墙剩余')
-  ok(/ring: Number\([A-Za-z_$.]+ && [A-Za-z_$.]+\.state\.waterLevelRing\) \|\| 0/.test(SRC) && /wall: Number\([A-Za-z_$.]+ && [A-Za-z_$.]+\.state\.waterLevelWall\) \|\| 0/.test(SRC),
+  ok(/ring: Number\(wl\.ring\) \|\| 0/.test(SRC) && /wall: Number\(wl\.wall\) \|\| 0/.test(SRC),
     'arm 时把双口径带进 armed 对象(state 缺失也不得让 arm 失败)')
   ok(/ring: Number\(st\.armed\.ring\) \|\| 0/.test(SRC) && /wall: Number\(st\.armed\.wall\) \|\| 0/.test(SRC),
     'autoContinueState 透出双口径给确认卡')

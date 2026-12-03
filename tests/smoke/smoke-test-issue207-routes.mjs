@@ -72,8 +72,20 @@ try {
  // Two genuine engines may both prepare, but only one reserves the same source.
  session('session-multi-source');const other=new MemoryEngine();setup(other)
  controller.prompt=async()=>{};
+ let preparations = 0
+ const originalBuilds = [engine, other].map(owner => {
+   const build = owner.buildContinueCarry
+   owner.buildContinueCarry = async function (sid) { preparations++; return build.call(this, sid) }
+   return build
+ })
  const both=await Promise.all([engine.decideAutoContinue('manual',null,'session-multi-source'),other.decideAutoContinue('manual',null,'session-multi-source')])
- assert.equal(both.filter(r=>r.ok).length,1);assert.equal(creates,2)
+ engine.buildContinueCarry = originalBuilds[0]; other.buildContinueCarry = originalBuilds[1]
+ assert.equal(preparations, 1)
+ assert(both.every(r => r.ok && r.sessionId === 'session-new-2'))
+ assert.equal(creates, 2)
+ const restart = new MemoryEngine(); setup(restart)
+ assert.equal((await restart.decideAutoContinue('agree', 1, 'session-multi-source')).sessionId, 'session-new-2')
+ assert.equal(creates, 2)
  // Unknown delivery errors retain a durable pending source across restart.
  session('session-unknown-source');controller.prompt=async req=>{if(req.sessionId.startsWith('session-new-'))throw Error('delivery result unknown')}
  const unknown=await engine.decideAutoContinue('manual',null,'session-unknown-source');assert.equal(unknown.ok,false);assert.equal(unknown.continuationPending,true);assert.equal(new MemoryEngine().isContinuedSession('session-unknown-source'),true)

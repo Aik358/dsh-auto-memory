@@ -139,7 +139,7 @@ Now we push this route to its last missing piece — when the context fills, she
 | **Everything is a switch** | Welcome tour + settings page, every feature individually toggleable (incl. unattended mode) |
 | **External memory inheritance** | Memories from WorkBuddy / CodeBuddy / Claude Code / Codex are scanned, importable, per-source managed |
 | **Production-grade hygiene** | Write gate (mojibake/stutter/JSON-injection blocking) + dirty-token scanner + credentials never enter prompts |
-| **Astra-style context management** | A filling context no longer collapses into one summary — four-part handoff notes carry work across windows, full history stays searchable, the agent retrieves on demand (on by default, threshold 0.95) |
+| **Astra-style context management** | A filling context no longer collapses into one summary — four-part handoff notes carry work across windows, full history stays searchable, the agent retrieves on demand (water-level advisories enabled by default) |
 | **No cross-talk between workspaces** | Open several workspaces or sessions at once and each keeps its own recall decisions and index cache. Clicking into one never disturbs the one that's running |
 | **Model-agnostic** | No vendor lock, no tier lock: any model on DSH works out of the box — lexical 0GB floor, built-in ~130MB semantic tier, advanced 563MB |
 | **Portable memory** | Everything lives on your own disk; memories scan in from other AI tools, every entry has an evidence chain — auditable, deletable. Memory belongs to you, not to any vendor |
@@ -188,7 +188,7 @@ So we built it as an open plugin: no experimental gate, no subscription tier —
 
 **One route, two arrivals: it ships with a flagship; ours walks into your machine as a plugin.**
 
-*Handoff is on by default — threshold 0.95, just below the host's 0.00 auto-compaction line (see [How she hands off](#how-she-hands-off)).*
+*Water-level advisories are enabled by default. Automatic continuation is opt-in (see [How she hands off](#how-she-hands-off)).*
 
 ---
 
@@ -378,13 +378,13 @@ Return after more than an hour away and the memory panel opens itself — a "wel
 
 ## How she hands off
 
-> Handoff is on by default — the water-level threshold sits at 0.95, just below the host's 0.00 auto-compaction line. The window auto-follows the active model (settings.yaml contextWindow, e.g. 1M), or set it manually.
+> The default `auto` mode derives the handoff watermark from the active model window and the host compaction settings. You can override the window or select `fixed` mode, whose default threshold is 75%.
 
-When the context fills, she no longer burns the whole book for a one-line summary; she writes a **four-part handoff note** — task state, goals, approaches tried and why they failed, progress and next step — closes this window, and opens the next. What didn't fit in the notes is safe too: the full history of messages and tool outputs lands in a local archive, searchable anytime — no detail dies in the fire.
+Auto Memory can issue a water-level advisory and prepare a **four-part handoff note** covering task state, goals, approaches tried, and next steps. Automatic continuation uses its own threshold and confirmation card when enabled. The host handles context compaction. The local archive keeps conversations and tool output searchable.
 
 She can also look things back up herself: `memory_search` queries the full archive on demand, `memory_note` jots down what matters — from "passively fed injections" to "looking things up on her own", the second upgrade of her memory.
 
-Token water-level awareness completes it: as the window fills, she suggests opening a new window and handing off, instead of silently compressing. The window is the host's territory — she midwifes the handoff, and never decides for the host.
+The water-level settings show the current window and the available handoff options.
 
 ### Why handoff isn't "write a summary" — the engineering of whiteboard and ledger
 

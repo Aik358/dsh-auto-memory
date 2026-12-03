@@ -72,7 +72,7 @@ ok(/import \{[^}]*\bscanPressureSignalsPre\b[^}]*\} from '\.\/water-window(-pre)
 ok(/const reserve = Number\(sessModel\.maxTokens\) \|\| Number\(sig\.reservedTokens\) \|\| 0/.test(SRC),
   '预留额度取自会话请求头 maxTokens(而非硬编码)')
 // 2026-09-13 口径修正(NEXT-VERSION-TODO 改点1):分母 = 官方声明窗口,provider 自报过硬限时取 min。
-ok(/const triggerWin = hardWin > 0 \? Math\.min\(win, hardWin\) : win/.test(SRC),
+ok(/const triggerWin = hardWin > 0 \? \(windowVerified \? Math\.min\(win, hardWin\) : hardWin\) : win/.test(SRC),
   '判定窗 = 官方声明窗口(provider 自报硬限时取较小值)')
 // 反向锁:旧口径(分母 = win − reserve)必须绝迹 —— reserve 只许出现在展示与硬判据里,不得进分母。
 ok(!/reserve < win \* 0\.9/.test(SRC) && !/win\s*-\s*reserve\)\s*:\s*win/.test(SRC) && !/effectiveWin/.test(SRC),
@@ -101,7 +101,7 @@ ok(/hardTrigger: [A-Za-z_$.]+\.state\.waterLevelHardTrigger/.test(SRC) && /measu
   '水位记录同时留「实测比例 / 硬触发原因」供面板与排障')
 ok(/[A-Za-z_$.]+\.state\.waterLevelWall = hardWin > 0 \? Math\.max\(0, hardWin - reserve\) : 0/.test(SRC),
   'reserve 保留「距硬墙余量」展示职责(硬限 − 预留),不进触发分母')
-ok(/ring: Number\(this\.state && this\.state\.waterLevelRing\) \|\| 0/.test(SRC) && /wall: Number\(this\.state && this\.state\.waterLevelWall\) \|\| 0/.test(SRC),
+ok(/ring: Number\(wl\.ring\) \|\| 0/.test(SRC) && /wall: Number\(wl\.wall\) \|\| 0/.test(SRC),
   'arm 时把双口径带进 armed 对象(state 缺失也不得让 arm 失败)')
 ok(!/Math\.max\(0, events\.length - 64\)[\s\S]{0,200}compaction/.test(SRC) || /sig\.compactionSeq/.test(SRC),
   'compaction 检测不再局限于最近 64 条事件')

@@ -60,7 +60,7 @@ console.log('== B. clamp 语义（真跑源码里的判定段） ==')
 const onceBody = block(IDX, 'async _runSubagentOnce(')
 ok(!!onceBody, 'B0 能抽出真实 _runSubagentOnce 函数体')
 const HEAD = 'const _givenTimeout = timeoutMs !== undefined && timeoutMs !== null'
-const TAIL = 'const timer = _noTimeout ? null : setTimeout('
+const TAIL = 'let timer'
 const p0 = (onceBody || '').indexOf(HEAD)
 const p1 = (onceBody || '').indexOf(TAIL)
 ok(p0 > 0 && p1 > p0, 'B1 能定位真实 timeout 判定段')
@@ -126,75 +126,21 @@ console.log('== D. i18n ==')
 }
 
 console.log('')
-console.log('== E. 报错可区分：正反断言（Lead 点名「比 A 更值钱」） ==')
-{
-  const cons = block(IDX, '  async consolidateMemory(agent, days = 7) {');
-  ok(!!cons, 'E0 能抽出真实 memory_consolidate 函数体')
-  const m0 = (cons || '').indexOf('if (!text) {');
-  // The following result parser is selected by the CO switch. Extract only the !text block.
-  const endOfNoText = (cons || '').slice(m0).match(/\r?\n    \}\r?\n/);
-  const m1 = m0 >= 0 && endOfNoText ? m0 + endOfNoText.index + endOfNoText[0].length : -1;
-  ok(m0 > 0 && m1 > m0, 'E0b 能定位「!text」报错段')
-  const errSrc = (m0 > 0 && m1 > m0) ? cons.slice(m0, m1) : ''
-  // ★★E0c：**防空跑**守卫 —— errSrc 为空时 runErr 返回 undefined，会让「含/不含超时」双双假绿。
-  //   第一版正是因签名写错（写成 memory_consolidate，真名是 consolidateMemory）而空跑，
-  //   而 E1/E4 竟显示 ok —— 恒真守卫的标准形态，先用长度把它钉死。
-  ok(errSrc.length > 200, '★★E0c [防空跑] errSrc 非空且足够长（实测 ' + errSrc.length + ' 字符）')
-  ok(errSrc.indexOf('超时') >= 0 && errSrc.indexOf('没有正文') >= 0, '★★E0d errSrc 同时含两条分支关键词')
+console.log('== E. 按次结果和硬截止边界 ==')
+const options = IDX.indexOf("const outcome = await this.runSubagentOutcomePre(prompt, 'auto-memory-consolidate-logs', agent)")
+const textStart = IDX.indexOf("    if (outcome.kind === 'uncertain' && outcome.timeoutMs) {", options)
+const textEnd = IDX.indexOf('    const text = outcome.text', textStart)
+ok(options >= 0 && textStart > options && textEnd > textStart, 'E0 定位真实结果文案')
+const render = new Function('outcome', 'result', IDX.slice(textStart, textEnd))
+const timedOut = render({ kind: 'uncertain', timeoutMs: 240000 }, (_outcome, message) => message)
+const empty = render({ kind: 'empty' }, (_outcome, message) => message)
+const unknown = render({ kind: 'uncertain' }, (_outcome, message) => message)
+ok(/超时/.test(timedOut) && /subagentTimeoutSeconds/.test(timedOut), 'E1 截止文案指向既有配置')
+ok(/没有正文/.test(empty) && !/已等待/.test(empty), 'E2 真空结果与超时分开')
+ok(/缺少可信/.test(unknown) && !/没有正文/.test(unknown), 'E3 缺回执与真空分开')
+ok(/const deadline = _noTimeout \? null : new Promise/.test(onceBody), 'F1 Infinity 不注册定时器')
+ok(/kind: 'uncertain', reason: 'subagent-deadline'/.test(onceBody), 'F2 硬截止是结果不确定')
+ok(!IDX.includes('this._subagentLastTimeout'), 'F3 不使用跨执行共享的超时布尔值')
 
-  function runErr (timedOut, text) {
-    const ctx = vm.createContext({
-      text: text,
-      __timedOut: timedOut,
-      __cfg: { subagentTimeoutSeconds: 240 },
-      Number: Number, Math: Math, String: String,
-    })
-    const body = 'var _timedOut = __timedOut; var this_ = { config: __cfg };'
-      + 'globalThis.__run = function () {'
-      + errSrc.replace(/this\.config/g, 'this_.config')
-      + '};'
-    vm.runInContext(body, ctx)
-    return ctx.__run();
-  }
-
-  let rTimeout = '', rNoBody = ''
-  try { rTimeout = String(runErr(true, '')) } catch (e) { console.log('  (E 正例异常: ' + e.message + ')') }
-  try { rNoBody = String(runErr(false, '')) } catch (e) { console.log('  (E 反例异常: ' + e.message + ')') }
-
-  ok(rTimeout.length > 0 && rTimeout !== 'null' && rTimeout !== 'undefined', '★★E1 [正] timedOut=true + text 空 ⇒ 有报错')
-  ok(rTimeout.indexOf('超时') >= 0, '★★E2 [正] 超时分支输出**含**「超时」')
-  ok(rNoBody.length > 0 && rNoBody !== 'null' && rNoBody !== 'undefined', '★★E3 [反] timedOut=false + text 空 ⇒ 有报错')
-  // ★E4 判据拆分（这是判据层的取舍，回执「待复核项」已如实披露）：
-  //   Lead 原话是「强制 false ⇒ 输出**不得**含『超时』」。
-  //   但反例文案写的是「**这不是超时**，调大超时无效」—— 字面含「超时」，语义是在**否定**它。
-  //   若按字面把所有「超时」二字删掉，用户反而看不懂；若按语义，则该改成「不得**声称**超时」。
-  //   ⇒ 拆成两条更精确的判据（都比字面判据更强）：
-  //     E4a 反例不得出现**断言式**的超时陈述（即「子代理在 N 秒内没有返回」这句）
-  //     E4b 反例必须**显式否定**超时（含「这不是超时」或等价表述）
-  const claimsTimeout = /子代理在\s*\d+\s*秒内没有返回/.test(rNoBody)
-  ok(!claimsTimeout, '★★E4a [反·核心] 非超时分支**不声称**「子代理在 N 秒内没有返回」（断言式超时陈述）')
-  ok(/这不是超时/.test(rNoBody), '★★E4b [反·核心] 非超时分支**显式否定**超时（「这不是超时」）')
-  ok(claimsTimeout === false && /这不是超时/.test(rNoBody), '★★E4c 反例既不声称超时、又主动排除超时 ⇒ 用户不会被误导')
-  ok(rTimeout !== rNoBody, '★★E5 两条报错文本不同（真可区分，不是同一句）')
-  ok(/subagentTimeoutSeconds/.test(rTimeout), 'E6 超时分支给出可行动项')
-  ok(/不是超时/.test(rNoBody), 'E7 非超时分支显式说明「这不是超时」')
-}
-
-console.log('')
-console.log('== F. 复位与置位收口 ==')
-{
-  const b = onceBody || ''
-  const iReset = b.indexOf('this._subagentLastTimeout = false')
-  const iGate = b.indexOf('if (this._disposed)')
-  ok(iReset > 0, '★★F1 _runSubagentOnce 里有复位为 false')
-  ok(iReset > 0 && iGate > iReset, '★★F2 复位在任何早退之前（所有路径都先复位）')
-  ok(/const _markTimeout = \(\) => \{ try \{ this\._subagentLastTimeout = true/.test(b),
-     '★★F3 置位只经 _markTimeout 这一个收口')
-  ok(/setTimeout\(\(\) => \{ _markTimeout\(\);/.test(b),
-     '★★F4 置位点在 timer 回调内（_noTimeout 时不建 timer ⇒ 走不到）')
-  ok(/const timer = _noTimeout \? null : setTimeout/.test(b), 'F5 _noTimeout 时不注册定时器')
-}
-
-console.log('')
 console.log('[560] PASS ' + pass + ' / FAIL ' + fail)
 process.exit(fail ? 1 : 0)

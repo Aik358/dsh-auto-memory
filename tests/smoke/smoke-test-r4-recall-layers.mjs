@@ -166,8 +166,9 @@ console.log('\n[5] 源码守卫：分层只改呈现，排序调用点必须原�
   //          有标记时追加 ` ⚠已作废（已被 mem_… 取代）` / ` ⚠已撤回（…）`。
   ok(SRC.includes("out.push('· [' + c.id + '] ×' + sc + fr + ' ' + (c.reason || '语义') + ' ' + c.label + ' — ' + c.l0 + (c.matchedExcerpt ? ' — ' + c.matchedExcerpt : '') + (c.mark || ''))"),
     '★ L0 行格式：前缀逐字符未变 + 行尾可选标记（R4-A）')
-  ok(SRC.includes("out.push('· ' + s.label + ' [' + s.id + '] ×' + s.score.toFixed(2) + ' ' + s.l0 + (s.mark || ''))"),
-    '★ 语义行格式：前缀逐字符未变 + 行尾可选标记（R4-A）')
+  // Mixed C3/C2 hits display their ordinal and engine. Pure arms still add an empty suffix.
+  ok(SRC.includes("out.push('· ' + s.label + ' [' + s.id + '] ×' + s.score.toFixed(2) + rank + ' ' + s.l0 + (s.mark || ''))")
+    && SRC.includes("const rank = s.semanticSource ?"), '★ 语义行保留前缀、可选名次和行尾状态标记')
   // 反向锁：无标记时必须为空串（否则会多出空格，破坏向后兼容）
   ok(SRC.includes("mark: markL0(it)") && SRC.includes("mark: rec.mark || ''"),
     '★ 标记来自 supersededMarkPre；缺省为空串（无标记 ⇒ 逐字节兼容）')

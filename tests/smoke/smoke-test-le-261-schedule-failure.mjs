@@ -153,7 +153,7 @@ console.log('=== #261 失败路径 ===')
   const engB = makeEngine(envB, {
     Date: D,
     today: '2026-10-08',
-    consolidateMemory: async () => { io2++; throw boom },
+    consolidateMemory: async (_agent, _days, report) => { io2++; report({ kind: 'blocked', retryable: true, code: boom.code }); return '暂不可用'; },
     config: { consolidateScheduleEnabled: true, consolidateScheduleTime: '09:30', maintainScheduleEnabled: false },
   });
   // 直接在台账上模拟「已尝试 1 次、lastAt 已过间隔」
@@ -210,7 +210,7 @@ console.log('=== #261 成功路径守恒 ===')
   const eng = makeEngine(env, {
     Date: atTime('09:30'),
     today: '2026-10-08',
-    consolidateMemory: async () => { calls++; return 'memory_consolidate 完成,已固化 项目笔记 2 条(带日期标题)。' },
+    consolidateMemory: async (_agent, _days, report) => { calls++; report({ kind: 'ok' }); return 'memory_consolidate 完成,已固化 项目笔记 2 条(带日期标题)。' },
     config: { consolidateScheduleEnabled: true, consolidateScheduleTime: '09:30', maintainScheduleEnabled: false },
   });
   eng.tickTime();
@@ -255,7 +255,10 @@ console.log('=== #261 维护任务同型 ===')
   const eng2 = makeEngine(env2, {
     Date: atTime('10:00'),
     today: '2026-10-08',
-    maintain: async () => '30 天蒸馏完成: 原文归档 1 个旧日志(a.md)\n原文保底: /x/archive (1 个文件)\n未删除(可手动清理): b.md',
+    maintain: async (_days, _agent, report) => {
+      report({ kind: 'partial' });
+      return '30 天蒸馏部分完成: 原文归档 1 个旧日志(a.md)\n原文保底: /x/archive (1 个文件)\n未删除(可手动清理): b.md';
+    },
     config: { consolidateScheduleEnabled: false, maintainScheduleEnabled: true, maintainScheduleTime: '10:00' },
   });
   eng2.tickTime();

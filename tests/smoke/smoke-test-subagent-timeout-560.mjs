@@ -175,7 +175,6 @@ try {
   neverResolve = false
   nextOutput = [{ type: 'reasoning', text: 'only thinking' }]
   engine.config.subagentTimeoutSeconds = 240
-  engine._subagentLastTimeout = false
   let msgNoText = ''
   try { msgNoText = await engine.consolidateMemory(null, 1) } catch (e) { msgNoText = 'THREW: ' + e.message }
   ok(/没有正文/.test(msgNoText), 'F1 「0 个 text 块」⇒ 报「没有正文」（实测文案）', msgNoText)
@@ -184,30 +183,27 @@ try {
   ok(!/秒内没有返回/.test(msgNoText), 'F1b 无正文那条**不走**超时支路（无「N 秒内没有返回」）', msgNoText)
   ok(/调大超时无效/.test(msgNoText), 'F1c 且给出可行动指引「调大超时无效」（不是让用户瞎调）', msgNoText)
 
-  // ★F2pre：**真超时**下标记是否真的被置位（不是靠读源码认定）——
-  //   把配置压到下限 30 秒会太慢，故直接用可控时钟：把 setTimeout 换成「登记 + 立即 flush」。
-  //   这里验的是「abort 定时器触发 ⇒ _subagentLastTimeout 变 true」这一条因果。
+  // Advance a real runner's captured deadline without waiting for wall time.
   {
     const origST = globalThis.setTimeout
-    const reg = []
-    globalThis.setTimeout = (cb, ms, ...a) => { reg.push({ cb, ms }); return origST(() => {}, 0) }
+    const timers = []
+    globalThis.setTimeout = (cb, ms) => { timers.push({ cb, ms }); return origST(() => {}, 0) }
     engine._subagentInflight = 0
     engine._subagentCircuit = null
-    engine._subagentLastTimeout = false
     neverResolve = true
-    let p
     try {
-      p = engine._runSubagentOnce('x', 'auto-memory-consolidate-logs', null)
-      await new Promise((r) => origST(r, 60))
-      const abortTimer = reg.find((x) => x.ms === 240000)
-      ok(!!abortTimer, 'F0a 未给值时为 abort 定时器登记了 240000ms（前提）', reg.map((x) => x.ms))
-      ok(engine._subagentLastTimeout === false, 'F0b 定时器**未触发**时标记保持 false（不预先置位）')
-      if (abortTimer) abortTimer.cb()
-      ok(engine._subagentLastTimeout === true, 'F0c ★abort 定时器真正触发后标记变 true ⇒「超时」有真实事实来源')
+      const running = engine.runSubagentOutcomePre('x', 'auto-memory-consolidate-logs', null)
+      await new Promise(resolve => origST(resolve, 60))
+      const timer = timers.find(x => x.ms === 240000)
+      ok(Boolean(timer), 'F0a 登记 240000ms 硬截止', timers.map(x => x.ms))
+      if (timer) {
+        timer.cb()
+        const outcome = await running
+        ok(outcome.kind === 'uncertain' && outcome.timeoutMs === 240000, 'F0b 硬截止只标记本次结果待核实')
+      }
     } finally {
       globalThis.setTimeout = origST
       neverResolve = false
-      try { await Promise.race([p, new Promise((r) => origST(r, 100))]) } catch (e) {}
     }
   }
 
@@ -222,10 +218,10 @@ try {
   try {
     // 直接把「超时」这一事实注入：生产里由 abort 定时器置位，这里等价地置位后调用，
     // 避免真的等 30 秒（判据对象是**文案分支**，不是定时器本身 —— 定时器已由 D 组覆盖）。
-    const origRun = engine.runSubagent.bind(engine)
-    engine.runSubagent = async function () { this._subagentLastTimeout = true; return '' }
-    msgTimeout = await engine.consolidateMemory(null, 1)
-    engine.runSubagent = origRun
+    const origRun = engine.runSubagentOutcomePre.bind(engine)
+    engine.runSubagentOutcomePre = async () => ({ kind: 'uncertain', timeoutMs: 30000 })
+    try { msgTimeout = await engine.consolidateMemory(null, 1) }
+    finally { engine.runSubagentOutcomePre = origRun }
   } catch (e) { msgTimeout = 'THREW: ' + e.message } finally { globalThis.setTimeout = realTimeout }
   ok(/超时/.test(msgTimeout), 'F2 超时分支 ⇒ 报「超时」（实测文案）', msgTimeout)
   ok(/subagentTimeoutSeconds/.test(msgTimeout), 'F2b 文案里点名配置键 subagentTimeoutSeconds（可行动）', msgTimeout)
@@ -294,13 +290,9 @@ if (!process.env.DAM560_MUTATION) {
 
   // ── 变异 ②：去掉「超时 vs 无正文」的区分（合并回原来那句）──
   const m2 = runMutation('去掉报错区分', (src) => {
-    const start = src.indexOf('      if (_timedOut) {')
-    assert.ok(start >= 0, '[变异装置] 区分分支起点必须存在（命中 ' + start + '）')
-    const endMark = '请重试一次并检查模型路由与并发占用。"'
-    const end = src.indexOf(endMark, start)
-    assert.ok(end > start, '[变异装置] 区分分支终点必须存在（命中 ' + end + '）')
-    const merged = '      return "memory_consolidate: AI 提炼失败(超时或 subagent 不可用),未写入任何内容。"'
-    return src.slice(0, start) + merged + src.slice(end + endMark.length + 1)
+    const anchor = '子代理完成但没有正文。调大超时无效，可检查所选模型。'
+    assert.equal(src.split(anchor).length, 2, '唯一命中真空回执')
+    return src.replace(anchor, 'AI 提炼失败（超时或不可用）')
   }, 'm2')
   ok(m2.status !== 0, 'G2 ★变异②「去掉报错区分」⇒ 套件必红（实测 exit=' + m2.status + '）')
   ok(/FAIL - F1/.test(m2.out), 'G2b 且红在 F1（0 个 text 块应报「没有正文」却报成合并句）⇒ 区分数断言真的抓到了它')

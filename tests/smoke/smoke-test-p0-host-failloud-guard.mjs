@@ -7,7 +7,7 @@
  *   ① dsh 0.2.1-rc.5 的 profile-boot 装了 **fail-loud**：任何 unhandledRejection 会立刻
  *      dispose 整棵插件树并 process.exit(1)（app-boot 的 installFailLoud）；
  *   ② 本插件有若干**裸 `void (async …)()` / `void engine.xxx()`** 调用点没有 catch
- *      （hub 喂数批、5 分钟重试、15 秒心跳里的五个后台任务）；
+ *      （hub 喂数批和 15 秒心跳里的后台任务）；
  *   ③ 于是任何一次后台失败（本例：facts.json 被截断成 102MB + 写盘失败）都被升级成
  *      「宿主自杀」，用户看到的是壳里一句无关的 Cordis 报错。
  *
@@ -50,13 +50,39 @@ const lineAt = (needle, span = 12) => {
   }
 }
 
-// 5 分钟重试里的 consolidateTurn
+// The original turn-stopping callback owns consolidation. Exercise its
+// rejection handler directly instead of requiring the retired retry timer.
 {
-  const seg = lineAt("void engine.withAgent(item.agent, () => engine.consolidateTurn(item.turn, item.agent))", 8)
-  ok(seg !== null, '定时重试里的 consolidateTurn 调用点仍在')
-  if (seg) {
-    ok(/\)\.catch\(/.test(seg), '★定时重试的 consolidateTurn **自带 .catch**')
-    ok(/retry consolidate: 异常/.test(seg), '★定时重试失败必须留痕')
+  const start = INDEX.indexOf("  ctx.on('agent/turn-stopping',")
+  const end = INDEX.indexOf('\n  })', start)
+  if (start < 0 || end <= start) throw new Error('turn-stopping registration could not be located')
+  const register = new Function('ctx', 'engine', 'engineBg', 'refreshAll', 'diag', 'setTimeout', 'console', INDEX.slice(start, end + 5))
+  const timers = [], errors = [], unhandled = [], calls = []
+  const agent = { session: { id: 'consolidation-fixture' } }
+  const turn = 12
+  const failure = new Error('fixture consolidation failed')
+  let onTurnStopping
+  register({ on: (_event, handler) => { onTurnStopping = handler } }, {
+    hasReliableSessionIdentity: candidate => candidate === agent,
+    runtimeFor: () => ({}),
+    ensurePlanBoardForAgentPre: async () => {},
+    checkWaterLevel: async () => undefined,
+    ingestAgentLifecycle() {},
+    withAgent: async (_owner, job) => job(),
+    async consolidateTurn(originalTurn, originalAgent) { calls.push([originalTurn, originalAgent]); throw failure },
+  }, () => {}, () => {}, () => {}, fn => { timers.push(fn) }, { error: (...args) => errors.push(args.join(' ')) })
+  const onUnhandled = reason => unhandled.push(reason)
+  process.on('unhandledRejection', onUnhandled)
+  try {
+    onTurnStopping({ agent, turn })
+    ok(timers.length === 1 && calls.length === 0, '轮末只安排一次后台沉淀，当前事件不等模型')
+    for (const run of timers) run()
+    await new Promise(resolve => setImmediate(resolve))
+    ok(calls.length === 1 && calls[0][0] === turn && calls[0][1] === agent, '后台处理原会话原轮次，执行一次')
+    ok(unhandled.length === 0, '★轮末沉淀拒绝不会触发宿主 fail-loud')
+    ok(errors.length === 1 && errors[0].includes(failure.message), '★轮末沉淀失败留下可定位的诊断')
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
   }
 }
 

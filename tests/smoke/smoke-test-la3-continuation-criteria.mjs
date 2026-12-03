@@ -64,7 +64,7 @@ function mkEngine (mod, home) {
   const agent = { session: { id: 'src-1', header: { id: 'src-1', cwd: home } } }
   return { eng, agent }
 }
-// 形状与产线两处 arm 调用点一致（:5076 / :15586 均传 hardReason: rt2.waterLevelHardTrigger）。
+// 两处 arm 调用消费其所属会话的测量快照。
 const WL_HARD = { ratio: 0.4954176, hard: true, hardReason: 'compaction', tokens: 495417, window: 1000000, source: 'auto', modelKnown: true }
 const WL_SOFT = { ratio: 0.8, hard: false, hardReason: '', tokens: 800000, window: 1000000, source: 'auto', modelKnown: true }
 console.log('[A] #285：硬触发身份必须进入 arm 快照与状态投影（协议透出）')
@@ -87,11 +87,11 @@ console.log('[A] #285：硬触发身份必须进入 arm 快照与状态投影（
     eq(view.armed.hard, true, '★ 状态投影 armed.hard=true')
     ok(view.armed.hardReason && view.armed.hardReason.length > 0, '★ 状态投影 armed.hardReason 非空（实=' + JSON.stringify(view.armed.hardReason) + '）')
     eq(view.armed.hardAt > 0, true, '★ 状态投影 armed.hardAt > 0')
-    // 兜底路径：调用方未传 hardReason（旧形态）时退回 state 单值
+    // 旧调用缺少触发原因时，默认 runtime 的读数不能作为当前会话原因。
     const { eng: eb, agent: ab } = mkEngine(mod, iso.home)
     eb.state.waterLevelHardTrigger = 'wall'
     eb.armAutoContinue(ab, { ratio: 0.4, hard: true, tokens: 400000, window: 1000000, source: 'auto', modelKnown: true })
-    eq(eb._autoContState.armed.hardReason, 'wall', '★ 调用方未传 hardReason ⇒ 退回 state.waterLevelHardTrigger 兜底（兼容旧调用形态）')
+    eq(eb._autoContState.armed.hardReason, '', '旧调用缺少触发原因时继续 arm，原因保留为空')
 
     // 关键：低比例硬信号确实低于普通阈值 —— 这正是前端原判据会隐藏卡片的场景
     ok(view.armed.ratio < view.threshold, '★ 实测低比例硬触发：armed.ratio(' + view.armed.ratio + ') < threshold(' + view.threshold + ') ⇒ 仅凭 ratio 前端必然隐藏（故必须看 hard）')

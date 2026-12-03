@@ -6,7 +6,7 @@ const source = fs.readFileSync(new URL('../../lib/client.js', import.meta.url), 
 const start = source.indexOf('    function PySetupWizard(props) {')
 const body = source.slice(start, source.indexOf('    function OverviewTab(', start))
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
-const API = { pyStatus: 'status', pyDetect: 'detect', pyConfig: 'config', pyDeps: 'deps', pyModel: 'model', pyUninstall: 'uninstall' }
+const API = { pyStatus: 'status', pyDetect: 'detect', pyConfig: 'config', pyDeps: 'deps', pyModel: 'model', pyCancel: 'cancel', pyUninstall: 'uninstall' }
 function harness(initial, failStatus = false) {
   const slots = [], dependencies = [], cleanups = []
   let index = 0, effects = [], timer, current = initial, posts = [], disposed = false, lateUpdates = 0
@@ -54,10 +54,19 @@ stopped.render(); await flush(); tree = stopped.render()
 assert.ok(stopped.nodes(tree).some(n => n.tag === 'button' && n.children.includes('修复引擎配置')), 'a failed uninstall still exposes verified recovery when configuration is intact')
 assert.ok(!stopped.text(tree).includes('pyWizDone'))
 stopped.close()
-const active = harness({ ...idle, phase: 'deps', activeOperation: 'deps' })
+const installing = { ...idle, phase: 'deps', activeOperation: 'deps', deps: { stage: 'verify', elapsedMs: 6300 } }
+const active = harness(installing)
 active.render(); await flush(); tree = active.render()
 assert.equal(active.posts.length, 0, 'reopening an active task does not start detect or install')
-assert.ok(active.nodes(tree).filter(n => n.tag === 'button').every(n => n.props.disabled === true))
+assert.match(active.text(tree), /验证运行方式 · 6 pyWizSec/)
+const cancel = active.nodes(tree).find(n => n.tag === 'button' && n.children.includes('取消安装'))
+assert.equal(cancel.props.disabled, false)
+assert.ok(active.nodes(tree).filter(n => n.tag === 'button' && n !== cancel).every(n => n.props.disabled === true))
+active.update({ ...installing, deps: { ...installing.deps, cancelling: true } })
+await cancel.props.onClick(); await flush(); tree = active.render()
+assert.equal(active.posts.at(-1).api, 'cancel')
+assert.equal(active.nodes(tree).find(n => n.tag === 'button' && n.children.includes('取消安装')).props.disabled, true)
+assert.match(active.text(tree), /正在取消/)
 const held = active.holdStatus()
 await active.poll(); await active.poll()
 assert.equal(held.count(), 1, 'slow status polls cannot overlap and publish in reverse order')

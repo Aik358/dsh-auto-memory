@@ -37,7 +37,14 @@ async function fixture(name,documents=true){
  const paths={handoffDir,notesPath:path.join(dir,'MEMORY.md'),userFile:path.join(dir,'MEMORY.user.md')}
  const engine=Object.create(MemoryEngine.prototype)
  Object.assign(engine,{paths,_teamIdentity:{id:'synthetic',name:'Synthetic'},_teamPaused:false,
-  saveConfig:async()=>{},refreshEventStatePre:async()=>{},
+  _configPath:path.join(root,'isolated-home','dsh-auto-memory.json'), config:{},
+   _teamSync:{status:()=>({upgrade:{state:'ok'}})}, refreshEventStatePre:async()=>{},
+   async saveConfig(patch, pauseGuard) {
+    const pauseSkipped = pauseGuard?.(this.config)
+    if (pauseSkipped) return {config:this.config,pauseSkipped}
+    this.config = {...this.config,...patch}
+    return {config:this.config}
+   },
   _teamOutbox:{items:[],enqueue(item){this.items.push(item);return{ok:true,updated:true,size:1}}},
  })
  return{dir,handoffDir,eventsPath,engine}

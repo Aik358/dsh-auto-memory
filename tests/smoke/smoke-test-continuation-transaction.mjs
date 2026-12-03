@@ -48,8 +48,8 @@ function engine() {
       prompt: async r => calls.push(['prompt', r.sessionId, r.requestId, r.content[0].text]),
     },
   }
-  for (const h of ['armAutoContinue(agent, wl, opts = null) {', 'async tickAutoContinue() {', 'async hostAutoContinue() {', 'async decideAutoContinue(action, edgeAt, sessionId) {', 'async hostRefreshRitual(oldSid) {']) {
-    const fn = method(h), name = /(?:async )?(\w+)\(/.exec(h)[1]
+  for (const h of ['armAutoContinue(agent, wl, opts = null) {', 'async tickAutoContinue() {', 'continuationReceiptPre(sid) {', 'async hostAutoContinue() {', 'async decideAutoContinue(action, edgeAt, sessionId) {', 'async hostRefreshRitual(oldSid) {']) {
+    const fn = method(h, { continuedSourceState: (_file, sid) => marked.has(sid) ? { status: 'done', to: 'successor', successorFormat: 'raw' } : null }), name = /(?:async )?(\w+)\(/.exec(h)[1]
     e[name] = fn
   }
   return e

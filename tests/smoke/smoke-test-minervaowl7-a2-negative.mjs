@@ -57,7 +57,7 @@ console.log('[A2-负路径] ② #288 变异：恢复「lastOk 分支先 return�
   //   ① 第一行：Lead 的 #285 补修把 `arm.ratio >= thr` 改为 `(arm.hard || arm.ratio >= thr)`；
   //   ② 第二锚串：lane-a 的 #290 在第三行**同一行内**追加了降级标注 ⇒ 原锚串不再字面匹配。
   //   变异语义不变（仍是「恢复旧顺序 / 旧语义」），仅把锚串对齐到现形。
-  const armRe = '            if (arm && (arm.hard || arm.ratio >= thr)) {\n              applyArmCard(arm)\n              return\n            }\n'
+  const armRe = '            if (arm) {\n              applyArmCard(arm)\n              return\n            }\n'
   const armReN = armRe.replace(/\r\n/g, '\n')
   const armHit = t.split(armReN).length - 1
   ok(armHit === 1, '②-1 armed 早返回锚点恰命中 1 次（实=' + armHit + '）')

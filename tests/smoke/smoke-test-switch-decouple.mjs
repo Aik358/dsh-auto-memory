@@ -192,11 +192,8 @@ console.log('[switch-decouple] D1 行为:白板关 + 接续开 → pre-step 仍�
       config: cfg || {},
       runtimeFor: () => rt,
       hasReliableSessionIdentity: () => true,
-      // 真实 checkWaterLevel 在测量完成后会写这五个字段(见 lib/index.js waterLevel* 段)
-      checkWaterLevel() {
-        rt.waterLevel = 0.9; rt.waterLevelTokens = 900; rt.waterLevelWindow = 1000
-        rt.waterLevelSource = 'manual'; rt.waterLevelModelKnown = true; rt.waterLevelHard = false
-        return Promise.resolve()
+      async checkWaterLevel() {
+        return { ratio: 0.9, decisionRatio: 0.9, tokens: 900, window: 1000, source: 'manual', modelKnown: true, hard: false }
       },
       armAutoContinue(agent, wl) { armed.push(wl) },
     }

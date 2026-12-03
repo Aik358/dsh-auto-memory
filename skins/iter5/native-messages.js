@@ -129,7 +129,7 @@
             //   终止 = 停掉整条接续（后端 action:'cancel'：清 armed + 中止正在跑的仪式 + 记 lastCancel）。
             //   文案用「终止进程」四个字，不写「跳过」——避免用户以为是「再试一次」的同义词。
             h('button', { 'data-dam-btn': '', 'data-dam-autocont-cancel': '', onClick: props.onCancel }, t('autoContCancel')),
-            h('button', { 'data-dam-btn': '', 'data-primary': 'true', onClick: props.onAgree }, t('autoContAgree')))) : null,
+            h('button', { 'data-dam-btn': '', 'data-primary': 'true', disabled: props.deciding, onClick: props.onAgree }, t('autoContAgree')))) : null,
         // ★#522：倒计时态也要能终止（用户裁定「终止进程」= 整个接续终止）。
         //   注意与拒绝按钮并存：拒绝=只否这一次边界；终止=停掉整条接续。
         !confirmation && props.countdown > 0 ? h('p', null, t('autoContCountdown').replace('{s}', String(props.countdown)), ' ', h('button', { 'data-dam-btn': '', onClick: props.onReject }, t('autoContReject')), ' ', h('button', { 'data-dam-btn': '', 'data-dam-autocont-cancel': '', onClick: props.onCancel }, t('autoContCancel'))) : null,
@@ -151,5 +151,6 @@
               ? t('autoContRitualTry').replace('{n}', String(nn)).replace('{m}', String(Math.floor(m0)))
               : t('autoContRitualTryNoMax').replace('{n}', String(nn)))
           })()) : null,
+        !confirmation && props.canCancel ? h('button', { 'data-dam-btn': '', 'data-dam-autocont-cancel': '', onClick: props.onCancel }, t('autoContCancel')) : null,
         props.status ? h('p', { className: 'i5-continuation-status', role: 'status' }, props.status) : null)
     }

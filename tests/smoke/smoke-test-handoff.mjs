@@ -19,7 +19,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 // 2.2.4:resolveWaterWindow 把 settings.yaml 解析抽成纯函数(block+flow 双支持);测试用 new Function 抽取方法体执行,须显式注入。
-import { parseModelWindowsPre, pickWindowPre, findOfficialContextWindowPre, findSessionModelPre, scanPressureSignalsPre } from '../../lib/water-window.js'
+import { parseModelWindowsPre, pickWindowPre, findOfficialContextWindowPre, findSessionModelPre, scanPressureSignalsPre, reusableWindowCachePre, sessionModelSigPre } from '../../lib/water-window.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'index.js'), 'utf8')
@@ -288,10 +288,12 @@ writeFileSync(path.join(fakeHome, 'settings.yaml'), [
   '      models:',
   '        - id: deepseek-v4-flash',
   '          contextWindow: 1000000',
-  'llm-deepseek:',
-  '  models:',
-  '    - id: deepseek-v4.1-flash-expires-on-0910',
-  '      contextWindow: 1000000',
+  'llm-pi-ai:',
+  '  providers:',
+  '    deepseek-official:',
+  '      models:',
+  '        - id: deepseek-v4.1-flash-expires-on-0910',
+  '          contextWindow: 1000000',
 ].join(String.fromCharCode(10)))
 // ★2026-09-28 修 issue #144-B：resolveWaterWindow 的读盘改为 `readSettingsTextPre()`（活设置文件
 //   定位器：profiles/<p>/cordis.patch.yml 优先、老 settings.yaml 兜底）。本套件是**抽取方法体执行**，
@@ -308,7 +310,7 @@ const waterDeps = { parseModelWindowsPre, pickWindowPre, readSettingsTextPre, pa
 const fakeRw = makeWaterFake({ waterLevelWindowTokens: 0 }, [])
 const resolveWaterWindow = bindMethod("async resolveWaterWindow(providerOverride = '', modelOverride = '') {", fakeRw, Object.assign({ dshHome: () => fakeHome }, waterDeps))
 const w1 = await resolveWaterWindow()
-ok(w1.window === 1000000 && w1.source === 'auto:opencode-go/deepseek-v4-flash', '自动检测:(' + JSON.stringify(w1) + ')')
+ok(w1.window === 1000000 && w1.source === 'estimate:opencode-go/deepseek-v4-flash', '自动检测:(' + JSON.stringify(w1) + ')')
 const wSess = await resolveWaterWindow('deepseek-official', 'deepseek-v4.1-flash-expires-on-0910')
 ok(wSess.window === 1000000 && wSess.source === 'auto:deepseek-official/deepseek-v4.1-flash-expires-on-0910', '会话真实模型优先于默认模型:(' + JSON.stringify(wSess) + ')')
 const w2 = await resolveWaterWindow()
@@ -415,7 +417,7 @@ const wlBind = (fake) => {
   const reflectionDigestFn = new Function('truncateHead', grab('reflectionDigest') + '\nreturn reflectionDigest;')(truncateHeadFn)
   fake.resolveWaterWindow = bindMethod("async resolveWaterWindow(providerOverride = '', modelOverride = '') {", fake, Object.assign({ dshHome: () => fakeHome }, waterDeps))
   const sessionEventsOfFn = new Function('return ' + grab('sessionEventsOf') )()
-  return bindMethod('async checkWaterLevel(agent) {', fake, { extractSessionMessages: (a) => a.messages, diag: () => {}, reflectionDigest: reflectionDigestFn, truncateHead: truncateHeadFn, sessionEventsOf: sessionEventsOfFn, findOfficialContextWindowPre, findSessionModelPre, scanPressureSignalsPre })
+  return bindMethod('async checkWaterLevel(agent) {', fake, { extractSessionMessages: (a) => a.messages, diag: () => {}, reflectionDigest: reflectionDigestFn, truncateHead: truncateHeadFn, sessionEventsOf: sessionEventsOfFn, findOfficialContextWindowPre, findSessionModelPre, scanPressureSignalsPre, reusableWindowCachePre, sessionModelSigPre })
 }
 // 公式抽查:文本 token = ceil(字符/4)+4(角色框定)
 const fFormula = makeWaterFake({}, [])

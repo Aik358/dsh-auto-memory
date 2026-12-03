@@ -139,7 +139,13 @@ function mkEngine(caseName) {
   eng.configLoaded = true
   eng._teamSync = { status: () => ({ upgrade: { state: 'ok' } }) }
   eng.saveCalls = []
-  eng.saveConfig = async (p) => { eng.saveCalls.push(p); return { ok: true } }
+  eng.saveConfig = async (patch, pauseGuard) => {
+    const pauseSkipped = pauseGuard?.(eng.config)
+    if (pauseSkipped) return { config: eng.config, pauseSkipped }
+    eng.saveCalls.push(patch)
+    eng.config = { ...eng.config, ...patch }
+    return { config: eng.config }
+  }
   eng.caseName = caseName
   return eng
 }
@@ -339,6 +345,38 @@ const EMPTY_STORE = JSON.stringify({ schema: 'v4_event_store_v2', schemaVersion:
     ' backupStore=' + (bkDir ? statSync(path.join(bkDir, 'event-store.json')).size : -1) + 'B')
   unro(ws.storePath)
   if (bkDir && existsSync(path.join(bkDir, 'event-store.json'))) unro(path.join(bkDir, 'event-store.json'))
+}
+
+// #555: validate before pausing and preserve both existing and concurrent manual pauses.
+{
+  const eng = mkEngine('invalid-plan')
+  const ws = setupWs(eng, 'invalid-plan')
+  const resolve = eng.resolvePathsSyncForBaseline.bind(eng)
+  eng.resolvePathsSyncForBaseline = cwd => ({ ...resolve(cwd), notesPath: '' })
+  const offer = offerFor({ 'event-store.json': EMPTY_STORE, 'MEMORY.project.md': 'some notes' })
+  const result = await eng.applyBaselineOfferPre({ ws: ws.wsCwd, expectedChecksum: offer.checksum })
+  ok(result.reason?.startsWith('write-plan-invalid'), 'invalid write plan rejected before pause')
+  eq(eng.saveCalls.length, 0, 'invalid write plan never writes pause state')
+}
+for (const scenario of ['existing-manual-pause', 'concurrent-manual-pause', 'resume-gate-denied']) {
+  const eng = mkEngine(scenario)
+  const ws = setupWs(eng, scenario)
+  const offer = offerFor({ 'event-store.json': EMPTY_STORE, 'PLAN.md': '# remote plan\n' })
+  if (scenario === 'existing-manual-pause') {
+    Object.assign(eng.config, { teamPaused: true, teamPausedReason: 'manual' })
+    eng._teamPaused = true
+  }
+  if (scenario === 'concurrent-manual-pause') {
+    eng.refreshEventStatePre = async () => { await eng.saveConfig({ teamPaused: true, teamPausedReason: 'manual' }) }
+  }
+  if (scenario === 'resume-gate-denied') eng._teamSync = { status: () => ({ upgrade: { state: 'unknown' } }) }
+  const result = await eng.applyBaselineOfferPre({ ws: ws.wsCwd, expectedChecksum: offer.checksum })
+  eq(result.ok, true, scenario + ': valid baseline still applies')
+  eq(result.teamPaused, true, scenario + ': response exposes paused state')
+  eq(result.resumed, false, scenario + ': response distinguishes apply from resume')
+  eq(eng.saveCalls.some(patch => patch.teamPaused === false), false, scenario + ': no resume write')
+  if (scenario === 'resume-gate-denied') eq(result.resumeReason, 'upgrade-state-unknown', 'resume failure exposes B4 reason')
+  else eq(eng.config.teamPausedReason, 'manual', scenario + ': preserves manual reason')
 }
 
 // ═════════════════════════ 清理 + 汇总 ═════════════════════════

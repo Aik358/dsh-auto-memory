@@ -266,8 +266,9 @@ T.ok(IX.indexOf('judgeUpgradeEvidencePre(_base, _after)') >= 0, 'F-6 finish 用�
 T.ok(IX.indexOf('evidence-insufficient') >= 0, 'F-7 证据不足时写入可判读的 error')
 T.ok(IX.includes('omitReasoningEffort: _omitReasoningEffort'), 'F-8 upgrade start 将默认强度标为显式省略')
 T.ok(IX.includes('resolveSubagentReasoningEffortsPre(this._llm'), 'F-9 显式强度按后端模型能力核验')
-T.ok(IX.includes('subagentResultErrorMessagePre(outcome?.value)'), 'F-10 子代理结果中的结构化错误被提取')
-T.ok(IX.includes('if (upgradeJobId) throw (e instanceof Error'), 'F-11 升级子代理异常向 finish 写入链传播')
+T.ok(IX.includes('subagentResultErrorMessagePre(result)') && IX.includes('if (reportedError) throw new Error(reportedError)'), 'F-10 已返回的结构化错误优先于正文')
+T.ok(IX.includes('error.subagentOutcome = outcome.kind') && IX.includes('return engineRef.finishUpgradeJobPre(agent, jobId, {'),
+  'F-11 升级入口将执行失败送到原任务的终态提交，结算不明单独保留')
 
 console.log('')
 console.log('== G. ★Lead 裁决三条（2026-11-08）==')

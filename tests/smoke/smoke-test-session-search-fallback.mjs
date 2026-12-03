@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * smoke-test-session-search-fallback.mjs —— sessions 检索兜底（2026-09-29）★真抽取产线方法真执行。
+ * smoke-test-session-search-fallback.mjs —— sessions 检索兜底，调用真实 MemoryEngine 方法。
  *
  * 背景（用户报障实录）：宿主 `@deepseek-ai/dsh-session-format-v0-to-v1` 的 v0→v1 迁移器只认
  * `subagent/descriptor` data.version===3；本机 2026-08-19~23 的 39 个旧会话写的是 v2 ⇒ 任一
@@ -16,15 +16,13 @@
  *  - 预算纪律：超巨型文件被跳过（负路径：全坏文件 ⇒ 空数组，绝不抛）
  *  - `sessionQuery` 缺失 ⇒ 恒 []（既有契约不回归：recall 侧打印「索引未部署」）
  *  - 宿主正常路径 ⇒ 兜底**不触发**（走原渲染，保持既有输出形状）
- *  - 变异检查：兜底说明行字面量被改 ⇒ 红（证明断言非恒真）
+ *  - 负对照：命中结果缺少末行说明或扫描范围时，诊断断言拒绝结果
  */
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import pathModule from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
-import { zstdDecompressSync } from 'node:zlib'
-import { decodeZstdFramesHead } from '../../lib/subagent-gc.js'
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { tmpdir } from 'node:os'
+import { zstdCompressSync } from 'node:zlib'
 
 let pass = 0, fail = 0
 const failures = []
@@ -32,41 +30,21 @@ function ok(cond, name, got) {
   if (cond) { pass++ } else { fail++; failures.push(name + (got === undefined ? '' : ' | got=' + JSON.stringify(got))) }
 }
 
-const require = createRequire(import.meta.url)
-const here = dirname(fileURLToPath(import.meta.url))
-const root = join(here, '..', '..')
-const src = readFileSync(join(root, 'lib', 'index.js'), 'utf8')
-
-// ── 真抽取：searchSessionHistory + lexicalSessionScanFallback 两个产线方法 ──
-const start = src.indexOf('  async searchSessionHistory(')
-const end = src.indexOf('  /** M-CM4·自动窗口')
-ok(start > 0, '抽取窗口起点命中')
-ok(end > start, '抽取窗口终点命中')
-const body = src.slice(start, end)
-
-// 沙箱依赖：与产线模块同名的注入参数（真 fs / 真 zstd / 真 subagent-gc 解码器）
-const fsSync = {
-  readdirSync: (await import('node:fs')).readdirSync,
-  readFileSync: (await import('node:fs')).readFileSync,
-  statSync: (await import('node:fs')).statSync,
-  existsSync: (await import('node:fs')).existsSync,
-}
-const dateStrOf = (ts) => { const d = new Date(ts); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
-// 抽取窗口只含两个方法体；产线模块顶层的 fs 具名导入（readdirSync 等）在窗口之外 ⇒ 壳单独绑定
-const makeHost = (over = {}) => {
-  const factory = new Function('path', 'readdirSync', 'readFileSync', 'statSync', 'existsSync',
-    'zstdDec', 'decodeZstdFramesHead', 'dateStrOf', 'dshHome',
-    `return class SessHost {\n${'  ' + body}\n}`)
-  const Cls = factory(pathModule, fsSync.readdirSync, fsSync.readFileSync, fsSync.statSync, fsSync.existsSync,
-    zstdDecompressSync, decodeZstdFramesHead, dateStrOf, over.dshHome || (() => join(process.env.USERPROFILE || '', '.dsh')))
-  return new Cls()
-}
-
-// ── 夹具：临时会话目录（DSH_HOME 隔离，不碰真机 ~/.dsh）──
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { zstdCompressSync } from 'node:zlib'
+// Use the production class without starting the host or using its real session directory.
 const tmpHome = mkdtempSync(join(tmpdir(), 'dam-sessfb-'))
+process.env.DSH_HOME = tmpHome
+process.once('exit', () => rmSync(tmpHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+const sourceRoot = process.env.SESSION_SEARCH_FALLBACK_SOURCE_ROOT
+const { MemoryEngine } = await import(sourceRoot
+  ? pathToFileURL(join(sourceRoot, 'tests', 'lib', 'audit-engine.mjs')).href
+  : new URL('../lib/audit-engine.mjs', import.meta.url).href)
+const host = Object.create(MemoryEngine.prototype)
+
+function hasBoundedDiagnostic(lines) {
+  return lines.length >= 2 && typeof lines.diagnostic === 'string' && lines.at(-1) === lines.diagnostic
+    && lines.diagnostic.includes('兜底口径') && lines.diagnostic.includes('非全量')
+}
+
 function zstdFramesJsonl(lines) {
   // 每行一帧，且帧内容含行尾换行（与会话日志同构：逐事件独立 zstd 帧，解压拼接后是合法 JSONL）
   return Buffer.concat(lines.map((l) => zstdCompressSync(Buffer.from(l + '\n', 'utf8'))))
@@ -100,17 +78,12 @@ mkSession('bbbb-2222', [hdrOf('bbbb-2222', 'D:\\proj-b'),
   writeFileSync(join(dir, 'session.jsonl.zstd'), Buffer.from('not zstd at all'))
 }
 
-const host = makeHost({ dshHome: () => tmpHome })
-
 // ── ① 宿主索引抛错 ⇒ 兜底触发 ──
 host._sessionQuery = { searchSessions: async () => { throw new Error('session-search persistence observation failed: subagent/descriptor 5 uses unsupported descriptor version 2; source v0 artifact remains unchanged') } }
 const r1 = await host.searchSessionHistory('水位 感知', 8)
 ok(Array.isArray(r1) && r1.length >= 2, '①兜底非空(命中+说明行)', r1.length)
 ok(r1.some((l) => l.includes('水位感知阈值') || l.includes('水位')), '①命中词出现在 snippet')
-// ★2026-10-01 判据更新（移植上游 #162）：说明行文案由「按修改时间覆盖最近 N 个会话」
-//   改为「按修改时间从新到旧…头部受预算限制…非全量」——措辞变了，语义未变。
-//   判据改为「尾部有兜底口径说明行 + 声明了分页/预算边界（非全量）」，不再绑定旧措辞。
-ok(r1[r1.length - 1].includes('兜底口径') && r1[r1.length - 1].includes('非全量'), '①尾部兜底说明行(含非全量声明)')
+ok(hasBoundedDiagnostic(r1), '①请求的兜底诊断也作为末行交付，并说明扫描范围', r1.diagnostic)
 ok(r1[0].startsWith('· [2026-'), '①条目形状与宿主索引同构(日期头)', r1[0].slice(0, 20))
 // 巨型文件（cccc-3333，17MB）必须被 16MB 预算纪律跳过 ⇒ 其专属命中词不成为条目
 const r1b = await host.lexicalSessionScanFallback('巨型会话', 8)
@@ -140,23 +113,14 @@ ok(Array.isArray(r4) && r4.length === 0, '④未命中返回空(不抛)', r4.len
 const r5 = await host.lexicalSessionScanFallback('发布前必跑回归', 8)
 ok(r5.length >= 2 && r5.some((l) => l.includes('proj-b')), '⑤第二会话可命中', r5.length)
 
-// ── ⑥ 变异检查：兜底说明行字面量被改 ⇒ 红 ──
+// ── ⑥ 诊断契约负对照：命中记录本身仍在，缺少说明时断言必须失败 ──
 {
-  // ★2026-10-01 判据更新（移植上游 #162）：产线现含**两处**「兜底口径」字面量（searchSessionHistory
-  //   的 catch 与 lexicalSessionScanFallback 的 finish）——String.replace 只换第一处，真正走到的那处
-  //   没被变异 ⇒ 断言恒红（假绿失效）。改用带 g 的正则，保证全量变异。
-  const mutated = body.replace(/兜底口径/g, "兜底口径X")
-  const factory = new Function('path', 'readdirSync', 'readFileSync', 'statSync', 'existsSync',
-    'zstdDec', 'decodeZstdFramesHead', 'dateStrOf', 'dshHome', `return class SessHostM {\n  ${mutated}\n}`)
-  const M = factory(pathModule, fsSync.readdirSync, fsSync.readFileSync, fsSync.statSync, fsSync.existsSync,
-    zstdDecompressSync, decodeZstdFramesHead, dateStrOf, () => tmpHome)
-  const m = new M()
-  m._sessionQuery = { searchSessions: async () => { throw new Error('x') } }
-  const rm = await m.searchSessionHistory('水位 感知', 8)
-  // 变异把说明行前缀 [兜底口径] 改成 [兜底口径X] ⇒ 原字面量「兜底口径]」应消失
-  ok(!rm.join('').includes('兜底口径]'), '⑥变异后说明行字面量改变(断言非恒真)')
+  const missingTail = Object.assign(r1.slice(0, -1), { diagnostic: r1.diagnostic })
+  ok(!hasBoundedDiagnostic(missingTail), '⑥移除末行后拒绝结果，即使诊断属性仍在')
+  const diagnostic = r1.diagnostic?.replace('非全量', '')
+  const missingScope = Object.assign([...r1.slice(0, -1), diagnostic], { diagnostic })
+  ok(!hasBoundedDiagnostic(missingScope), '⑥保留末行但移除范围标记后拒绝结果')
 }
-
 
 // ── ⑦ #331（2026-10-12）：**v4 命名宿主必须可扫到**（固定候选表缺陷回归）──
 //   报告人实测：宿主已迁 `session.v4.jsonl.zstd`，而旧实现只认 v3 / 无版本两张**固定名**
@@ -183,9 +147,6 @@ ok(r5.length >= 2 && r5.some((l) => l.includes('proj-b')), '⑤第二会话可�
   const r7b = host.lexicalSessionScanFallback('非会话文件不该被扫到', 8)
   ok(!r7b.some((l) => l.includes('不该被扫到')), '⑦负路径：非会话文件不被当候选（不假绿）', r7b.length)
 }
-
-// ── 清理 ──
-try { rmSync(tmpHome, { recursive: true, force: true }) } catch (e) { /* 临时目录清理失败不碍事 */ }
 
 console.log(`PASS ${pass} / FAIL ${fail}`)
 if (fail) { console.log('FAILURES:\n' + failures.map((f) => ' - ' + f).join('\n')); process.exit(1) }

@@ -4,6 +4,26 @@ All notable changes to dsh-auto-memory.
 
 ---
 
+## [3.4.7] — 2026-12-03 · Startup, background work, and retrieval reliability
+
+### Verified on an isolated DSH host
+
+- A confirmed global tool-name collision leaves the existing tool owner intact and keeps Auto Memory's settings and diagnostics reachable (#586).
+- Reflection reminders check the selected log date directly. An existing reflection stays out of the pending list, and an unreflected day remains eligible (#593).
+
+### Implemented and tested in isolation
+
+- Background consolidation keeps the original activation through a slow response. Cross-process job claims are serialized, completed output is attributed to its original turn, and an uncertain result still prevents duplicate dispatch (#585, #559).
+- Preserve manual team pauses during recovery. Continuation reserves the source session before preparing materials, returns the recorded successor on replay, and uses the source session to scope confirmation and cancellation (#555, #571, #566).
+- Water-level displays use the active route evidence and the measured session values. Pressure detection, background outcome reporting, and damaged or ambiguous old-session lookups retain their safeguards (#588).
+- Settings and diagnostics count admitted rule text. Rows identify user and project sources. Recall supplements eligible coverage gaps with bounded work and preserves a disabled search status (#583, #576, #460, #476).
+- Python setup verifies the selected ONNX Runtime distribution and provider before switching the active environment. A failed or canceled install preserves the previous environment (#563).
+- The earlier fixes for provider selection and disabled-tier snapshot retention are included (#558, #587). The recall diagnostic preserves the observation identifier (#574).
+
+### Remaining environment verification
+
+- The CUDA success path, supplier-specific overflow replies, and permission inheritance and registration across two real Desktop hosts remain to be verified in those environments. The patch retains existing rule classification and search visibility policies.
+
 ## [3.4.6] — 2026-11-26 · Hub task delivery and explicit fact protection
 
 ### Verified in the fact store

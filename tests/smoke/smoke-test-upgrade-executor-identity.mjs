@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { Readable } from 'node:stream'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
@@ -42,6 +43,7 @@ const parent = makeAgent('dam-hub-parent', wsC)
 const user = makeAgent('ordinary-user', wsA)
 const tools = new Map()
 const disposers = []
+const routes = []
 const starts = []
 const executors = []
 let engine
@@ -78,6 +80,9 @@ const subagents = {
   list: () => ['spawn'],
   async startActivation(spec) {
     starts.push({ scenario, spec })
+    if (scenario === 'http-558') {
+      return { childId: spec.childId, result: Promise.resolve({ output: [{ type: 'text', text: 'Host activation fixture' }] }) }
+    }
     const executor = makeAgent(spec.childId || 'host-generated-' + starts.length, wsC)
     if (scenario === 'failed-turn') {
       const error = new Error('UNSUPPORTED_REASONING_EFFORT: provider apigoto model deepseek-flash does not support reasoning effort max')
@@ -121,7 +126,7 @@ try {
       on: () => () => {},
       systemPrompt: { context: () => () => {}, section: () => () => {} },
       tools: { register: tool => { tools.set(tool.name, tool); return () => {} } },
-      webServer: { register: () => () => {} },
+      webServer: { register: route => { routes.push(route); return () => {} } },
       effect: fn => {
         const dispose = fn()
         if (typeof dispose === 'function') disposers.push(dispose)
@@ -379,6 +384,44 @@ try {
     assert.equal(failedTurn.perWorkspace.length, 1)
     assert.equal(failedTurn.perWorkspace[0].phase, 'failed', JSON.stringify(failedTurn.perWorkspace))
     assert.equal(failedTurn.perWorkspace.some(row => row.phase === 'done'), false)
+  })
+  engine._llm = {
+    listProviders: () => [{ id: 'configured-provider' }, { id: 'secondary-provider' }],
+    listModels: async provider => [{ id: 'shared-model', reasoningEfforts: provider === 'secondary-provider' ? ['high'] : ['low'] }],
+  }
+  const route = routes.find(entry => entry.path.endsWith('/memory-upgrade'))
+  assert.ok(route, 'apply() must register the upgrade HTTP route')
+  async function startViaHttp(body) {
+    const req = Readable.from([Buffer.from(JSON.stringify({ action: 'start', scope: 'all', ws: root, ...body }))])
+    Object.assign(req, { method: 'POST', headers: { host: 'localhost' }, socket: { remoteAddress: '127.0.0.1' } })
+    let status, payload
+    await route.handler(req, { writeHead: code => { status = code }, end: text => { payload = JSON.parse(text) } })
+    return { status, payload }
+  }
+  for (const [selection, expected] of [
+    [{ provider: 'configured-provider', effort: 'low' }, { provider: 'configured-provider', reasoningEffort: 'low' }],
+    [{ provider: 'secondary-provider', effort: 'high' }, { provider: 'secondary-provider', reasoningEffort: 'high' }],
+    [{ provider: 'secondary-provider' }, { provider: 'secondary-provider' }],
+    [{}, { provider: 'configured-provider' }],
+  ]) {
+    scenario = 'http-558'
+    await check('HTTP wizard selection reaches the host with ' + JSON.stringify(expected), async () => {
+      const startCount = starts.length
+      const receipt = await startViaHttp({ model: 'shared-model', ...selection })
+      assert.equal(receipt.status, 200, JSON.stringify(receipt.payload))
+      assert.equal(receipt.payload.ok, true, JSON.stringify(receipt.payload))
+      await until(readState, s => s.jobId === receipt.payload.jobId && s.phase !== 'running', 'wizard task must settle')
+      assert.equal(starts.length, startCount + 1)
+      assert.deepEqual(starts.at(-1).spec.agentOptions, { model: 'shared-model', ...expected })
+    })
+  }
+  await check('HTTP wizard checks explicit effort against the selected provider', async () => {
+    const before = starts.length
+    const receipt = await startViaHttp({ provider: 'secondary-provider', model: 'shared-model', effort: 'low' })
+    assert.equal(receipt.status, 409)
+    assert.equal(receipt.payload.error, 'unsupported-reasoning-effort')
+    assert.equal(receipt.payload.detail.provider, 'secondary-provider')
+    assert.equal(starts.length, before)
   })
 } catch (err) {
   fail++

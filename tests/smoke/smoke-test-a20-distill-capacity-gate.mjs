@@ -64,7 +64,7 @@ function extractFnSrc(src, header) {
   }
   return ''
 }
-const MAINTAIN_HEADER = '  async maintain(days = 30, agent) {'
+const MAINTAIN_HEADER = '  async maintain(days = 30, agent, report = () => {}) {'
 const MAINTAIN_SRC = extractMethod(SRC, MAINTAIN_HEADER)
 // ★修复是否在场：不在场不 throw —— 那就是**缺陷复现**（成功分支绕过容量门），
 //   让断言自然变红，从而「回退生产代码」的实验能给出可复算的 FAIL 计数。
@@ -85,13 +85,13 @@ function buildMaintain(mutate) {
     body = body.replace(anchor2, '      if (true) {')
     if (body === before) throw new Error('变异未生效')
   }
-  const fnBody = body.slice(body.indexOf('{') + 1, body.lastIndexOf('}'))
+  const fnBody = body.slice(MAINTAIN_HEADER.length, body.lastIndexOf('}'))
   // maintain 体引用的模块级符号（真源码抽出，不重实现）：DATE_RE / truncateTail
   const DATE_RE_SRC = extractConst(SRC, 'const DATE_RE = ')
   const TRUNC_SRC = extractFnSrc(SRC, 'const truncateTail = (') || extractFnSrc(SRC, 'function truncateTail(')
   return new Function('path', 'readFile', 'mkdir', 'rm', 'createHash', 'console',
     DATE_RE_SRC + '\n' + TRUNC_SRC + '\n' +
-    'return async function maintain(days, agent) {' + fnBody + '}')
+    'return async function maintain(days, agent, report = () => {}) {' + fnBody + '}')
 }
 
 function makeWorkspace(tag) {
@@ -142,7 +142,7 @@ function makeSelf(ws, opts) {
       writeFileSync(p, text, 'utf8')
     },
     _subagents: o.distillText ? {} : null,
-    async runSubagent() { return o.distillText || '' },
+    async runSubagentOutcomePre() { return o.distillText ? { kind: 'ok', text: o.distillText } : { kind: 'empty' } },
     async resolvePaths() { return { projectDir: ws.projectDir, notesPath: ws.notesPath, userDir: path.join(ws.root, 'user'), ws: ws.root } },
     async _withMemoryMutationPre(file, job) { return job(file) },
     async _withDocumentLockPre(file, job) { return job() },
@@ -158,8 +158,9 @@ function makeRunner(mutate) {
     const fn = factory(path, readFileSync, (p) => mkdirSync(p, { recursive: true }),
       (p) => rmSync(p, { force: true }), createHash, console)
     // ★产线门是 `if (this._subagents && agent)`：agent 为 null 会直接跳过蒸馏 ⇒ 传哨兵对象
-    const msg = await fn.call(r.self, 30, {})
-    return { msg: String(msg), calls: r.calls, self: r.self }
+    let outcome
+    const msg = await fn.call(r.self, 30, {}, value => { outcome = value })
+    return { msg: String(msg), outcome, calls: r.calls, self: r.self }
   }
 }
 const runNormal = makeRunner(null)
@@ -176,7 +177,7 @@ console.log('[A20-1] 正路径：预算放行 ⇒ append 1 次、返回含「已
     ok(r.calls.budget.length === 1, 'A20-1b ★ 成功分支**先过容量门**（改前 budgetCalls=0）', 'n=' + r.calls.budget.length)
     ok(/蒸馏提炼已写入/.test(r.msg), 'A20-1c 返回含「蒸馏提炼已写入」', r.msg.split('\n')[0])
     ok(notes.indexOf('蒸馏要点一') >= 0, 'A20-1d 内容真的写进笔记（磁盘）')
-    ok(r.msg.indexOf('部分完成') < 0, 'A20-1e 预算放行时不得误报「部分完成」')
+    ok(r.msg.indexOf('部分完成') < 0 && r.outcome?.kind === 'ok', 'A20-1e 预算放行且归档成功时报告完成')
   } finally { rmSync(ws.root, { recursive: true, force: true }) }
 }
 
@@ -205,7 +206,7 @@ console.log('[A20-2] 负路径①：预算恒拒 ⇒ append 0 次、磁盘不变
     ok(/容量上限/.test(r.msg), 'A20-2g 回执带既有统一拒绝文案（budgetRefusalTextPre）', r.msg.slice(0, 200))
     ok(r.msg.indexOf(ws.archiveDir) >= 0, 'A20-2h 回执带归档路径（信息不丢）', r.msg.slice(0, 240))
     ok(r.msg.indexOf('memory_read(kind="archive")') >= 0, 'A20-2i 回执带取回命令', r.msg.slice(0, 240))
-    ok(/部分完成/.test(r.msg), 'A20-2j ★ 返回串标「部分完成」（不伪报完成）', r.msg.split('\n')[0])
+    ok(/部分完成/.test(r.msg) && r.outcome?.kind === 'partial', 'A20-2j 笔记未写入但归档成功时报告部分完成', r.msg.split('\n')[0])
     const archivedFiles = existsSync(ws.archiveDir) ? readdirSync(ws.archiveDir) : []
     ok(archivedFiles.length === 2, 'A20-2k ★ 归档副本仍在（任何分支都不删唯一副本）', JSON.stringify(archivedFiles))
   } finally { rmSync(ws.root, { recursive: true, force: true }) }
@@ -237,20 +238,19 @@ console.log('[A20-4] 负路径③：distillText 空 ⇒ fallback 仍走同一套
     ok(r.calls.budget.length >= 1, 'A20-4a ★ fallback 的指针写入也过**同一**预算探针（与成功分支同源）', 'n=' + r.calls.budget.length)
     ok(r.calls.budget.every((b) => b.layer === 'note'), 'A20-4d 探针口径一致（layer=note）', JSON.stringify(r.calls.budget.map((b) => b.layer)))
     ok(r.calls.append.length >= 1, 'A20-4b fallback 仍写得进指针', 'n=' + r.calls.append.length)
-    ok(/AI 蒸馏不可用/.test(r.msg), 'A20-4c 回执仍说明 AI 蒸馏不可用', r.msg.slice(0, 120))
+    ok(/AI 蒸馏不可用/.test(r.msg) && r.outcome?.kind === 'partial', 'A20-4c 单独归档报告部分完成', r.msg.slice(0, 120))
   } finally { rmSync(ws.root, { recursive: true, force: true }) }
 }
 
-console.log('[A20-5] 负路径④：调度侧的 partial 判据能识别「部分完成」')
+console.log('[A20-5] 归档失败时保留源文件并报告失败')
 {
-  const a = SRC.indexOf("const partial = text.indexOf('未删除(可手动清理)') >= 0")
-  if (a < 0) throw new Error('调度侧 partial 判据锚点缺失')
-  const end = SRC.indexOf('\n', a)
-  const line = SRC.slice(a, end).trim()
-  const partialOf = new Function('text', line + '\nreturn partial')
-  ok(partialOf('30 天蒸馏部分完成: AI 提炼 + 原文归档 2 个旧日志(a.md)\n蒸馏要点**未写入** /y') === true, 'A20-5a ★ 含「未写入」⇒ partial=true')
-  ok(partialOf('30 天蒸馏完成: AI 提炼 + 原文归档 2 个旧日志(a.md)\n蒸馏提炼已写入 /y') === false, 'A20-5b 正常完成 ⇒ partial=false（不误报）')
-  ok(partialOf('30 天蒸馏完成: 原文归档 2 个旧日志(a.md)\n未删除(可手动清理): b.md') === true, 'A20-5c 既有「未删除」判据仍生效（未回归）')
+  const ws = makeWorkspace('archive-failed')
+  try {
+    writeFileSync(ws.archiveDir, 'fixture blocking archive directory')
+    const r = await runNormal(ws, { distillText: '' }).catch(error => ({ error }))
+    ok(r.error?.code === 'EEXIST' || r.error?.code === 'ENOTDIR', 'A20-5a 归档目录写入失败被显式拒绝')
+    ok(readdirSync(ws.projectDir).filter(n => /^2020-/.test(n)).length === 2, 'A20-5b 归档失败保留两份源文件')
+  } finally { rmSync(ws.root, { recursive: true, force: true }) }
 }
 
 console.log('[A20-MUT] 变异：删掉成功分支的容量门（回到直接 appendText）⇒ A20-2 同款场景必红')

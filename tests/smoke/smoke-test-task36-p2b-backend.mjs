@@ -120,13 +120,23 @@ try {
   ok(rOut.body.snoozeRemainingMs === 0, '★★T36-5d 超期后 snoozeRemainingMs = 0', String(rOut.body.snoozeRemainingMs));
 
   console.log('');
-  console.log('[T36-5e] ★★★ canUpgrade 的 phase 三态（Lead 口径逐字：running/done 都不该提示升级）');
-  // 超期 declined 已恢复（上一组已写 4 天前）⇒ 此时 canUpgrade 应=true（idle）
-  for (const [ph, expect] of [['idle', true], ['running', false], ['failed', true]]) {
-    fs.writeFileSync(statePath, JSON.stringify({ declined: true, at: Date.now() - 4 * 86400000, phase: ph }, null, 2), 'utf8');
-    const rr = await call(stR, '/api/dsh-auto-memory/upgrade-status', 'GET');
-    ok(rr.body.canUpgrade === expect, '★★★T36-5e phase=' + ph + ' ⇒ canUpgrade=' + expect, '实得 ' + rr.body.canUpgrade);
-    ok(rr.body.phase === ph, '★★T36-5e2 phase 字段如实透传 ' + ph, '实得 ' + rr.body.phase);
+  console.log('[T36-5e] 整理状态按任务所有权投影')
+  const knownOwner = { host: os.hostname(), pid: process.pid, dispatch: 'local' }
+  const running = { phase: 'running', jobId: 'upgrade-status-fixture', epoch: 'fixture-epoch' }
+  for (const [name, saved, phase, canUpgrade] of [
+    ['未开始', { phase: 'idle' }, 'idle', true],
+    ['活主认领', { ...running, owner: knownOwner }, 'running', false],
+    ['无所有权信息的旧记录', { phase: 'running' }, 'unknown', false],
+    ['已派发但回执不明', { ...running, owner: knownOwner, error: 'missing-activation-result' }, 'unknown', false],
+    ['已知失败', { phase: 'failed' }, 'failed', true],
+  ]) {
+    const bytes = JSON.stringify({ declined: true, at: Date.now() - 4 * 86400000, ...saved }, null, 2)
+    fs.writeFileSync(statePath, bytes, 'utf8')
+    const rr = await call(stR, '/api/dsh-auto-memory/upgrade-status', 'GET')
+    ok(rr.code === 200 && rr.body.canUpgrade === canUpgrade, 'T36-5e ' + name + ' 的重新认领资格正确', String(rr.body.canUpgrade))
+    ok(rr.body.phase === phase, 'T36-5e2 ' + name + ' 投影为 ' + phase, rr.body.phase)
+    if (phase === 'unknown') ok(Boolean(rr.body.error), 'T36-5e 状态不明时返回原因')
+    ok(fs.readFileSync(statePath, 'utf8') === bytes, 'T36-5e GET 不改写 ' + name + ' 的落盘状态')
   }
 
   // ★2026-10-27 新增：done 但 legacy 仍为 true ⇒ 必须允许重跑（否则迁移死锁）
@@ -159,31 +169,54 @@ try {
   ok(IX.indexOf('该事件是**旧形状**') >= 0 && IX.indexOf('memory_upgrade') > 0, '★★★T36-7b 工具层把它包装成**可读错误 + 可行下一步**（守卫）');
 
   console.log('');
-  console.log('[T36-8] ★★★ 裁决 1：start 先判门（不先写 running）');
-  // ★★2026-10-26 判据更新（用户裁定推翻旧决策 —— 见 STARTUP 注释与 commit 507d0a1）：
-  //   旧判据「工作台未就绪 ⇒ 立刻拒绝 workbench-not-ready」锁的是**一条已被推翻的决策**：
-  //   用户裁定「派子代理的逻辑要和 consolidate、greet 用一套逻辑」，而 `_workbenchReady` 的
-  //   **本地预判门**正是「同一语义两处各写一份判据」的半修 —— runSubagent 内部本就有
-  //   门控→ensureWorkbench 惰性重建→退避重试→期牌自愈 全套。预判门在进入前返回 ⇒ 自愈链没机会跑。
-  //   ⇒ 已删除该预判门。本组断言改为守**新契约**：
-  //     ① 未就绪**不再**当场拒绝（交给 runSubagent 统一裁决）；
-  //     ② 真·不可恢复判据仍要拒绝（disposed / subagents 缺失）；
-  //     ③ 空串仍必须记 failed（不允许「静默成功」假完成）。
-  const up = tools.find((t) => String(t.name) === 'memory_upgrade');
-  const realReady = engine._workbenchReady;
-  const realSubs = engine._subagents;
-  engine._workbenchReady = false;
-  const startRes = JSON.parse(await up.execute({ action: 'start' }, { agent: { session: { id: 's1', header: { cwd: ws } } } }));
-  ok(startRes.ok !== false || startRes.error !== 'workbench-not-ready', '★★★T36-8a **未就绪不再当场拒绝**（旧预判门已删，交 runSubagent 自愈）', JSON.stringify(startRes));
-  // ② 真·不可恢复判据仍必须拒绝（负路径：证明新契约没有把门全部拆掉）
-  engine._subagents = undefined;
-  const startRes2 = JSON.parse(await up.execute({ action: 'start' }, { agent: { session: { id: 's1', header: { cwd: ws } } } }));
-  ok(startRes2.ok === false && startRes2.error === 'subagents-unavailable', '★★★T36-8a2 subagents 缺失 ⇒ 仍立刻拒绝（真·不可恢复）', JSON.stringify(startRes2));
-  engine._subagents = realSubs;
-  engine._workbenchReady = realReady;
-  // ③ 空串必须记 failed（新文案带诊断快照，不再是笼统的 subagent-gated）
-  ok(IX.indexOf('upgrade subagent returned empty') >= 0 && IX.indexOf("phase: 'failed'") >= 0, '★★★T36-8c 空串 ⇒ 记 failed（含诊断快照，守卫）');
-  ok(IX.indexOf('subagent-gated: returned empty') < 0, '★★★T36-8c2 **旧笼统文案已删**（不可定位，已被诊断快照取代）');
+  console.log('[T36-8] 整理启动门与真正空回执')
+  const up = tools.find(t => String(t.name) === 'memory_upgrade')
+  const actor = { session: { id: 's1', header: { cwd: ws } }, ctx: { get() {} } }
+  const original = {
+    subagents: engine._subagents, ready: engine._workbenchReady, parent: engine._workbenchParent,
+    init: engine._workbenchInit, ensure: engine.ensureWorkbench,
+  }
+  try {
+    engine._subagents = undefined
+    const before = fs.readFileSync(statePath, 'utf8')
+    const refused = JSON.parse(await up.execute({ action: 'start' }, { agent: actor }))
+    ok(refused.ok === false && refused.error === 'subagents-unavailable', 'T36-8a2 宿主服务缺失立刻拒绝', JSON.stringify(refused))
+    ok(fs.readFileSync(statePath, 'utf8') === before, 'T36-8a3 拒绝时不登记 running')
+
+    let workbenchStarts = 0, childStarts = 0
+    engine._workbenchReady = false
+    engine._workbenchInit = undefined
+    engine.ensureWorkbench = async () => {
+      workbenchStarts++
+      engine._workbenchParent = actor
+      engine._workbenchReady = true
+    }
+    engine._subagents = {
+      list: () => ['spawn'],
+      async startActivation(spec) {
+        childStarts++
+        return { childId: spec.childId, messageId: 'empty-fixture', result: Promise.resolve({ stopReason: 'completed', output: [] }) }
+      },
+    }
+    const startRes = JSON.parse(await up.execute({ action: 'start' }, { agent: actor }))
+    ok(startRes.ok === true && Boolean(startRes.jobId), 'T36-8a 工作台未就绪仍进入后台自愈路径', JSON.stringify(startRes))
+    let final
+    const deadline = Date.now() + 5000
+    while (Date.now() < deadline) {
+      final = await engine.readUpgradeStatePre(actor)
+      if (final.jobId === startRes.jobId && final.phase !== 'running') break
+      await new Promise(resolve => to(resolve, 25))
+    }
+    ok(workbenchStarts === 1 && childStarts === 1, 'T36-8b 工作台自愈后仅派发一次', JSON.stringify({ workbenchStarts, childStarts }))
+    ok(final?.jobId === startRes.jobId && final?.phase === 'failed' && /诊断快照/.test(final.error || ''),
+      'T36-8c 已完成但无正文时原任务记为失败并保留诊断', JSON.stringify({ phase: final?.phase, error: final?.error }))
+  } finally {
+    engine._subagents = original.subagents
+    engine._workbenchReady = original.ready
+    engine._workbenchParent = original.parent
+    engine._workbenchInit = original.init
+    engine.ensureWorkbench = original.ensure
+  }
 
   console.log('');
   console.log('[T36-10] ★★★ 追加要求：_resolved.source 有鉴别力（可观测性）');

@@ -16,7 +16,7 @@ import vm from 'node:vm'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..')
-const SRC = readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8')
+const SRC = readFileSync(process.env.DAM_AC_CLIENT_SOURCE || path.join(ROOT, 'lib', 'client.js'), 'utf8')
 
 let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log('  ok   - ' + m) } else { fail++; console.log('  FAIL - ' + m) } }
@@ -100,7 +100,7 @@ function mountAutoContinueHost (opts) {
   const L = (zh) => zh
   const t = (k) => 'T:' + k
   const apiGet = o.apiGet || (() => Promise.resolve(null))
-  const apiPost = () => Promise.resolve({ ok: true })
+  const apiPost = o.apiPost || (() => Promise.resolve({ ok: true }))
   const API = { config: '/api/config', autoContState: '/api/auto-cont-state', autoContDecide: '/api/auto-cont-decide' }
   // ★#289 夹具开缝（2026-10-08）：`sessions` 原为硬编码空替身 `{ open: () => {} }`，而组件体
   //   闭包捕获它 ⇒ 外部注入进不去，任何「跳转是否发生」的断言都恒为空数组（首版探针因此假绿）。
@@ -223,5 +223,52 @@ console.log('[#278] D. 行为不变性：其它分支不受影响')
 }
 
 console.log('')
+{
+  let state = { executing: false, lastOk: null, error: 'first failure', errorKey: 'first', armed: null }
+  const host = mountAutoContinueHost({ apiGet: () => Promise.resolve(state), sid: 'error-source' })
+  host.show(); host.runEffects(); await host.settle()
+  ok(statusOf(host.lastRender()) === '✗ first failure', '#566 first failure is visible')
+  host.lastRender().props.onDismiss()
+  await host.tick()
+  ok(!statusOf(host.lastRender()), '#566 dismissal survives polling the same host error')
+  state = { ...state, error: 'second failure', errorKey: 'second' }
+  await host.tick()
+  ok(statusOf(host.lastRender()) === '✗ second failure', '#566 a distinct failure still appears')
+}
+{
+  let sid = 'source-A', complete, created = null
+  const posted = []
+  const state = { executing: false, lastOk: null, error: null, armed: { sessionId: sid, edgeAt: 52, ratio: 0.9, expiresAt: Date.now() + 10000 } }
+  const host = mountAutoContinueHost({
+    apiGet: () => Promise.resolve(state), sidOf: () => sid,
+    sessions: { open: id => { created = id } },
+    apiPost: (_path, body) => { posted.push(body); return new Promise(resolve => { complete = resolve }) },
+  })
+  host.show(); host.runEffects(); await host.settle()
+  const agree = host.lastRender().props.onAgree
+  agree(); agree()
+  ok(posted.length === 1 && posted[0].sessionId === 'source-A' && posted[0].edgeAt === 52, '#571 agreeing binds exactly one request to source and edge')
+  sid = 'source-B'
+  complete({ ok: true, sessionId: 'successor-A' })
+  await host.settle()
+  ok(created === null, '#571 a late decision cannot navigate a different source')
+}
+{
+  let armed = { sessionId: 'sid-A', edgeAt: 72, ratio: 0.46, measuredRatio: 0.39,
+    tokens: 12480, window: 32000, ring: 0.39, wall: 28000, expiresAt: Date.now() + 10000 }
+  const host = mountAutoContinueHost({
+    apiGet: route => Promise.resolve(route === '/api/config'
+      ? { autoContinueEnabled: true, autoContinueThreshold: 0.85 }
+      : { executing: false, armed }),
+  })
+  host.show(); host.runEffects(); await host.settle()
+  const card = host.lastRender()?.props.confirmation
+  ok(card != null, '#588 a server-armed edge stays visible even when the local threshold is stale')
+  ok(card?.ratio === 0.39 && card?.window === 32000 && card?.wall === 28000,
+    '#588 confirm card uses the measured ratio and same-session data')
+  armed = null
+  await host.tick()
+  ok(!host.lastRender()?.props.confirmation, '#588 the host can clear the approved edge')
+}
 console.log('[#278] 结果：' + pass + ' passed, ' + fail + ' failed')
 if (fail) process.exit(1)

@@ -65,7 +65,7 @@ export async function startDeliveryHost() {
   try {
     const { apply, MemoryEngine, flushDiagnostics } = await import('./audit-engine.mjs')
     flush = flushDiagnostics
-    const contexts = new Map(), hooks = new Map(), registeredTools = []
+    const contexts = new Map(), hooks = new Map(), registeredTools = [], routes = new Map()
     const defaults = { memoryRoot: path.join(home, 'memory'), userMemoryDir: path.join(home, 'user'),
       externalSources: {}, handoffEnabled: false, tier0CatalogEnabled: false, globalBriefEnabled: false,
       teamEnabled: false, autoConsolidate: false, activationInboxEnabled: false,
@@ -86,7 +86,7 @@ export async function startDeliveryHost() {
         },
         systemPrompt: { context: def => { contexts.set(def.name, def); return noop }, section: () => noop },
         tools: { register: definition => { registeredTools.push(definition); return noop } },
-        webServer: { register: () => noop } }, {})
+        webServer: { register: route => { routes.set(route.path, route); return noop } } }, {})
     } finally {
       MemoryEngine.prototype.loadConfigSync = load
       globalThis.setTimeout = timeout; globalThis.setInterval = interval
@@ -195,6 +195,16 @@ export async function startDeliveryHost() {
       }
       return { request, emit, state }
     }
-    return { session, close }
+    async function get(routePath) {
+      const route = routes.get(routePath)
+      assert(route, 'HTTP route must be registered: ' + routePath)
+      const req = { method: 'GET', url: routePath, headers: { host: 'localhost' }, socket: { remoteAddress: '127.0.0.1' } }
+      let status, body
+      await route.handler(req, { writeHead: code => { status = code }, end: text => { body = JSON.parse(text) } })
+      assert.equal(status, 200, JSON.stringify(body))
+      return body
+    }
+    return { session, get, close,
+      persistConfig: () => fs.writeFile(path.join(home, 'dsh-auto-memory.json'), JSON.stringify(engine.config)) }
   } catch (error) { await close(); throw error }
 }

@@ -208,9 +208,17 @@ console.log('[A19-7] 语义变化可见：render 事件 refs 变成「投递数�
   const ch = makeFakeContextHost((id) => built.packet.deliveredMemoryIds.includes(id))
   const { host } = makeHost(ch)
   ok(host.offerExternalActivation(req).ok === true, 'A19-7a offer 被接受')
-  host.renderTailFor({ id: 'a1', session: { id: 's1' } })
+  const agent = { id: 'a1', session: { id: 's1' } }
+  const rendered = host.renderTailFor(agent)
+  eq(rendered, built.rendered, 'observation metadata keeps the model-facing tail identical')
+  eq(host.renderTailFor(agent), rendered, 'the second assembly replays exactly the submitted tail')
+  ok(!rendered.includes(req.observationId), 'the observation ID stays out of the prompt')
   await flush()
+  const deliveries = host.debugView().recentDeliveries
+  eq(deliveries.length, 1, 'one actual delivery yields one receipt')
+  eq(deliveries[0]?.observationId, req.observationId, 'the submitted tail retains its originating observation ID')
   const ev = host.debugView().recentEvents.filter((e) => e.kind === 'render').pop()
+  eq(ev?.observationId, req.observationId, 'the render event can be matched to the original decision')
   ok(!!ev, 'A19-7b 找得到 render 事件')
   eq(ev.refs, 5, 'A19-7c ★ refs === 5（实际投递；改前为 8）')
   eq(ev.offeredRefs, 8, 'A19-7d offeredRefs === 8（候选总量，语义变化显式可见）')

@@ -115,8 +115,9 @@ check('⑨ 有独立优先级', /d\.kind === 'workbenchSetup'\) return \d+/.test
 // ── ⑩ 9 个调用点未改签名（迁移不碰调用点）
 {
   const calls = idx.match(/this\.runSubagent\(([^)]*)/g) || []
+  const background = idx.match(/this\.runSubagentOutcomePre\(prompt,/g) || []
   check('⑩ runSubagent 保留原参数次序，末尾接可选 upgradeJobId', /async runSubagent\(text, label, agent, timeoutMs, override, upgradeJobId\)/.test(idx))
-  check('⑩ 调用点数 = 9', calls.length === 9, 'actual=' + calls.length)
+  check('⑩ 九个调用点均在，三个后台调用改读按次结果', calls.length === 6 && background.length === 3)
 }
 
 // ── ⑪ 迁移必须挂工作台 parent，且保留回退
@@ -133,7 +134,7 @@ check('⑪ parent 优先工作台', /const parent = this\._workbenchParent \|\| 
   const gate = seg.indexOf('workbench not ready')
   // 取「门控到下一个 return」的小段，不靠固定字符偏移
   const near = gate < 0 ? '' : seg.slice(gate, gate + 400)
-  check('⑫ 未就绪 return 空串', /workbench not ready[\s\S]{0,200}return ''/.test(near))
+  check('⑫ 未就绪提前返回阻断结果，旧入口仍得到空串', /workbench not ready[\s\S]{0,200}kind: 'blocked'/.test(near) && /return outcome.text \|\| ''/.test(idx))
 }
 
 // ── ⑬ P5 周期设置项：前端可选 + 后端有默认值 + 重试退避可配
@@ -260,8 +261,8 @@ check('⑭ 同意门：建立入口显式传 consent + 无 consent 不建',
   // finally 里必须同时有 dispose 与 recycle
   const fi = fn.indexOf('} finally {')
   const fin = fi > 0 ? fn.slice(fi) : ''
-  check('⑱ finally 仍做 dispose + recycleSubagentSession',
-    /run\.dispose/.test(fin) && /recycleSubagentSession/.test(fin),
+  check('⑱ 硬截止取消精确的 activation，结算后按回执回收',
+    /disposeActivation\(run\)/.test(fn) && /activation\.dispose\(\)/.test(fn) && /recycleSubagentSession/.test(fin),
     'finally.len=' + fin.length)
 }
 

@@ -129,24 +129,25 @@ try {
   ok(ack0.ok === true, '★★U6-2d ack 无状态时 fail-soft ok');
 
   console.log('');
-  console.log('[U6-3] ★★★ start 后台化（耗时 <50ms）');
+  console.log('[U6-3] start 在模型完成前返回');
   // ★先把 runSubagent 换成可控桩，避免真起子代理（也顺便**记录 label/parent/timeout**）
   const calls = [];
+  const model = Promise.withResolvers();
   engine.runSubagent = async function (textValue, label, agentArg, timeoutMs) {
     calls.push({ label, agentArg, timeoutMs, textLen: String(textValue || '').length });
-    await new Promise((r) => to(r, 30));   // 模拟「子代理要跑一会儿」
+    await model.promise;
     return '整理完成：共迁移 197 条';
   };
-  const t0 = performance.now();
-  const started = JSON.parse(String(await up.execute({ action: 'start' }, { agent })));
-  const elapsed = performance.now() - t0;
-  ok(started.ok === true && String(started.jobId || '').startsWith('upg_'), '★★U6-3a start 返回 ok + jobId', JSON.stringify(started.jobId));
-  ok(elapsed < 50, '★★★U6-3b start 返回耗时 <50ms（证明没 await 子代理）', elapsed.toFixed(2) + ' ms');
-  // ★判据修正（实测抓出）：原断言「start 返回时 calls===0」是**错判据**。
-  //   机制：`await execute()` 会 yield 微任务队列 ⇒ `Promise.resolve().then(...)` 链
-  //   在 execute 的 Promise resolve **之前**就跑到 runSubagent ⇒ calls 天然 = 1。
-  //   这不代表阻塞 —— 真正的不阻塞判据是**耗时**（U6-3b：3.90ms << 子代理 600s）。
-  ok(elapsed < 50, '★★★U6-3c 子代理桩要跑 30ms，而 start 仍 <50ms ⇒ 确实没等它（真后台）', elapsed.toFixed(2) + ' ms vs 桩 30ms');
+  const response = Promise.resolve(up.execute({ action: 'start' }, { agent }));
+  let responseTimer;
+  try {
+    const early = await Promise.race([response, new Promise(resolve => { responseTimer = to(() => resolve(null), 2000) })]);
+    ok(early !== null, 'U6-3b 模型仍被屏障挂起，start 已返回');
+    if (early === null) model.resolve();
+    const started = JSON.parse(String(early ?? await response));
+    ok(started.ok === true && String(started.jobId || '').startsWith('upg_'), 'U6-3a start 返回 ok + jobId', JSON.stringify(started.jobId));
+    ok((await engine.readUpgradeStatePre(agent)).phase === 'running', 'U6-3c 返回时保持 running');
+  } finally { clearTimeout(responseTimer); }
   // ★2026-11-05（FAKE-GREEN-AUDIT）· 判据修正（C 类），非放宽：
   //   #520 批之后 startUpgradeJobPre 的后台链变成
   //     Promise.resolve().then(buildWorkspaceManifestPre).then(...).then(runSubagent)
@@ -178,6 +179,7 @@ try {
 
   console.log('');
   console.log('[U6-4] 完成后写状态');
+  model.resolve();
   // ★2026-11-05（FAKE-GREEN-AUDIT）：manifest/inventory 前置使后台链明显变长 ⇒ 轮询到终态。
   const _waitPhase = async (want, ms) => {
     const dl = Date.now() + ms

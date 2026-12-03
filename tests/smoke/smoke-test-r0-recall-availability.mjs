@@ -105,11 +105,10 @@ async function run() {
     ok(Array.isArray(r4) && r4.includes('LEXICAL-HIT'), '超时后走词法兜底')
   }
 
-  console.log('[R0] 5. recall 尾部把通道状态告诉模型')
+  console.log('[R0] 5. recall reports the current request’s session diagnostic')
   const recallBody = extractMethod(IDX, 'recall')
-  ok(recallBody.includes('[通道状态]'), 'recall 返回里含 [通道状态] 说明段')
-  ok(/this\._sessionQueryFailAt/.test(recallBody), 'recall 读取熔断状态决定是否追加说明')
-  ok(recallBody.includes('不含会话转录'), '说明段写明覆盖范围（不含会话转录）')
+  ok(recallBody.includes('if (sessionLines.diagnostic)'), 'recall displays fallback scope even with zero session hits')
+  ok(!/this\._sessionQueryFailAt/.test(recallBody), 'aggregate recall does not report stale state from another request')
 
   console.log('[R0] 6. 工作区发现缓存复用')
   ok(/_wsCache && Date\.now\(\) - this\._wsCache\.at < 5 \* 60 \* 1000/.test(recallBody), 'recall 内联与 refresh() 同口径的 5 分钟缓存判定')

@@ -94,7 +94,7 @@ console.log('[③] 归属可见：workbench.json 写宿主身份 + 心跳记**�
   // 产线代码写的是 `path.join(dshHome(), 'memory', 'polling-heartbeat.json')` ⇒ 真文件落在子目录里
   const hb = path.join(dir, 'memory', 'polling-heartbeat.json')
   const srcStart = IDX.indexOf('const writeHeartbeat = async () => {')
-  const srcEnd = IDX.indexOf('retryTimer = setInterval(', srcStart)
+  const srcEnd = IDX.indexOf('  // 心跳独立 15 秒一次', srcStart)
   const realBlock = IDX.slice(srcStart, srcEnd)
   ok(realBlock.length > 200 && /instances: merged/.test(realBlock), '★③ 成功从生产源码抽出真实心跳块', 'len=' + realBlock.length)
   // 造一个受控执行体：真跑该片段（含真读盘/真写盘）

@@ -1,23 +1,5 @@
 #!/usr/bin/env node
-/**
- * smoke-test-issue523-inflight-param.mjs —— #523：inflight 集合参数名不一致 ⇒ 在跑任务被判孤儿并重启。
- *
- * ============================ 根因（实测定位）============================
- *   lib/index.js:10919        inflightJobIds: Array.from(this._inflightUpgradeJobs.keys())   ← 传的是 inflightJobIds
- *   lib/team-baseline.js:490  Array.isArray(i.inflightIds) ? …                               ← 读的是 inflightIds
- * ⇒ `ids` 恒为 [] ⇒ `ids.indexOf(jobId) < 0` 恒真 ⇒ 同世代在跑的任务也被判 orphan/jobid-not-inflight
- *   ⇒ 每点一次「立即整理」都记 failed 并重启新任务（旧任务仍在跑）。
- * 修法：调用方改传 `inflightIds`（team-baseline.js:461 的 JSDoc 写的就是 inflightIds，改它更合原设计）。
- *
- * ============================ 验收判据（issue 原文特别强调：不要只测纯判断函数）============================
- *  J-1 **第一次 startUpgradeJobPre 未完成**时再调一次 ⇒ 返回**同一 jobId** / reused:true
- *  J-2 第二次调用**不改写状态**（磁盘 phase/jobId/startedAt 保持第一次的原值）
- *  J-3 第二次调用**不再调用 runSubagent**（真 runSubagent 被包一层计数）
- *  J-4 **真孤儿仍可恢复**：磁盘写着 running 但 epoch 与当前世代不同 ⇒ 判 orphan ⇒ 照常重启（修复不得把该能力弄坏）
- *  J-5 同世代但 jobId **不在**在飞集合 ⇒ 仍判孤儿并重启（负路径：修复不得让判定放宽成恒 reused）
- *  J-6 磁盘 phase 非 running ⇒ 正常 start（负路径：不得被上一条吞掉）
- *  MUT-523 变异：把调用方参数名改回 `inflightJobIds` ⇒ J-1/J-2/J-3 必红
- */
+/** Same-process upgrade deduplication through the locked production entry point. */
 import assert from 'node:assert'
 import fsm from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -77,17 +59,8 @@ function makeEngine({ stateFile, scopeRows = [], runLog = [] } = {}) {
   eng._subagentInflight = 0;
   eng._workbenchReady = true;
   eng._workbenchParent = null;
-  // 磁盘态：由测试直接落到升级状态文件（readUpgradeStatePre 读的就是它）
-  eng.readUpgradeStatePre = async () => {
-    try { return JSON.parse(fsm.readFileSync(stateFile, 'utf8')) } catch (_) { return {} }
-  };
-  eng.writeUpgradeStatePre = async (_agent, patch) => {
-    let prev = {};
-    try { prev = JSON.parse(fsm.readFileSync(stateFile, 'utf8')) } catch (_) {}
-    const next = Object.assign({}, prev, patch || {});
-    fsm.writeFileSync(stateFile, JSON.stringify(next, null, 2), 'utf8');
-    return { ok: true, path: stateFile };
-  };
+  // Use the production state reader, atomic writer, and lock on this fixture path.
+  eng.upgradeStatePathPre = async () => stateFile;
   // 其余依赖全部打桩（本套件只验「是否复用」，不验清单/子代理本体）
   eng.resolvePaths = async () => ({ ws: path.join(HOME, 'ws'), userDir: path.dirname(stateFile) });
   eng.buildWorkspaceInventoryPre = async () => ({ rows: scopeRows });
@@ -147,7 +120,7 @@ console.log('[J-1..J-3] 首次真启动后**第二次**真调用 ⇒ 必须复�
 }
 
 // ══════════════════════════════════════════════════════════════════
-console.log('[J-4] 真孤儿仍可恢复：epoch 不同 ⇒ orphan ⇒ 照常重启（修复不得弄坏该能力）');
+console.log('[J-4] 世代不同的旧记录缺少主机身份，拒绝重启未确认任务');
 // ══════════════════════════════════════════════════════════════════
 {
   const stateFile = path.join(HOME, 'upgrade-state-j4.json');
@@ -157,17 +130,13 @@ console.log('[J-4] 真孤儿仍可恢复：epoch 不同 ⇒ orphan ⇒ 照常重
   eng._upgradeEpoch = 'ep_NEW_GENERATION';   // 与磁盘 epoch 不同 ⇒ 世代不匹配
   const agent = { session: { id: 'sess-j4', header: { cwd: path.join(HOME, 'ws') } } };
   const r = await eng.startUpgradeJobPre(agent, { scope: 'all' });
-  ok(r && r.ok === true, 'J-4a 孤儿场景仍能启动新任务', JSON.stringify(r).slice(0, 120))
-  ok(!!(r && r.jobId && r.jobId !== 'upg_old_j4'), '★J-4b 起的是**新 jobId**（不是复用僵尸）', 'got=' + (r && r.jobId))
-  ok(!(r && r.reused === true), 'J-4c 孤儿场景 reused 不为 true', 'reused=' + (r && r.reused))
-  for (let i = 0; i < 20 && runLog.length === 0; i++) await new Promise((x) => setTimeout(x, 10));
-  ok(runLog.length === 1, '★J-4d 孤儿重启真的派了子代理（1 次）', 'calls=' + runLog.length);
-  const st = JSON.parse(fsm.readFileSync(stateFile, 'utf8'));
-  ok(String(st.error || '').includes('orphan-restart') || st.phase === 'running', 'J-4e 孤儿被标记并重启（phase=' + st.phase + '）')
+  ok(!r.ok && r.error === 'upgrade-state-unverifiable', 'J-4a 无法确认旧任务的所有权');
+  ok(runLog.length === 0, 'J-4b 所有权不明时零派发');
+  ok(JSON.parse(fsm.readFileSync(stateFile, 'utf8')).jobId === 'upg_old_j4', 'J-4c 保持旧记录');
 }
 
 // ══════════════════════════════════════════════════════════════════
-console.log('[J-5] 同世代但 jobId 不在在飞集合 ⇒ 仍判孤儿（负路径：修复不得放宽成恒 reused）');
+console.log('[J-5] 同世代记录缺失本地占位与可验证所有权时保留不明态');
 // ══════════════════════════════════════════════════════════════════
 {
   const stateFile = path.join(HOME, 'upgrade-state-j5.json');
@@ -178,8 +147,8 @@ console.log('[J-5] 同世代但 jobId 不在在飞集合 ⇒ 仍判孤儿（负�
   eng._inflightUpgradeJobs = new Map();          // 但该 jobId **不在**在飞集合
   const agent = { session: { id: 'sess-j5', header: { cwd: path.join(HOME, 'ws') } } };
   const r = await eng.startUpgradeJobPre(agent, { scope: 'all' });
-  ok(r && r.ok === true && r.jobId !== 'upg_ghost_j5', '★J-5a 同世代但不在在飞 ⇒ 起新任务（不复用）', 'jobId=' + (r && r.jobId) + ' reused=' + (r && r.reused));
-  ok(!(r && r.reused === true), '★J-5b reused 不为 true（判定未被放宽）', 'reused=' + (r && r.reused))
+  ok(!r.ok && r.error === 'upgrade-state-unverifiable', 'J-5a 缺少本地占位不证明任务已死');
+  ok(runLog.length === 0, 'J-5b 不重复派发');
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -197,17 +166,17 @@ console.log('[J-6] 磁盘 phase 非 running ⇒ 正常 start（负路径）');
 }
 
 // ══════════════════════════════════════════════════════════════════
-console.log('[MUT-523] 变异：把调用方参数名改回 inflightJobIds ⇒ J-1d/J-1e/J-2c/J-3 必红');
+console.log('[MUT-523] 将认领判据改成无条件启动，必须出现双派发');
 // ══════════════════════════════════════════════════════════════════
 {
   const orig = fsm.readFileSync(ENGINE_PATH, 'utf8');
-  const fixedAnchor = '        inflightIds: Array.from(this._inflightUpgradeJobs.keys()),';
+  const fixedAnchor = 'const recovery = inspectUpgradeJobOwner(previous, this._upgradeEpoch, this._inflightUpgradeJobs)';
   const n = orig.split(fixedAnchor).length - 1;
   ok(n === 1, 'MUT-523a 修复锚串在源码中恰命中 1 次', 'scope=' + n);
   if (n !== 1) {
     skipped('MUT-523b', '锚串未唯一命中，拒绝施加变异');
   } else {
-    const mutSrc = orig.replace(fixedAnchor, '        inflightJobIds: Array.from(this._inflightUpgradeJobs.keys()),');
+    const mutSrc = orig.replace(fixedAnchor, "const recovery = { action: 'start' }");
     const mutFile = path.join(HOME, 'engine-mut523.mjs');
     const mutRewritten = mutSrc
       .replace(/from '(\.\/[^']+)'/g, (_, rel) => 'from ' + JSON.stringify(new URL(rel, indexUrl).href))
@@ -220,10 +189,6 @@ console.log('[MUT-523] 变异：把调用方参数名改回 inflightJobIds ⇒ J
     const eng = Object.create(MUT.MemoryEngine.prototype);
     const proto = makeEngine({ stateFile, runLog });
     Object.assign(eng, proto);
-    // 记录**每一次**状态写入的 patch（瞬态判定要靠它，不能只看最终文件）
-    const _baseWrite = proto.writeUpgradeStatePre;
-    const patches = [];
-    eng.writeUpgradeStatePre = async (ag2, patch) => { patches.push(Object.assign({}, patch || {})); return _baseWrite(ag2, patch) };
     let releaseMut = null;
     const gateMut = new Promise((res) => { releaseMut = res });
     eng.runSubagent = async (...a) => { runLog.push(a); await gateMut; return 'x' };
@@ -233,11 +198,6 @@ console.log('[MUT-523] 变异：把调用方参数名改回 inflightJobIds ⇒ J
     const m2 = await eng.startUpgradeJobPre(agent, { scope: 'all' });
     ok(!(m2 && m2.reused === true), '★★MUT-523b 变异体（参数名不一致）第二次 **reused 不为 true** ⇒ 缺陷可复现', 'reused=' + (m2 && m2.reused) + ' jobId=' + (m2 && m2.jobId) + ' 原jobId=' + (m1 && m1.jobId));
     ok(!(m2 && m2.jobId === m1.jobId), '★★MUT-523c 变异体第二次返回**不同 jobId**（把在跑任务当孤儿重启了）', 'm1=' + (m1 && m1.jobId) + ' m2=' + (m2 && m2.jobId));
-    // ★判据修正（首版写错，已修）：orphan-restart 标记是**瞬态**的 —— 先写 failed(带 orphan-restart)，
-    //   紧接着同一次调用又写 running(error:'') 覆盖掉 ⇒ 只看最终 state 会误判成「没发生孤儿化」。
-    //   正确判据：**捕获每一次状态写入的 patch**，断言其中确实出现过 orphan-restart。
-    ok(patches.some((p) => String(p.error || '').includes('orphan-restart')),
-      '★MUT-523d 变异体把在跑任务判定为 orphan 并写入 orphan-restart 标记', 'patches=' + patches.length + ' withOrphan=' + patches.filter((p) => String(p.error || '').includes('orphan-restart')).length);
     // 第二次启动后的 Promise 链要跑几拍才进 runSubagent ⇒ 必须等，否则会误判成「没双跑」
     for (let i = 0; i < 30 && runLog.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
     ok(runLog.length >= 2, '★★MUT-523d2 变异体起了**第二个**子代理（原任务仍在跑 ⇒ 双跑）', 'runSubagentCalls=' + runLog.length);

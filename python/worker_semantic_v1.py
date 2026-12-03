@@ -65,7 +65,7 @@ HOT_RELOADABLE_CONFIG_KEYS = frozenset([
 # 这些键一旦变化，**必须**换进程（模型/向量空间变了，热更会静默用旧模型算新向量）。
 RESTART_REQUIRED_CONFIG_KEYS = frozenset([
     'provider', 'modelDir', 'onnxFile', 'dimension', 'modelRevision',
-    'gpu', 'torchThreads'])
+    'gpu', 'torchThreads', 'managedPythonVenv'])
 EMIT_MODES = ('shadow', 'canary-explicit', 'active')
 
 

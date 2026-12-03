@@ -142,7 +142,7 @@ ok(bodyOf(SRC, 'async function executeContinue(d, onMsg) {').includes('rf.sessio
 // —— G11(①):触发权移交宿主(2.2.6)——边沿观察/倒计时全在 host;client 只轮询状态展示 ——
 ok(SRC.includes('function currentRunningInfo()') && (SRC.includes('snap.byId && snap.byId[id]') || SRC.includes('s.byId[sessionId]')),
   'G11 currentRunningInfo still reads authoritative running bit (legacy/manual paths)')
-ok(HSRC.includes('engine.armAutoContinue(agent, { ratio: rt2.waterLevel'),
+ok(HSRC.includes('engine.checkWaterLevel(agent).then(function (sample)') && HSRC.includes('if (sample) engine.armAutoContinue(agent, sample)'),
   'G11 trigger moved to host: turn-stopping arms host-side countdown after water measurement')
 ok(HSRC.includes('expiresAt: now + sec * 1000') && /autoContinueConfirmSeconds/.test(HSRC),
   'G11 host countdown (confirmSeconds) replaces client 3s short-confirm')
@@ -156,7 +156,7 @@ ok(/void engine\.tickAutoContinue\(\)|bgGuard\('auto continue', engine\.tickAuto
   'G11 host heartbeat drives deadline execution (15s tick)')
 
 // —— G14(2026-09-10 实机取证):宿主已接续完成后,旧窗口的卡必须收起、提示要有期限、轮询要带会话 id ——
-ok(/if \(s\.executing\) \{[\s\S]{0,700}?setAcConfirm\(null\)/.test(SRC) && /if \(s\.lastOk && \(okAt === 0/.test(SRC) && /(okAt === 0[\s\S]{0,1000}?setAcConfirm\(null\))/.test(SRC),
+ok(/if \(s\.executing\) \{[\s\S]{0,700}?setAcConfirm\(null\)/.test(SRC) && /if \(s\.lastOk &&[^\n]+\(okAt === 0/.test(SRC) && /(okAt === 0[\s\S]{0,1000}?setAcConfirm\(null\))/.test(SRC),
   'G14 executing / lastOk 分支先收起确认卡(旧实现直接 return → 卡片与「✓ 已自动接续」并存)')
 ok(SRC.includes('okAt === 0 || Date.now() - okAt < 10 * 60 * 1000'),
   'G14 「已完成」提示设 10 分钟有效期(宿主状态是全局单值,不设期限会一直挂在每个窗口上)')
@@ -164,7 +164,7 @@ ok(SRC.includes('apiGet(API.autoContState, sidQ ? { sessionId: sidQ } : {})') &&
   'G14 轮询携带当前会话 id(宿主据此只在本窗口弹确认卡)')
 ok(HSRC.includes("url.searchParams.get('sessionId')") && HSRC.includes('autoContinueState(selfSid)'),
   'G14 宿主侧按 sessionId 过滤 armed(取不到 id 时 fail-open)')
-ok(/setAcConfirm\(\{ sessionId: arm\.sessionId[^,]+, ratio: Number\(arm\.ratio\) \|\| 0[\s\S]{0,220}?wall: Number\(arm\.wall\) \|\| 0/.test(SRC),
+ok(/setAcConfirm\(\{ sessionId: arm\.sessionId[^,]+, ratio: Number\(arm\.measuredRatio \?\? arm\.ratio\) \|\| 0[\s\S]{0,220}?wall: Number\(arm\.wall\) \|\| 0/.test(SRC),
   'G14 确认卡把双口径 ring/wall 拷进 acConfirm(宿主透出但这里丢了 → 那行永不渲染)')
 
 // —— G15(2026-09-28 修「接续必须搭线」):宿主兜底接续后,前端补 sessions.open 把发件人切到新会话 ——

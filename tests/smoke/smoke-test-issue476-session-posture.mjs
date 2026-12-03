@@ -136,6 +136,67 @@ ok(testHits === 0 && toolHits === 0, 'F-2 tests/ 与 tools/ 同样 0 次', testH
 //   实测两者都 =0 ⇒ 不是死字段，是**从未存在**，故无可删、也无可补接线的对象。
 ok(libHits === 0, 'F-3 ★ 声明点也是 0 ⇒ 判定为「从未存在」而非「声明后未接线」（前者无可删，后者才该补接线）', 'decl=' + libHits + ' read=' + libHits)
 
+console.log('=== G. Production session recall with the actual timeout wrapper ===')
+const { startRecallHost } = await import('../lib/pr420-host.mjs')
+const { mkdtemp, rm } = await import('node:fs/promises')
+const { tmpdir } = await import('node:os')
+const root = await mkdtemp(path.join(tmpdir(), 'dam-476-'))
+let fixture
+try {
+  fixture = await startRecallHost(root, { semanticEngineMode: 'lexical' })
+  const { engine, agent } = fixture
+  engine.external = { search: async () => [], discover: async () => [] }
+  engine.discoverWorkspaces = async () => []
+  engine._degradeSink = createDegradeSinkPre()
+  let hostCalls = 0
+  let behavior = 'disabled'
+  engine._sessionQuery = { searchSessions: async (request) => {
+    hostCalls++
+    ok(Object.keys(request).sort().join(',') === 'limit,query', 'G host request keeps its existing scope')
+    if (behavior === 'disabled') throw err406('SESSION_QUERY_SEARCH_DISABLED')
+    if (behavior === 'index-error') throw err406('SESSION_QUERY_INDEX_FAILED')
+    return { items: [], total: behavior === 'index-empty' ? 0 : 3 }
+  } }
+  const recall = (scope) => engine.recall('needle', 8, agent, scope, { format: 'l0' })
+  const disabled = await recall('sessions')
+  const repeated = await recall('sessions')
+  const aggregate = await recall('all')
+  const current = await recall('current')
+  ok([disabled, repeated, aggregate].every(text => /会话全文检索未开启/.test(text) && !/近期失败|前失败|宿主会话检索失败/.test(text)),
+    'G disabled survives the real timeout wrapper, cooldown and all aggregation')
+  ok(!/历史 DSH 会话|会话全文检索|通道状态/.test(current), 'G current does not report an unqueried session channel')
+  ok(hostCalls === 1 && engine._degradeSink.countOf('session-search') === 0, 'G disabled uses one probe and records zero failures')
+
+  engine._sessionQueryFailAt -= 61000
+  behavior = 'index-error'
+  const failure = await recall('all')
+  const cachedFailure = await recall('sessions')
+  ok([failure, cachedFailure].every(text => /会话索引不可用/.test(text) && !/会话全文检索未开启/.test(text)), 'G half-open index error replaces cached disabled')
+  ok(hostCalls === 2 && engine._degradeSink.countOf('session-search') === 1, 'G actual index error is recorded once')
+
+  engine._sessionQueryFailAt -= 61000
+  behavior = 'index-empty'
+  const empty = await engine.searchSessionHistory('needle')
+  ok(empty.length === 0 && !empty.diagnostic && engine._lastSessionSearchPosture === 'index-empty', 'G genuine empty index keeps the empty array contract')
+  behavior = 'no-hit'
+  const recovered = await recall('sessions')
+  ok(hostCalls === 4 && engine._sessionQueryFailAt === 0 && !engine._sessionQueryCooldown, 'G successful half-open probe clears cooldown')
+  ok(engine._lastSessionSearchPosture === 'no-hit' && /已完成，未命中/.test(recovered), 'G populated index with no hits preserves ordinary empty result')
+
+  const withTimeout = engine.withTimeout.bind(engine)
+  engine.withTimeout = (promise, ms, fallback) => {
+    ok(ms === 6000, 'G host still uses the existing deadline')
+    return withTimeout(promise, 5, fallback)
+  }
+  engine._sessionQuery.searchSessions = () => new Promise(() => {})
+  const timedOut = await recall('sessions')
+  ok(!/会话全文检索未开启|会话索引不可用/.test(timedOut) && engine._lastSessionSearchPosture === 'unknown', 'G true deadline is neither disabled nor an index error')
+  ok(engine._degradeSink.countOf('session-search') === 2, 'G actual timeout adds exactly one diagnostic')
+} finally {
+  if (fixture) await fixture.close()
+  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+}
+
 console.log('')
 console.log((fail === 0 ? 'PASS ' : 'FAIL ') + pass + ' / FAIL ' + fail)
 process.exit(fail === 0 ? 0 : 1)
