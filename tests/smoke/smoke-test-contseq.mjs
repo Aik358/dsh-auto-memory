@@ -41,8 +41,8 @@ writeFileSync(path.join(home, 'dsh-auto-memory.json'), JSON.stringify({
 }), 'utf8')
 process.env.DSH_HOME = home
 
-const WS_A = 'D:\\dam-contseq-proj-a'
-const WS_B = 'D:\\dam-contseq-proj-b'
+const WS_A = path.join(root, 'dam-contseq-proj-a')
+const WS_B = path.join(root, 'dam-contseq-proj-b')
 const SID_A = 'session-contseq-a-0001'
 const SID_B = 'session-contseq-b-0002'
 
@@ -120,7 +120,8 @@ ok(seq && Number(seq.byWorkspace[WS_A]) === 2, 'byWorkspace 记账:工作区 A �
 console.log('[contseq] S2 换工作区接续:不重复已有序号')
 await sessionStart(SID_B, WS_B)
 const stB = await call(API.state, 'GET')
-ok(stB && stB.planPath && stB.planPath.includes('--D--dam-contseq-proj-b--'), '切换后 handoff-state 指向新工作区(B 的记忆目录)')
+const expectedBucketB = '--' + WS_B.replaceAll(path.sep, '-').replaceAll(':', '-') + '--'
+ok(stB && stB.planPath && path.basename(path.dirname(path.dirname(stB.planPath))) === expectedBucketB, '切换后 handoff-state 指向新工作区(B 的记忆目录)')
 const r3 = await call(API.cont, 'POST')
 ok(r3 && r3.ok === true && r3.contSeq === 3, '工作区 B 首次接续 contSeq=3(全局单调,不与 A 重复)')
 seq = readSeq()

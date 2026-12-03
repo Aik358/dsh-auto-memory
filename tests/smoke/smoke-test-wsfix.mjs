@@ -31,11 +31,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const root = mkdtempSync(path.join(tmpdir(), 'dam-wsfix-'))
 const HOME1 = path.join(root, 'home1')
 const HOME2 = path.join(root, 'home2')
-const WS_A = 'D:\\wsfix-proj-a'
-const WS_B = 'D:\\wsfix-proj-b'
-const WS_R = 'D:\\wsfix-registry-ws'
-const WS_D = 'D:\\wsfix-disk-ws'
-const WS_C2 = 'D:\\wsfix-drifted-ws'
+const WS_A = path.join(root, 'wsfix-proj-a')
+const WS_B = path.join(root, 'wsfix-proj-b')
+const WS_R = path.join(root, 'wsfix-registry-ws')
+const WS_D = path.join(root, 'wsfix-disk-ws')
+const WS_C2 = path.join(root, 'wsfix-drifted-ws')
 const SID_A = 'session-wsfix-a'
 const SID_B = 'session-wsfix-b'
 const SID_C = 'session-wsfix-c'
@@ -115,7 +115,9 @@ const rA = await call1('/api/dsh-auto-memory/handoff-state?sessionId=' + SID_A)
 ok(rA && rA.ws === WS_A && rA.wsBound === true, 'W1 会话 A 解析到 A 的工作区(wsBound=true)')
 const rB = await call1('/api/dsh-auto-memory/handoff-state?sessionId=' + SID_B)
 ok(rB && rB.ws === WS_B && rB.wsBound === true, 'W2 会话 B 解析到 B 的工作区(修复前恒为 A/启动目录)')
-ok(rA.planPath !== rB.planPath && rA.planPath.includes('--D--wsfix-proj-a--') && rB.planPath.includes('--D--wsfix-proj-b--'),
+const planBucket = planPath => path.basename(path.dirname(path.dirname(planPath)))
+const expectedBucket = cwd => '--' + cwd.replaceAll(path.sep, '-').replaceAll(':', '-') + '--'
+ok(rA.planPath !== rB.planPath && planBucket(rA.planPath) === expectedBucket(WS_A) && planBucket(rB.planPath) === expectedBucket(WS_B),
   'W2b 白板/账本路径按会话分目录(不再全局单值)')
 agents[SID_A].session.header.cwd = WS_C2
 const rA2 = await call1('/api/dsh-auto-memory/handoff-state?sessionId=' + SID_A)

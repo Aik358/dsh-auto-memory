@@ -36,7 +36,7 @@ writeFileSync(path.join(home, 'dsh-auto-memory.json'), JSON.stringify({
 }), 'utf8')
 process.env.DSH_HOME = home
 
-const WS_PATH = 'D:\\dam-continue-proj'
+const WS_PATH = path.join(root, 'dam-continue-proj')
 const SID = 'session-continue-live-0001'
 const sidDir = path.join(home, 'sessions', 'wsA', SID)
 mkdirSync(sidDir, { recursive: true })
@@ -137,7 +137,7 @@ ok(r.reasoningEffort === 'max' && r.carryText.includes('思考档位 max'), 'H6 
 
 console.log('[continue-host] H8/H9 归属解析失败回退')
 const origList = registryHolder.reg.list
-registryHolder.reg.list = () => [{ id: 'ws-other', path: 'D:\\elsewhere', sessionIds: [] }]
+registryHolder.reg.list = () => [{ id: 'ws-other', path: path.join(root, 'elsewhere'), sessionIds: [] }]
 const r8 = await call(API.cont, 'POST')
 ok(r8 && r8.ok === true && r8.workspaceId === '', 'H8 无归属 => workspaceId=\'\'(client 回退 cwd), 仍能出材料')
 registryHolder.reg.list = origList
@@ -179,14 +179,15 @@ console.log('[continue-host] H10 材料跟源会话工作区走(修「工作目�
   ok(/async buildContinueCarry\(preferSid\) \{[\s\S]{0,1600}?const p = await this\.resolvePathsForSession\(String\(preferSid \|\| this\.currentSessionId\(\) \|\| ''\)\)/.test(SRC),
     'S-guard 材料 PLAN/账本按源会话解析(resolvePathsForSession(preferSid…))')
 }
-const WS_B = 'D:\\dam-continue-proj-b'
+const WS_B = path.join(root, 'dam-continue-proj-b')
 const SID_B = 'session-continue-live-000b'
 const sidBDir = path.join(home, 'sessions', 'wsB', SID_B)
 mkdirSync(sidBDir, { recursive: true })
 const linesB = [JSON.stringify({ agentPreset: 'default', cwd: WS_B })]
 linesB.push(JSON.stringify({ type: 'user/message', data: { message: { role: 'user', content: [{ type: 'text', text: 'B 工作区唯一消息' }] } } }))
 writeFileSync(path.join(sidBDir, 'session.jsonl'), linesB.join('\n') + '\n', 'utf8')
-const bucketBHandoff = path.join(root, '.memory-root', '--D--dam-continue-proj-b--', 'handoff')
+const bucketB = '--' + WS_B.replaceAll(path.sep, '-').replaceAll(':', '-') + '--'
+const bucketBHandoff = path.join(root, '.memory-root', bucketB, 'handoff')
 mkdirSync(bucketBHandoff, { recursive: true })
 writeFileSync(path.join(bucketBHandoff, 'PLAN.md'), '# 白板B\n## 当前目标\n- WSB-ONLY-MARKER\n', 'utf8')
 registryHolder.reg.list = () => [
@@ -197,7 +198,7 @@ const r10 = await call(API.cont, 'POST', { fromSessionId: SID_B })
 ok(r10 && r10.ok === true, 'H10 接续材料 ok')
 ok(r10.carryText.includes('WSB-ONLY-MARKER'), 'H10 第0层 PLAN 取自源会话工作区 B 桶(不再读当前工作区)')
 ok(!r10.carryText.includes('验证接续链路'), 'H10 不再把工作区 A 的 PLAN 混进材料')
-ok(!!r10.transcriptPath && r10.transcriptPath.includes('--D--dam-continue-proj-b--') && existsSync(r10.transcriptPath),
+ok(!!r10.transcriptPath && path.dirname(r10.transcriptPath) === bucketBHandoff && existsSync(r10.transcriptPath),
   'H10 转写包落盘到源会话工作区 B 桶(' + String(r10.transcriptPath).split('.memory-root').pop() + ')')
 ok(r10.workspaceId === 'ws-b', 'H10 workspaceId 按 B 会话归属解析')
 ok(r10.wsBase === 'dam-continue-proj-b', 'H10 wsBase 取源会话 cwd 基名')
@@ -220,7 +221,7 @@ console.log('[continue-host] H11 源会话文件缺失时拒绝 _lastAgent 顶�
     'H11 源码守卫:pack=null 时 prevSid 仍沿用显式 preferSid(不落全局最近活跃)')
   const OTHER_SID = 'session-other-live-0002'
   const GHOST_SID = 'session-ghost-99999999'
-  const OTHER_WS = 'D:\\dam-continue-other-proj'
+  const OTHER_WS = path.join(root, 'dam-continue-other-proj')
   const otherDir = path.join(home, 'sessions', 'wsA', OTHER_SID)
   mkdirSync(otherDir, { recursive: true })
   const otherLines = [JSON.stringify({ agentPreset: 'default', cwd: OTHER_WS })]
