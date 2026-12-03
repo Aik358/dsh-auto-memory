@@ -18,16 +18,17 @@
  *   C 写了一半（PLAN.md 成功、event-store 失败）⇒ 只回滚写过的文件；保持 paused。
  *   D 成功路径：锁持有区间由独立进程实测 < 500ms；refreshEventStatePre 不在持锁期间调用。
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, watch, writeFileSync, chmodSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { installExitGuard } from './_exit-guard.mjs'
+import { writeTextAtomicPreSync } from '../../lib/config-io.js'
 
 const SELF = fileURLToPath(import.meta.url)
 const ROOT = path.resolve(path.dirname(SELF), '..', '..')
-const WORKROOT = path.join(ROOT, 'artifacts', '_lead-integ', 'smoke-547-work')
 /** 并发写者写入的 PLAN.md 内容（用来区分「锁内备份」与「备份前旧值」）。 */
 const CONCURRENT_PLAN = '# plan-v1-from-concurrent-writer\n'
 
@@ -121,10 +122,10 @@ const waitExit = (child, ms) => new Promise((r) => {
   child.on('exit', () => { clearTimeout(t); r('exited') })
 })
 const lsBackups = (handoff) => readdirSync(handoff).filter((n) => n.startsWith('backup-baseline-'))
-const unro = (p) => { try { if (existsSync(p) && statSync(p).isFile()) chmodSync(p, 0o666) } catch (_) {} }
+const rejectStoreWrite = storePath => (target, text) =>
+  target === storePath ? { ok: false, error: 'fixture store write rejected' } : writeTextAtomicPreSync(target, text)
 
-rmSync(WORKROOT, { recursive: true, force: true })
-mkdirSync(WORKROOT, { recursive: true })
+const WORKROOT = mkdtempSync(path.join(tmpdir(), 'dam-baseline-rollback-'))
 process.env.DSH_HOME = WORKROOT
 
 const { MemoryEngine } = await import(pathToFileURL(path.join(ROOT, 'tests', 'lib', 'audit-engine.mjs')).href)
@@ -215,9 +216,9 @@ const EMPTY_STORE = JSON.stringify({ schema: 'v4_event_store_v2', schemaVersion:
   const ws = setupWs(eng, 'caseB')
   await S.eventStorePre.create(ws.storePath, { name: 'E-B', now: 1762300000001 })
   const B0 = readFileSync(ws.storePath)
-  chmodSync(ws.storePath, 0o444)        // 让同目录 rename 原子写失败（EPERM），而备份读得到
   const offer = offerFor({ 'event-store.json': EMPTY_STORE })
-  const res = await eng.applyBaselineOfferPre({ ws: ws.wsCwd, expectedChecksum: offer.checksum })
+  const res = await eng.applyBaselineOfferPre({ ws: ws.wsCwd, expectedChecksum: offer.checksum,
+    writeTextAtomicPreSync: rejectStoreWrite(ws.storePath) })
   const backups = lsBackups(ws.handoff)
   eq(backups.length, 1, 'B 锁内备份必须已发生（目录存在）')
   const bkDir = backups.length ? path.join(ws.handoff, backups[0]) : ''
@@ -232,8 +233,6 @@ const EMPTY_STORE = JSON.stringify({ schema: 'v4_event_store_v2', schemaVersion:
   eq(res.resumed, true, 'B 恢复同步（走既有闸门）')
   console.log('[B] reason=' + String(res.reason || '').slice(0, 60) + ' backup=' + (bkFile ? 'exists/' + readFileSync(bkFile).length + 'B' : 'MISSING') +
     ' 目标库=' + readFileSync(ws.storePath).length + 'B rolledBack=' + JSON.stringify(res.rolledBack || []))
-  unro(ws.storePath)
-  if (bkFile) unro(bkFile)
 }
 
 // ═════════════════════════ C：写了一半 ⇒ 只回滚写过的文件 ═════════════════════════
@@ -242,10 +241,10 @@ const EMPTY_STORE = JSON.stringify({ schema: 'v4_event_store_v2', schemaVersion:
   const ws = setupWs(eng, 'caseC')
   await S.eventStorePre.create(ws.storePath, { name: 'E-C', now: 1762300000002 })
   const C0 = readFileSync(ws.storePath)
-  chmodSync(ws.storePath, 0o444)
   // 计划按文件名排序：PLAN.md 先写成功；event-store.json 后写失败 ⇒ 半截写入
   const offer = offerFor({ 'PLAN.md': '# remote plan from baseline\n', 'event-store.json': EMPTY_STORE })
-  const res = await eng.applyBaselineOfferPre({ ws: ws.wsCwd, expectedChecksum: offer.checksum })
+  const res = await eng.applyBaselineOfferPre({ ws: ws.wsCwd, expectedChecksum: offer.checksum,
+    writeTextAtomicPreSync: rejectStoreWrite(ws.storePath) })
   const backups = lsBackups(ws.handoff)
   const planTarget = path.join(ws.handoff, 'PLAN.md')
   ok(!existsSync(planTarget), 'C 写过的 PLAN.md 必须被回滚（原本不存在 ⇒ 删除）')
@@ -263,8 +262,6 @@ const EMPTY_STORE = JSON.stringify({ schema: 'v4_event_store_v2', schemaVersion:
   ok(bkDir ? !existsSync(path.join(bkDir, 'PLAN.md')) : false, 'C 备份只含原本存在的文件（不含 PLAN.md）')
   console.log('[C] applied=' + JSON.stringify(res.applied || []) + ' rolledBack=' + JSON.stringify(res.rolledBack || []) +
     ' resumed=' + res.resumed + ' teamPaused=' + res.teamPaused + ' 目标库=' + readFileSync(ws.storePath).length + 'B planExists=' + existsSync(planTarget))
-  unro(ws.storePath)
-  if (bkDir && existsSync(path.join(bkDir, 'event-store.json'))) unro(path.join(bkDir, 'event-store.json'))
 }
 
 // ═════════════════════════ D：成功路径 —— 持锁时长实测 < 500ms，refresh 不在锁内 ═════════════════════════
@@ -284,8 +281,15 @@ const EMPTY_STORE = JSON.stringify({ schema: 'v4_event_store_v2', schemaVersion:
   const watcherExitP = waitExit(watcher, 10000)   // 监听必须先挂：写盘后立即退出的进程不能再等到 exit
   ok(await waitFile(watchOut + '.ready', 4000), 'D 锁观察子进程必须就绪')
   await sleep(20)                       // 让观察者先进入采样循环，再触发 apply（消除 ready→loop 的缝）
+  const observerDelay = new Int32Array(new SharedArrayBuffer(4))
   const tD = Date.now()
-  const res = await eng.applyBaselineOfferPre({ ws: ws.wsCwd, expectedChecksum: offer.checksum })
+  const res = await eng.applyBaselineOfferPre({ ws: ws.wsCwd, expectedChecksum: offer.checksum,
+    writeTextAtomicPreSync(target, text) {
+      // Give the independent watcher time to see the lock before the real rename.
+      if (path.basename(target) === 'PLAN.md') Atomics.wait(observerDelay, 0, 0, 35)
+      return writeTextAtomicPreSync(target, text)
+    },
+  })
   const applyMs = Date.now() - tD
   ok(await waitFile(watchOut, 6000), 'D 锁观察子进程必须有结果')
   const w = existsSync(watchOut) ? JSON.parse(readFileSync(watchOut, 'utf8')) : { seen: false, hold: -1 }
@@ -315,13 +319,13 @@ const EMPTY_STORE = JSON.stringify({ schema: 'v4_event_store_v2', schemaVersion:
   const childExitP = waitExit(child, 20000)
   ok(await waitFile(ready, 10000), 'E 子进程必须已真持锁')
   const offer = offerFor({ 'PLAN.md': '# plan-v2-from-baseline\n', 'event-store.json': EMPTY_STORE })
-  const applyP = eng.applyBaselineOfferPre({ ws: ws.wsCwd, expectedChecksum: offer.checksum })
+  const applyP = eng.applyBaselineOfferPre({ ws: ws.wsCwd, expectedChecksum: offer.checksum,
+    writeTextAtomicPreSync: rejectStoreWrite(ws.storePath) })
   await sleep(150)
   writeFileSync(sig, 'go', 'utf8')                       // 放行：持锁者写 store + PLAN.md（v1）
   ok(await waitFile(done, 8000), 'E 并发写者必须完成写入')
   const receipt = existsSync(done) ? JSON.parse(readFileSync(done, 'utf8')) : { ok: false }
   const concurrentStore = readFileSync(ws.storePath)
-  chmodSync(ws.storePath, 0o444)                        // 让 apply 写完 PLAN.md 后卡在 event-store（EPERM）
   writeFileSync(rel, 'go', 'utf8')                      // 放锁 ⇒ apply 取锁 → 锁内备份 → 写 PLAN.md → 失败 → 回滚
   const res = await applyP
   ok((await childExitP) === 'exited', 'E 子进程应自然释放锁')
@@ -343,8 +347,6 @@ const EMPTY_STORE = JSON.stringify({ schema: 'v4_event_store_v2', schemaVersion:
     ' PLAN.md=' + JSON.stringify(readFileSync(planTarget, 'utf8')) + ' store=' + readFileSync(ws.storePath).length + 'B cps=' +
     (((JSON.parse(readFileSync(ws.storePath, 'utf8')).events[0] || {}).checkpoints || []).length) +
     ' backupStore=' + (bkDir ? statSync(path.join(bkDir, 'event-store.json')).size : -1) + 'B')
-  unro(ws.storePath)
-  if (bkDir && existsSync(path.join(bkDir, 'event-store.json'))) unro(path.join(bkDir, 'event-store.json'))
 }
 
 // #555: validate before pausing and preserve both existing and concurrent manual pauses.
@@ -380,20 +382,6 @@ for (const scenario of ['existing-manual-pause', 'concurrent-manual-pause', 'res
 }
 
 // ═════════════════════════ 清理 + 汇总 ═════════════════════════
-try {
-  for (const dir of [path.join(WORKROOT, 'memory', 'workspaces')]) {
-    if (!existsSync(dir)) continue
-    for (const wsDir of readdirSync(dir)) {
-      const hd = path.join(dir, wsDir, 'handoff')
-      if (!existsSync(hd)) continue
-      for (const n of readdirSync(hd)) {
-        if (n.startsWith('backup-baseline-')) {
-          for (const f of readdirSync(path.join(hd, n))) unro(path.join(hd, n, f))
-        }
-      }
-    }
-  }
-} catch (_) {}
 try { rmSync(WORKROOT, { recursive: true, force: true }) } catch (_) {}
 
 console.log('PASS ' + (fails.length === 0 ? 1 : 0) + ' / FAIL ' + fails.length)
