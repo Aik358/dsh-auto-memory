@@ -35,6 +35,7 @@ import { EVENT_STORE_FILENAME as V4_EVENT_STORE_FILENAME } from '../../lib/event
 import { pickCarryEventPre } from '../../lib/event-carry.js'
 import { readLatestLegacyLedger } from '../../lib/legacy-handoff-compat.js'
 
+const WATER_LEVEL_ADVISORY_BAND_PERCENT = 10
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'index.js'), 'utf8')
 const CSRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'client.js'), 'utf8')
@@ -165,11 +166,11 @@ const bindMethod = (header, fake, extra, opts) => {
     //   本套件用"源码抽取 + new Function"执行方法体 ⇒ 被抽出的代码里的自由变量必须在这里显式注入，
     //   否则会抛 `DEFAULT_AUTO_CONTINUE_THRESHOLD is not defined`（实测已发生）。
     //   ⚠️ 注入的是**与生产同值**的常量（0.75），不是放宽断言。
-    'DEFAULT_AUTO_CONTINUE_THRESHOLD', 'DEFAULT_WATER_LEVEL_THRESHOLD',
+    'DEFAULT_AUTO_CONTINUE_THRESHOLD', 'DEFAULT_WATER_LEVEL_THRESHOLD', 'WATER_LEVEL_ADVISORY_BAND_PERCENT',
     // #207: this unit checks switch eligibility only; real disk views/recovery
     // are exercised by smoke-test-issue207-routes with complete production apply.
     'continuedSourceState', 'continuedSourceView']
-  const vals = [path, SRC && null, mkdir, writeFile, readdir, stat, handoffStampFn, nowHmFn, assembleCarryPreFn, isSubAgentSessionFn, 0.75, 0.75, () => null, () => null]
+  const vals = [path, SRC && null, mkdir, writeFile, readdir, stat, handoffStampFn, nowHmFn, assembleCarryPreFn, isSubAgentSessionFn, 0.75, 0.75, 10, () => null, () => null]
   vals[1] = (p) => { try { return readFileSync(p) != null } catch (e) { return false } }
   for (const k of Object.keys(extra || {})) { names.push(k); vals.push(extra[k]) }
   // ★issue#349 结构性守卫:注入表没覆盖到被调用/被引用的宿主符号 ⇒ 这里立刻响亮失败
@@ -308,7 +309,7 @@ const wlBind = (fake) => {
     //   strictInjection 守卫立刻抓到了漏注入 —— 这正是它存在的意义（漏了会被 catch 静默吞掉，
     //   表现为「白板关不测量」这种看不出真因的假红）。注入真实实现而非桩：事件库缺失时 fail-soft，
     //   与修复前语义逐字节一致。
-    V4_EVENT_STORE_FILENAME, pickCarryEventPre,
+    V4_EVENT_STORE_FILENAME, pickCarryEventPre, WATER_LEVEL_ADVISORY_BAND_PERCENT,
   }, { strictInjection: true })
 }
 // 会话事件里带真实模型(request/header)→ 白板关时这个「模型已知」也必须有地方落下去

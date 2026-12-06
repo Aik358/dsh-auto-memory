@@ -10,11 +10,13 @@
  * 构造路径,两者在 8.3 短名/符号链接环境下字符串可能不同但语义相同)。
  * 全离线、零网络;stub 包只用于 existsSync/require.resolve 探测,不执行推理。 */
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, readdirSync, copyFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
+const SYSTEM_TMP = process.platform === 'win32'
+  ? path.join(process.env.LOCALAPPDATA || process.env.TEMP || process.env.TMP || 'C:/Windows/Temp')
+  : '/tmp'
 let pass = 0, fail = 0, skip = 0
 const ok = (cond, name) => { if (cond) { pass++; console.log('  ok -', name) } else { fail++; console.log('  FAIL -', name) } }
 /** 前提不成立 ⇒ 显式跳过并说明（issue #112：环境噪音不是契约回归，不判红也不静默）。 */
@@ -25,7 +27,7 @@ const skipped = (name, detail) => { skip++; console.log('  SKIP -', name); if (d
 //   原因：`probeJsSemanticAssets()` 的**第一候选**是 `resolveDshHomePre()/models/js-semantic/…`。
 //   不钉住的话，「这台机器恰好下过 e5 模型」会让 G1 的 assetBytes 变成真实模型体积（本机绿、别机红）。
 //   `resolveDshHomePre` 不缓存（每次调用重读 env），所以在任何探测之前设置即可生效。
-const HERMETIC_DSH_HOME = realpathSync(mkdtempSync(path.join(tmpdir(), 'peer-probe-home-')))
+const HERMETIC_DSH_HOME = realpathSync(mkdtempSync(path.join(SYSTEM_TMP, 'peer-probe-home-')))
 process.env.DSH_HOME = HERMETIC_DSH_HOME
 console.log('[peer-probe] 隔离: DSH_HOME →', path.basename(HERMETIC_DSH_HOME), '(一次性临时目录)')
 // ★2026-10-08（本套件隔离缺口修复）：原实现把被测 lib 指向**真实仓库** lib/。
@@ -56,8 +58,8 @@ ok(typeof semMod.probeJsSemanticAssets === 'function' && typeof semMod.resolvePe
 const FAKE_ONNX = 'x'.repeat(1024)
 const roots = []
 const sameDir = (a, b) => { try { return realpathSync(a) === realpathSync(b) } catch (_) { return false } }
-// 每组独立 mkdtemp(布局互不污染);realpathSync 归一根目录(本机 tmpdir() 返回 8.3 短名)
-const freshRoot = () => { const r = realpathSync(mkdtempSync(path.join(tmpdir(), 'peer-probe-'))); roots.push(r); return r }
+// 每组独立 mkdtemp(布局互不污染);realpathSync 归一根目录(本机 系统临时目录位于仓库之外)
+const freshRoot = () => { const r = realpathSync(mkdtempSync(path.join(SYSTEM_TMP, 'peer-probe-'))); roots.push(r); return r }
 const stubTransformers = (dir) => {
   mkdirSync(path.join(dir, 'dist'), { recursive: true })
   writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: '@huggingface/transformers', version: '3.8.1', main: 'dist/transformers.js' }))

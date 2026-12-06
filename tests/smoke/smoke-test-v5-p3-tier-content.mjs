@@ -123,10 +123,13 @@ const fnSrc = extractFn(idxSrc, "truncatePlanBySections")
 let tps = null
 if (fnSrc) { try { tps = new Function(fnSrc + "; return truncatePlanBySections;")() } catch (e) {} }
 ok(typeof tps === "function", "D-0 truncatePlanBySections 可真构造")
-const PLAN = "C:/Users/JH Z/.dsh/memory/workspaces/--D--dsh-auto-memory--/handoff/PLAN.md"
-let planRaw = ""
-try { planRaw = fs.readFileSync(PLAN, "utf8") } catch (e) { planRaw = "" }
-ok(planRaw.length > 0, "D-1 真实白板可读", "共 " + planRaw.length + " 字符")
+const planRaw = [
+  '## 当前状态', 'state '.repeat(700), '',
+  '## 近期进展', 'progress '.repeat(700), '',
+  '## 关键约束', 'constraint '.repeat(700), '',
+  '## 待办', 'next '.repeat(700), '',
+].join('\n')
+ok(planRaw.length > 0, "D-1 当前格式白板 fixture 可读", "共 " + planRaw.length + " 字符")
 if (typeof tps === "function" && planRaw.length > 0) {
   const core = T.PLAN_CORE_SECTIONS
   const slimOut = tps(planRaw, core, 2000)

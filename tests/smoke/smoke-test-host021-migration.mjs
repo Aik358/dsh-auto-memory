@@ -82,6 +82,44 @@ console.log("=== T2 适配层真执行：0.2.x（提供 startActivation）===")
   ok(seenSpec && !Object.hasOwn(seenSpec, "request"), "负路径：不再发送已移除的嵌套 request 字段")
 }
 
+// ── T2b 版本兼容：rc.1 nested request ↔ rc.3+ flat spec ─────────────────
+console.log("")
+console.log("=== T2b 版本兼容：只对 rc.1 缺 request.parent 的 TypeError 回退 ===")
+{
+  const i = SRC.indexOf("async function callSubagentStartPre(")
+  let depth = 0, end = -1
+  for (let k = SRC.indexOf("{", i); k < SRC.length; k++) {
+    if (SRC[k] === "{") depth++
+    else if (SRC[k] === "}") { depth--; if (depth === 0) { end = k + 1; break } }
+  }
+  const fnSrc = SRC.slice(i, end)
+  const call = new Function("diag", "return (" + fnSrc.replace("async function callSubagentStartPre(", "async function (") + ")")(() => {})
+  const parent = { session: { id: "rc1-parent" } }
+  const agentOptions = { provider: "p2", model: "shared" }
+  const specs = []
+  const activation = { childId: "rc1-child", result: Promise.resolve({ output: [] }), dispose() {} }
+  const rc1 = { startActivation: async spec => {
+    specs.push(spec)
+    if (!spec.request) throw new TypeError("Cannot read properties of undefined (reading 'parent')")
+    return activation
+  } }
+  const run = await call(rc1, "spawn", { label: "L", prompt: [{ type: "text", text: "task" }], parent, cwd: "C:/work", agentOptions, maxDepth: 2 })
+  ok(run.childId === "rc1-child" && specs.length === 2, "rc.1 exact missing request.parent error retries once")
+  ok(!Object.hasOwn(specs[0], "request") && specs[1].request.parent === parent, "compatibility preserves flat first attempt and nested parent on retry")
+  ok(specs[1].request.agentOptions === agentOptions && specs[1].request.cwd === "C:/work", "compatibility retry preserves selected child options")
+
+  for (const error of [
+    new TypeError("Cannot read properties of undefined (reading 'id')"),
+    Object.assign(new TypeError("Cannot read properties of undefined (reading 'parent')"), { code: "UNAUTHORIZED" }),
+  ]) {
+    let attempts = 0
+    const modern = { startActivation: async () => { attempts++; throw error } }
+    let actual
+    try { await call(modern, "spawn", { label: "L", prompt: [], parent }) } catch (e) { actual = e }
+    ok(actual === error && attempts === 1, "negative path does not retry " + (error.code || "reading id"))
+  }
+}
+
 // ── T3 适配层：0.1.x 兼容分支 ─────────────────────────────────────
 console.log("")
 console.log("=== T3 适配层真执行：0.1.x（只有 start）===")

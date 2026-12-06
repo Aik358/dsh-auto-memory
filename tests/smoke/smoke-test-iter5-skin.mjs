@@ -708,7 +708,8 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 // #591 adds opaque continuation colors to the handwritten legacy override.
 // 2026-12-03: reviewed diagnostics, installation, water level, and continuation changes.
 // v3.4.7 changelog and browser fingerprint. Replaces the tested reliability candidate digest.
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "89baa90022f44a18a419b5918ebd92fa6f06a457bd92536f4cb4d7f65af4da62", 'Reviewed native-reference entry (LF-normalized) baseline')
+// v3.4.8 handwritten client notes/fingerprint update; build-iter5-skin SYNC-OK confirms generated regions are unchanged.
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "e87bba57034140ac5a66e6ca1701c63da8f00a20796901e07f6763b00d253775", 'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。
