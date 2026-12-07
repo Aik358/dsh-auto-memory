@@ -17,7 +17,7 @@ mkdirSync(cacheDir, { recursive: true })
 for (const ws of workspaces) mkdirSync(ws.path)
 writeFileSync(path.join(home, 'dsh-auto-memory.json'), JSON.stringify({
   memoryRoot: path.join(root, 'memory'), userMemoryDir: path.join(root, 'user-memory'),
-  handoffEnabled: false, autoContinueEnabled: true, autoContinueCooldownMinutes: 0.000001,
+  handoffEnabled: false, autoContinueEnabled: true, autoContinueCooldownMinutes: 0.000001, autoContinueConfirmSeconds: 120,
   waterLevelWindowTokens: 4096, waterLevelProxyCompat: false, externalSources: {},
 }))
 process.env.DSH_HOME = home
