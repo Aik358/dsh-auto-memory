@@ -226,6 +226,11 @@ for (const file of ['docs/WHITEPAPER.md', 'docs/HOMEPAGE-CONTENT-FOR-GM53.md', '
   const tierLine = text.split(/\r?\n/).find(line => /Tier-0 常驻目录/.test(line)) || ''
   ok(file + ' Tier-0 默认、上限与占比和运行代码一致',
     tierLine.includes(String(tier0Default)) && tierLine.includes('800') && tierLine.includes('25%') && !/400 token 预算/.test(tierLine), tierLine.trim())
+  if (file === 'docs/GM53-HOMEPAGE-PROMPT.md') {
+    const arrivalLine = text.split(/\r?\n/).find(line => line.includes('项目级笔记') && line.includes('常驻目录 + 命中即用')) || ''
+    ok('GM53 project-note arrival budget uses current default and hard cap',
+      arrivalLine.includes('默认 ' + tier0Default + ' token') && arrivalLine.includes('800') && !/≤400 token/.test(arrivalLine), arrivalLine.trim())
+  }
 }
 ok('tier0BudgetShare 默认值与代码一致（0.25，已由上表覆盖）', codeDefault('tier0BudgetShare') === 0.25,
   '代码 tier0BudgetShare = ' + JSON.stringify(codeDefault('tier0BudgetShare')))
