@@ -23,6 +23,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
+import { fileURLToPath } from 'node:url'
 import { apply, API, MemoryEngine } from '../lib/state-engine.mjs'
 // ★#536：测试侧的退出码护栏（与插件的生产容错**分层**，见 _exit-guard.mjs 头注）
 import { installExitGuard, guardCleanup, FATAL_MARKER } from './_exit-guard.mjs'
@@ -221,7 +222,7 @@ try {
     ok(routesNow.length === 4, '★事件路由仍是 4 条（未新增，实测 ' + routesNow.length + ': ' + routesNow.join(', ') + '）')
     ok(routesNow.indexOf(API['event-curate']) >= 0, 'event-curate 路由在场')
     // 源码级：expectToken 只应出现在注释里，不得出现在代码行
-    const IX = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\//, '')), '..', '..', 'lib', 'index.js'), 'utf8')
+    const IX = fs.readFileSync(fileURLToPath(new URL('../../lib/index.js', import.meta.url)), 'utf8')
     const codeLines = IX.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l) && l.indexOf('expectToken') >= 0)
     ok(codeLines.length === 0, '★★自证式守卫已废除：**代码行**里 expectToken 出现 0 次（只在注释里，实测代码行 ' + codeLines.length + '）')
   }

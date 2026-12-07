@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
-import { runInNewContext } from 'node:vm';
 import { pathToFileURL } from 'node:url';
 import { EVENT_STORE_FILENAME } from '../../lib/event-store.js';
 import { validatePolicy } from '../../lib/injection/policy-v2.js';
@@ -65,15 +63,9 @@ const baseline = {
   },
 };
 
-// Keep D30B-14's exact frame hashes. Only the two approved wording layers changed in Batch 5.
-const originalSource = execFileSync('git', ['show', '37f20223:lib/index.js'], {
-  cwd: new URL('../../', import.meta.url), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
-}).replaceAll('\r\n', '\n');
-const baselineWording = Object.fromEntries(['snapshotInscription', 'snapshotInscriptionArchive'].map(key => {
-  const literal = originalSource.match(new RegExp('^  ' + key + ': ([\\s\\S]+?),\\n', 'm'))?.[1];
-  assert.ok(literal, 'missing baseline wording: ' + key);
-  return [key, runInNewContext(literal)];
-}));
+// Keep D30B-14's exact frame hashes and the two v3.4.7 wording values in a
+// tracked fixture; shallow/clean GitHub checkouts need not contain the preview commit.
+const baselineWording = JSON.parse(await readFile(new URL('../fixtures/release/v3.4.7-inscription.json', import.meta.url), 'utf8'));
 const useBaselineWording = engine => { engine.config.promptLayerOverrides = baselineWording; };
 
 function event(i, count, { full = false, status = 'active' } = {}) {

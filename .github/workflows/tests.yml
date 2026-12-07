@@ -35,7 +35,15 @@ jobs:
       matrix:
         node-version: [22]
     steps:
+      # Several regression suites compare against fixed historical commits retained on sibling branches.
+      # Fetch all refs/history so a clean PR checkout can execute those same positive/negative baselines.
+      # Fetch all remote branches and tags: several regression baselines are fixed
+      # commits on the development history, not reachable from the release main tip.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}

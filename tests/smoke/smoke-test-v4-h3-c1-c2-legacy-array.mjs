@@ -12,11 +12,8 @@
  *
  * 验收要求（CR-10）：真 import → 真构造 → 真调用 → 断言返回值；每条带负路径。
  */
-import fs from 'node:fs'
-import path from 'node:path'
 import { detectLegacyFormatPre } from '../../lib/rules-layer.js'
 
-const ROOT = 'D:/dsh-auto-memory'
 let pass = 0, fail = 0
 function ok(cond, name, extra) {
   if (cond) { pass++; console.log('  ok   - ' + name + (extra ? ' :: ' + extra : '')) }
@@ -65,25 +62,18 @@ const nul = detectLegacyFormatPre({ userText: NEW_TXT, notesText: "", eventStore
 ok(undef.counts.events === 0 && nul.counts.events === 0, "B-7 undefined/null ⇒ 0（不崩）")
 
 console.log("")
-console.log("== C. 真实工作区复现（原缺陷场景）==")
-const WS = 'C:/Users/JH Z/.dsh/memory/workspaces/--D--dsh-auto-memory--'
-const storePath = path.join(WS, "handoff", "event-store.json")
-let real = null
-try { real = JSON.parse(fs.readFileSync(storePath, "utf8")) } catch (e) { real = null }
-ok(!!real && Array.isArray(real.events), "C-1 真实事件库可读")
-if (real && Array.isArray(real.events)) {
-  const n = real.events.length
-  const userFile = "C:/Users/JH Z/.dsh/memory/MEMORY.md"
-  const notesFile = path.join(WS, "MEMORY.md")
-  let ut = "", nt = ""
-  try { ut = fs.readFileSync(userFile, "utf8") } catch (e) {}
-  try { nt = fs.readFileSync(notesFile, "utf8") } catch (e) {}
-  ok(ut.length > 0, "C-2 真实用户级记忆可读", ut.length + " 字符")
-  const r = detectLegacyFormatPre({ userText: ut, notesText: nt, eventStore: real.events, logCount: 29 })
-  ok(r.counts.events === n, "C-3 ★真实裸数组 ⇒ counts.events === 真实事件数", "实测 " + r.counts.events + " / 期望 " + n)
-  ok(r.reasons.filter((x) => x.indexOf("no-events") === 0).length === 0,
-    "C-4 ★真实工作区不再误报 no-events（原缺陷已修）")
-}
+console.log("== C. 隔离 workspace fixture 复现旧入参形态 ==")
+// Do not read the maintainer's ~/.dsh files. Reuse the two-event fixture with
+// representative user/project text, then call the production classifier below.
+const workspaceEvents = evs.map(event => ({ ...event, checkpoints: [...event.checkpoints] }))
+const userMemory = NEW_TXT + "\n- explicit user rule"
+const projectNotes = OLD_TXT + "\n- project note"
+const result = detectLegacyFormatPre({ userText: userMemory, notesText: projectNotes, eventStore: workspaceEvents, logCount: 29 })
+ok(workspaceEvents.length === 2, "C-1 isolated event-store fixture contains two records")
+ok(userMemory.length > 0 && projectNotes.length > 0, "C-2 synthetic user and project memory inputs are present")
+ok(result.counts.events === 2, "C-3 ★workspace event array ⇒ counts.events equals fixture records", "actual " + result.counts.events)
+ok(result.reasons.filter((x) => x.indexOf("no-events") === 0).length === 0,
+  "C-4 ★two-event workspace fixture does not report no-events")
 
 console.log("")
 console.log("== D. 回归：原有 H3-C1/C2 语义不变 ==")

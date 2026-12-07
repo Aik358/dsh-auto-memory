@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import * as api from '../../lib/ledger-doc/index.js'
-import { SyntheticEventSink } from '../../artifacts/_r4-p3-fixtures/event-sink.js'
+import { SyntheticEventSink } from '../fixtures/r4/p3/event-sink.js'
 
 let pass = 0
 let fail = 0

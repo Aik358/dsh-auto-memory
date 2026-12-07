@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { tmpdir } from 'node:os'
 import {
   createFactStorePre,
   classifyConflictLikelihoodPre,
   CONFLICT_LIKELIHOOD_PRE_V1,
 } from '../../lib/fact-store.js'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 /**
  * 1.2 第2步（resolveConflict 审计留痕）+ 第3步（冲突可能性分层）验收。
@@ -154,15 +157,15 @@ t('负路径：非法 choice ⇒ 拒绝', () => {
 console.log('[MUT] 变异反向验证')
 function makeMutant(mutate, tag) {
   const src = fs.readFileSync(new URL('../../lib/fact-store.js', import.meta.url), 'utf8')
-  const dir = fs.mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\//, '')), '..', '..', 'artifacts', '_mut23-'))
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'dam-mut23-'))
   const mutated = mutate(src)
   if (mutated === src) throw new Error('变异未生效: ' + tag)
   const target = path.join(dir, 'fact-store.js')
   fs.writeFileSync(target, mutated, 'utf8')
   // 依赖模块一起复制（fact-store 只依赖自身与几个同目录模块）
-  for (const f of fs.readdirSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\//, '')), '..', '..', 'lib'))) {
+  for (const f of fs.readdirSync(path.join(ROOT, 'lib'))) {
     if (f.endsWith('.js') && f !== 'fact-store.js') {
-      try { fs.copyFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\//, '')), '..', '..', 'lib', f), path.join(dir, f)) } catch (_) {}
+      try { fs.copyFileSync(path.join(ROOT, 'lib', f), path.join(dir, f)) } catch (_) {}
     }
   }
   return { dir, target }

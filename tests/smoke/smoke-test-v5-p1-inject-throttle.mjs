@@ -143,19 +143,18 @@ if (typeof fn === "function") {
 
 console.log("")
 console.log("== E. T5 节名命中优先词【守卫】==")
-const PLAN = "C:/Users/JH Z/.dsh/memory/workspaces/--D--dsh-auto-memory--/handoff/PLAN.md"
-let plan = ""
-try { plan = fs.readFileSync(PLAN, "utf8") } catch (e) { plan = "" }
+// Synthetic fixture, independent of any maintainer's private PLAN.md.
+const plan = ["# Synthetic PLAN", "## 当前状态", "事件视图正在维护。", "## 近期进展", "固定节优先级可真调验收。", "## 关键约束", "只保留命中章节。", "## 待办", "下一步运行 CI。"].join("\n")
 const PRIO_RE = /(目标|待办|下一步|硬约束|当前|进度|待用户|裁决|风险)/
 const titles = plan.split("\n").filter((l) => l.startsWith("## "))
 const hit = titles.filter((t) => PRIO_RE.test(t))
-ok(titles.length > 0, "E-1 白板有 ## 节", "共 " + titles.length)
-  // ★2026-10-27 v6：白板已迁到事件渲染新格式（当前状态/近期进展/关键约束/待办）。
-  //   旧章节名（最新实况/当前目标）已不存在 ⇒ 判据按新格式重写，意图不变：优先词必须能命中 >=3 节。
-  ok(hit.length >= 2, "E-2 >=2 节命中优先词（新格式 4 节）", "实测 " + hit.length + " / 共 " + titles.length)
-  const latestTitle = titles.find((t) => t.indexOf("当前状态") >= 0) || titles.find((t) => t.indexOf("近期进展") >= 0) || ""
-  ok(!!latestTitle, "E-3 含「当前状态」或「近期进展」节", latestTitle.slice(0, 50))
-  ok(!!latestTitle || PRIO_RE.test(latestTitle), "E-4 该节存在即可（章节名本身即优先词）", latestTitle.slice(0, 40))
+const prioritized = fn(plan, ["当前状态", "近期进展", "关键约束", "待办"], 2000)
+ok(titles.length === 4, "E-1 synthetic PLAN has four sections", "sections=" + titles.length)
+// ★2026-10-27 v6: fixed section names remain a user-visible priority cue.
+ok(hit.length >= 2, "E-2 >=2 sections hit priority words", "hits=" + hit.length + " / sections=" + titles.length)
+const latestTitle = titles.find((t) => t.includes("当前状态")) || titles.find((t) => t.includes("近期进展")) || ""
+ok(!!latestTitle, "E-3 contains current-state/progress section", latestTitle.slice(0, 50))
+ok(typeof prioritized === "string" && prioritized.includes("事件视图") && prioritized.includes("固定节优先级"), "E-4 production selector returns prioritized synthetic content")
 
 console.log("")
 console.log("SUMMARY  PASS " + pass + " / FAIL " + fail)

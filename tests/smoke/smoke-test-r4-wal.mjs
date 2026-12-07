@@ -1,22 +1,27 @@
 import * as fs from 'node:fs/promises'
 import path from 'node:path'
+import os from 'node:os'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { randomBytes } from 'node:crypto'
 import { LedgerDocumentStore } from '../../lib/ledger-doc/document-store.js'
 import { LockedLedgerDocumentStore } from '../../lib/ledger-doc/locked-store.js'
 import { LedgerWal } from '../../lib/ledger-doc/wal.js'
-import { SyntheticEventSink } from '../../artifacts/_r4-p3-fixtures/event-sink.js'
+import { SyntheticEventSink } from '../fixtures/r4/p3/event-sink.js'
 
 let pass = 0
 let fail = 0
 const failures = []
 const evidence = []
-const root = path.resolve('artifacts', '_r4-p3-fixtures')
-const cases = path.join(root, 'cases')
-const sinkPath = path.join(root, 'events.json')
-const selfPath = path.resolve('tests/smoke/smoke-test-r4-wal.mjs')
+const workerMode = process.argv[2] === '--worker'
+const seedRoot = fileURLToPath(new URL('../fixtures/r4/p3', import.meta.url))
+const runtimeRoot = path.resolve('artifacts')
+if (!workerMode) await fs.mkdir(runtimeRoot, { recursive: true })
+const root = workerMode ? null : await fs.mkdtemp(path.join(runtimeRoot, '_r4-p3-runtime-'))
+const cases = root ? path.join(root, 'cases') : ''
+const sinkPath = root ? path.join(root, 'events.json') : ''
+const selfPath = fileURLToPath(import.meta.url)
 const ids = ['evt_a1b2c3d4', 'evt_b2c3d4e5']
 const op = () => 'r4op_' + randomBytes(16).toString('hex')
 const docId = 'synthetic-wal-261111-0001'
@@ -60,7 +65,7 @@ async function childKillProbe() {
   let stderr = ''
   worker.stderr.setEncoding('utf8')
   worker.stderr.on('data', (text) => { stderr += text })
-  worker.send({ type: 'execute', directory: current.directory, input: inputs(current, [ids[0]], 'after', killedOpId) })
+  worker.send({ type: 'execute', directory: current.directory, sinkPath, input: inputs(current, [ids[0]], 'after', killedOpId) })
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('child-prepared-timeout ' + stderr)), 10000)
     worker.on('message', (message) => { if (message.type === 'prepared') { clearTimeout(timer); resolve() } })
@@ -74,9 +79,9 @@ async function childKillProbe() {
 async function workerMain() {
   process.once('message', async (message) => {
     try {
-      const base = new LedgerDocumentStore(message.directory, { eventsPath: sinkPath, now: () => '2026-11-11T12:00:00.000Z' })
+      const base = new LedgerDocumentStore(message.directory, { eventsPath: message.sinkPath, now: () => '2026-11-11T12:00:00.000Z' })
       const store = new LockedLedgerDocumentStore(base)
-      const sink = new SyntheticEventSink(sinkPath, { onAppend: async (checkpoint) => {
+      const sink = new SyntheticEventSink(message.sinkPath, { onAppend: async (checkpoint) => {
         if (checkpoint.phase === 'prepared') { process.send({ type: 'prepared' }); await new Promise(() => {}) }
       } })
       const wal = new LedgerWal(store, sink, { now: () => '2026-11-11T12:01:00.000Z' })
@@ -85,10 +90,10 @@ async function workerMain() {
   })
 }
 
-if (process.argv[2] === '--worker') {
+if (workerMode) {
   await workerMain()
 } else {
-await fs.mkdir(cases, { recursive: true })
+await fs.cp(path.join(seedRoot, 'cases'), cases, { recursive: true })
 await fs.writeFile(sinkPath, JSON.stringify({ schema: 'r4-synthetic-sink-v1', events: ids.map((id) => ({ id, status: 'active', checkpoints: [] })), appliedOps: {} }), 'utf8')
 
 console.log('=== P3 normal WAL and auditable multi-event results ===')
@@ -364,7 +369,9 @@ await fs.mkdir(mutationLib, { recursive: true })
 for (const name of ['protocol.js', 'document-store.js', 'locked-store.js']) await fs.copyFile(path.join('lib/ledger-doc', name), path.join(mutationLib, name))
 await fs.copyFile('lib/shared-state-lock.js', path.join(mutationRoot, 'lib', 'shared-state-lock.js'))
 const clean = await fs.readFile('lib/ledger-doc/wal.js', 'utf8')
-const sinkSource = await fs.readFile('artifacts/_r4-p3-fixtures/event-sink.js', 'utf8')
+const sinkSource = await fs.readFile(path.join(seedRoot, 'event-sink.js'), 'utf8')
+const mutationSinkImport = 'from ' + JSON.stringify(pathToFileURL(path.resolve('lib/shared-state-lock.js')).href)
+const rebaseSink = (source) => source.replace("from '../../../../lib/shared-state-lock.js'", mutationSinkImport)
 const preparedAnchor = "if (!result.ok) return fail('aborted-before-document'"
 const committedAnchor = "const committed = await this._terminal(operation, prepared, 'committed', committedDocument.document)"
 const digestAnchor = "if (!existing || existing.operationDigest !== operationDigest || existing.payloadDigest !== payloadDigest)"
@@ -384,7 +391,7 @@ for (const [name, source] of Object.entries(mutants)) {
   const isSink = name === 'phase-key-removed' || name === 'digest-removed'
   await fs.writeFile(target, isSink ? clean : source)
   const sinkFile = path.join(dir, 'event-sink-' + name + '.js')
-  await fs.writeFile(sinkFile, isSink ? source : sinkSource)
+  await fs.writeFile(sinkFile, rebaseSink(isSink ? source : sinkSource))
   const module = await import(pathToFileURL(target).href)
   const sinkModule = await import(pathToFileURL(sinkFile).href)
   const f = await fixture('mutation-' + name, {}, [ids[0]])
@@ -411,7 +418,7 @@ for (const [name, source] of Object.entries(mutants)) {
     }
   } catch (error) { red = true; detail = error.message }
   await fs.writeFile(target, clean)
-  await fs.writeFile(sinkFile, sinkSource)
+  await fs.writeFile(sinkFile, rebaseSink(sinkSource))
   await test('MUT-' + name + ' required oracle becomes red', () => assert.equal(red, true, detail || 'MISSED'))
   evidence.push({ kind: 'mutation', name, result: red ? 'CAUGHT' : 'MISSED', detail })
 }
@@ -428,7 +435,7 @@ await test('MUT-restored clean WAL and sink remain green', async () => {
 })
 evidence.push({ kind: 'restored', result: 'GREEN' })
 await test('P3-19 delivered source and fixture files use LF without mixed endings', async () => {
-  for (const file of ['lib/ledger-doc/wal.js', 'artifacts/_r4-p3-fixtures/event-sink.js', 'tests/smoke/smoke-test-r4-wal.mjs']) {
+  for (const file of ['lib/ledger-doc/wal.js', path.join(seedRoot, 'event-sink.js'), 'tests/smoke/smoke-test-r4-wal.mjs']) {
     const bytes = await fs.readFile(file)
     const text = bytes.toString('latin1')
     const crlf = String.fromCharCode(13, 10)
@@ -440,5 +447,6 @@ await fs.writeFile(path.join(root, 'test-results.json'), JSON.stringify({ pass, 
 console.log('SUMMARY PASS ' + pass + ' / FAIL ' + fail)
 console.log('MUTATION CAUGHT ' + evidence.filter((item) => item.result === 'CAUGHT').length + ' / MISSED ' + evidence.filter((item) => item.result === 'MISSED').length)
 console.log('RESTORED ' + (evidence.find((item) => item.kind === 'restored')?.result || 'MISSING'))
+await fs.rm(root, { recursive: true, force: true })
 process.exitCode = fail === 0 ? 0 : 1
 }
