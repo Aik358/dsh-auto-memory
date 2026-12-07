@@ -229,13 +229,19 @@ await test('F-02 unchanged content reads the exact same stamp', async () => {
 await test('F-03 updatedAt-only change changes revision and stamp', async () => {
   const before = await stampOf(reader)
   const original = current.text
+  const originalStat = await fs.stat(docPath)
   const changed = original.replace(/^updatedAt:.*$/m, 'updatedAt: 2026-11-11T03:59:59.000Z')
   assert.notEqual(changed, original)
   await fs.writeFile(docPath, validDocumentText(changed))
+  // Preserve this test's file-stat cache precondition across filesystems with
+  // coarse mtime resolution: content changes, and the observed mtime advances.
+  const changedMtime = new Date(originalStat.mtimeMs + 2000)
+  await fs.utimes(docPath, originalStat.atime, changedMtime)
   const after = await stampOf(reader)
   assert.notEqual(after.material.documents[0].revision, current.revision)
   assert.notEqual(after.stamp, before.stamp)
   await fs.writeFile(docPath, original)
+  await fs.utimes(docPath, originalStat.atime, originalStat.mtime)
   current = await store.readDocument(documentId)
   assert.equal(current.ok, true)
   assert.equal((await stampOf(reader)).stamp, before.stamp)
