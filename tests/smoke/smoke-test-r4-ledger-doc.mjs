@@ -1,7 +1,8 @@
 import * as fs from 'node:fs/promises'
 import path from 'node:path'
+import os from 'node:os'
 import assert from 'node:assert/strict'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 const execFileAsync = promisify(execFile)
@@ -27,7 +28,12 @@ async function test(name, action) {
     console.log('  FAIL - ' + name + ' :: ' + error.message)
   }
 }
-const root = path.resolve('artifacts', '_r4-p1-fixtures')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const seedRoot = path.join(ROOT, 'tests', 'fixtures', 'r4', 'p1', 'fixtures')
+const runtimeRoot = path.join(ROOT, 'artifacts')
+await fs.mkdir(runtimeRoot, { recursive: true })
+const root = await fs.mkdtemp(path.join(runtimeRoot, '_r4-p1-runtime-'))
+await fs.cp(seedRoot, path.join(root, 'fixtures'), { recursive: true })
 const documents = path.join(root, 'fixtures', 'documents')
 const eventsPath = path.join(root, 'fixtures', 'events.json')
 const target = path.join(documents, 'synthetic-main-261110-0001.md')
@@ -429,4 +435,5 @@ await fs.writeFile(path.join(root, 'test-results.json'), JSON.stringify(results,
 console.log('SUMMARY PASS ' + pass + ' / FAIL ' + fail)
 console.log('MUTATION CAUGHT ' + evidence.filter((x) => x.result === 'CAUGHT').length + ' / MISSED ' + evidence.filter((x) => x.result === 'MISSED').length)
 console.log('RESTORED ' + (evidence.find((x) => x.kind === 'restored')?.result || 'MISSING'))
+await fs.rm(root, { recursive: true, force: true })
 process.exitCode = fail === 0 ? 0 : 1

@@ -3,7 +3,7 @@ import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { apply } from '../../lib/index.js'
+import { apply, getTestEngine } from '../lib/state-engine.mjs'
 import { renderContinueGoalPlanPre } from '../../lib/dsh-session-state.js'
 
 const root = mkdtempSync(path.join(tmpdir(), 'dam-pr592-'))
@@ -17,7 +17,7 @@ mkdirSync(cacheDir, { recursive: true })
 for (const ws of workspaces) mkdirSync(ws.path)
 writeFileSync(path.join(home, 'dsh-auto-memory.json'), JSON.stringify({
   memoryRoot: path.join(root, 'memory'), userMemoryDir: path.join(root, 'user-memory'),
-  handoffEnabled: false, autoContinueEnabled: true, autoContinueCooldownMinutes: 0.000001,
+  handoffEnabled: false, autoContinueEnabled: true, autoContinueCooldownMinutes: 30, autoContinueConfirmSeconds: 120,
   waterLevelWindowTokens: 4096, waterLevelProxyCompat: false, externalSources: {},
 }))
 process.env.DSH_HOME = home
@@ -139,13 +139,21 @@ function checkpoint(s, current, { active = true, wanted = null, running = null, 
 }
 
 async function arm(s) {
+  // These cases exercise source/session routing, not the global cooldown. Isolate
+  // the singleton cooldown timestamp between synthetic source scenarios.
+  const engine = getTestEngine()
+  assert.ok(engine, 'test engine handle is available')
+  engine._autoContState = { ...engine._autoContState, lastRunAt: 0 }
   events.get('agent/turn-stopping')({ agent: s.agent, turn: 1 })
-  for (let tries = 0; tries < 60; tries++) {
-    const state = await call('auto-continue-state', undefined, '?sessionId=' + s.id)
-    if (state.armed?.sessionId === s.id) return state.armed.edgeAt
+  let lastState
+  // The lifecycle handler intentionally starts water evaluation in the background.
+  // Poll longer than a single CI scheduler slice; fail with the observed state.
+  for (let tries = 0; tries < 400; tries++) {
+    lastState = await call('auto-continue-state', undefined, '?sessionId=' + s.id)
+    if (lastState.armed?.sessionId === s.id) return lastState.armed.edgeAt
     await delay(25)
   }
-  assert.fail('source was not armed by the host lifecycle: ' + s.id)
+  assert.fail('source was not armed by the host lifecycle: ' + s.id + ' state=' + JSON.stringify(lastState))
 }
 
 async function deliver(s, action, edgeAt) {

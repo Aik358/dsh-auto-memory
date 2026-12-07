@@ -189,6 +189,32 @@ test('material claim waits for write success and failed work can retry after coo
   assert.equal(writes, 2)
 })
 
+test('higher water bands refresh handoff after pruning without a compact event', async () => {
+  const engine = makeEngine({ autoContinueEnabled: true, handoffEnabled: true, waterLevelAutoHandoff: true,
+    waterLevelThresholdMode: 'fixed', waterLevelThreshold: 0.45 })
+  const agent = makeAgent('water-band-refresh', 'fixture', 32000, 16000)
+  engine.resolvePaths = async () => ({ projectDir: cwd, handoffDir: cwd, logPath: path.join(cwd, 'log.md'), notesPath: path.join(cwd, 'notes.md') })
+  engine.readTextSafe = async file => String(file).endsWith('notes.md') ? '## 当前目标\nKeep handoff current.' : '- still working'
+  let writes = 0
+  engine.writeHandoffLedger = async () => ({ ok: true, path: path.join(cwd, 'handoff-' + (++writes) + '.md') })
+
+  await engine.checkWaterLevel(agent)
+  const runtime = engine.runtimeFor(agent)
+  assert.equal(writes, 1, 'initial threshold crossing writes one handoff')
+  assert.equal(runtime.waterLevelAutoHandoffDone, true)
+  assert.equal(runtime.waterLevelAdvisedBand, 5)
+
+  agent.used = 19000 // 59.4%: still in the same 50–59% band; no repeated write.
+  await engine.checkWaterLevel(agent)
+  assert.equal(writes, 1, 'same band is suppressed')
+
+  agent.used = 22000 // 68.8%: crosses into the next band, with no compaction event.
+  await engine.checkWaterLevel(agent)
+  assert.equal(writes, 2, 'new pressure band refreshes materials without compacted/overflowed')
+  assert.equal(runtime.waterLevelAdvisedBand, 6)
+  assert.equal(agent.session.events.some(event => event.type === 'compaction/start'), false)
+})
+
 test('host file selection wins and legacy disk resolution verifies ID and workspace', async () => {
   const engine = makeEngine()
   const id = 'disk-588'

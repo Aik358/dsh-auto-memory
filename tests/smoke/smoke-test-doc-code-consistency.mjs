@@ -221,6 +221,12 @@ ok('tier0MaxTokens 口径写清（同一行含 默认→当前代码值 / B0 / 8
 ok('负路径自证：若 SPEC 写「默认 **400**」则判据必红（不是恒真）',
   !specLines.some((l) => /tier0MaxTokens/.test(l) && /默认\s*\*\*400\*\*/.test(l)),
   'SPEC 的「默认」位置不得是旧值 400')
+for (const file of ['docs/WHITEPAPER.md', 'docs/HOMEPAGE-CONTENT-FOR-GM53.md', 'docs/GM53-HOMEPAGE-PROMPT.md']) {
+  const text = readFileSync(new URL('../../' + file, import.meta.url), 'utf8')
+  const tierLine = text.split(/\r?\n/).find(line => /Tier-0 常驻目录/.test(line)) || ''
+  ok(file + ' Tier-0 默认、上限与占比和运行代码一致',
+    tierLine.includes(String(tier0Default)) && tierLine.includes('800') && tierLine.includes('25%') && !/400 token 预算/.test(tierLine), tierLine.trim())
+}
 ok('tier0BudgetShare 默认值与代码一致（0.25，已由上表覆盖）', codeDefault('tier0BudgetShare') === 0.25,
   '代码 tier0BudgetShare = ' + JSON.stringify(codeDefault('tier0BudgetShare')))
 ok('B2 统一到代码真值 2400（SPEC 明确「已统一」）',

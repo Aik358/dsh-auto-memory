@@ -4,6 +4,25 @@ All notable changes to dsh-auto-memory.
 
 ---
 
+## [3.4.8] — 2026-12-07 · Session routing and migration recovery
+
+### Implemented and regression-tested
+
+- Workbench provider/model routing is validated and applied to the workbench Session only. It no longer calls the host API that also writes the deployment-wide default model (#594).
+- A water-level crossing into a higher 10-point band refreshes advisory and handoff material while preserving native compaction and overflow as separate hard signals (#595).
+- DSH 0.2.2-rc.1 receives one narrowly scoped retry using its nested subagent request shape when the flat call fails specifically with a missing request.parent TypeError. Other authorization and parent validation errors are not retried (#597).
+- Upgrade failures with stopReason=error include the child Session turn/end.reason.error code and message in the migration status. Provider selection through the wizard was already present in v3.4.7; the original #596 report used v3.4.6.
+- Correct the current Tier-0 default in the public whitepaper and homepage material to 600 tokens (B0 hard cap 800), and add a value-consistency regression.
+
+### Still awaiting original-environment verification
+
+- Verify on DSH Desktop 0.2.2-rc.5 that workbench model changes leave the global agent-default-model profile untouched (#594).
+- Verify handoff refresh under a long-running session where native compaction is repeatedly deferred by pruning; this release does not change host pruning/compaction policy (#595).
+- Verify subagent migration on the reporter's DSH Go 0.2.2-rc.1 build and on rc.3+ (#597).
+- Re-test the #596 v3.4.6 migration failure on v3.4.8 and report whether the wizard provider route and detailed error status resolve it.
+
+---
+
 ## [3.4.7] — 2026-12-03 · Startup, background work, and retrieval reliability
 
 ### Verified on an isolated DSH host

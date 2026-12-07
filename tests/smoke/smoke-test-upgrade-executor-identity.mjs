@@ -85,10 +85,13 @@ const subagents = {
     }
     const executor = makeAgent(spec.childId || 'host-generated-' + starts.length, wsC)
     if (scenario === 'failed-turn') {
-      const error = new Error('UNSUPPORTED_REASONING_EFFORT: provider apigoto model deepseek-flash does not support reasoning effort max')
-      const result = Promise.reject(error)
-      result.catch(() => {})
-      return { childId: executor.id, messageId: 'rejected-effort', result, dispose() {} }
+      executors.push(executor)
+      executor.session.snapshotEvents = () => [{ type: 'turn/end', data: { reason: { kind: 'error', error: {
+        code: 'UNSUPPORTED_REASONING_EFFORT',
+        message: 'provider apigoto model deepseek-flash does not support reasoning effort max',
+      } } } }]
+      const result = Promise.resolve({ output: [], stopReason: 'error' })
+      return { childId: executor.id, messageId: 'terminal-error', result, dispose() {} }
     }
     if (scenario !== 'main' && starts.filter(x => x.scenario === scenario).length === 1) {
       const error = new Error('UNKNOWN_MODEL fixture')
@@ -120,7 +123,7 @@ try {
     apply({
       get: name => ({
         subagents,
-        agents: { get: id => id === user.id ? user : undefined },
+        agents: { get: id => id === user.id ? user : executors.find(item => item.id === id) },
         workspaceRegistry: { list: () => [wsA, wsC].map(workspacePath => ({ path: workspacePath })) },
       })[name],
       on: () => () => {},
@@ -413,6 +416,7 @@ try {
       await until(readState, s => s.jobId === receipt.payload.jobId && s.phase !== 'running', 'wizard task must settle')
       assert.equal(starts.length, startCount + 1)
       assert.deepEqual(starts.at(-1).spec.agentOptions, { model: 'shared-model', ...expected })
+      assert.equal((await readState()).agentOptions.provider, selection.provider || '', 'explicit provider persists in the claimed job state')
     })
   }
   await check('HTTP wizard checks explicit effort against the selected provider', async () => {

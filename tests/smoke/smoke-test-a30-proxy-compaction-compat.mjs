@@ -45,6 +45,8 @@ function grab(src, head) {
   let d = 0; let started = false
   for (let j = i; j < src.length; j++) {
     const c = src[j]
+    if (c === '/' && src[j + 1] === '/') { const nl = src.indexOf(String.fromCharCode(10), j + 2); j = nl < 0 ? src.length : nl; continue }
+    if (c === '/' && src[j + 1] === '*') { const end = src.indexOf('*/', j + 2); j = end < 0 ? src.length : end + 1; continue }
     if (c === '{') { d++; started = true; continue }
     if (c === '}') { d--; if (started && d === 0) return src.slice(i, j + 1); continue }
     if (c === "'" || c === '"' || c === String.fromCharCode(96)) {

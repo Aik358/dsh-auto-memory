@@ -97,7 +97,11 @@ const sha256 = text => createHash('sha256').update(text).digest('hex');
 const approvedInscription = current.DEFAULT_PROMPT_LAYERS.snapshotInscription;
 const runInscription = '\n' + approvedInscription.replaceAll('{date}', '2026-11-18') + current.DEFAULT_PROMPT_LAYERS.snapshotInscriptionArchive;
 // Run the historic cadence with the currently approved text so byte diffs isolate the run switch.
-const baselineInscription = { promptLayerOverrides: { snapshotInscription: approvedInscription } };
+// Keep the archived inscription identical too, so this test isolates the run-switch diff rather than unrelated releases to either static inscription layer.
+const baselineInscription = { promptLayerOverrides: {
+  snapshotInscription: approvedInscription,
+  snapshotInscriptionArchive: current.DEFAULT_PROMPT_LAYERS.snapshotInscriptionArchive,
+} };
 const runMemoryMarker = 'RUN-MEMORY-FIXTURE';
 
 function assertRunSkeleton(text, detail = '', workspace = root) {

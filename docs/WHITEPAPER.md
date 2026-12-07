@@ -371,7 +371,7 @@ flowchart TB
 | 水位自动写账本 | `waterLevelAutoHandoff` | `true` | — |
 | **自动接续** | `autoContinueEnabled` | **`false`（关）** | 与白板**已解耦**，各自独立 |
 | 自动固化 | `autoConsolidate` | `true` | — |
-| Tier-0 常驻目录 | `tier0CatalogEnabled` | `true` | 预算 400 tok / 占比 25% |
+| Tier-0 常驻目录 | `tier0CatalogEnabled` | `true` | 默认预算 600 tok / 硬上限 800 tok / 占比 25% |
 | 注入总开关 | `injectEnabled` | `true` | 预算 8000 字符 |
 | 记忆中枢 | `memoryHubEnabled` | `true` | — |
 | **机械流程切片** | `hubMechanicalProcedureFeedEnabled` | **`false`（关）** | T10 关停；向导内有标「不推荐」的回退开关 |

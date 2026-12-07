@@ -4,7 +4,7 @@
  * ★2026-11-03 新增：注入档位「水位线 25%/50% + 压缩后」验收套件。
  *
  * 【为什么必须新增】
- *   2026-11-03 调查用 acorn 块作用域判定证实：`_rqK` 声明在 try 块内、4 处引用在块外
+ *   2026-11-03 调查用 dependency-free lexical 块作用域判定证实：`_rqK` 声明在 try 块内、4 处引用在块外
  *   ⇒ ReferenceError 被空 catch 吞掉 ⇒ 25%/50% 水位钩子与 F7 挂机补偿**生产恒不触发**
  *   （5 天 15,013 行诊断日志四项计数全 0）。同时发现水位授予闸只认 isHuman，
  *   而真人自己那条请求里 isHuman 恒 false ⇒ 即使修好作用域，「过线后第一轮人说话」仍拿不到。
@@ -13,17 +13,15 @@
  *   ① 真执行：真 import 纯函数并真调用，断言返回值；不做「源码含某字符串」的恒真断言
  *   ② 断言物理量：投递次数 / 触发档位 / 是否触发
  *   ③ 每条都有负路径（变异必红）
- *   ④ 结构类断言（作用域）用 acorn 解析真实源码判定，并对照 git HEAD 版本做负路径
+ *   ④ 结构类断言（作用域）用 dependency-free lexical 解析真实源码判定，并对照 git HEAD 版本做负路径
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execSync } from 'node:child_process'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..', '..')
-const require = createRequire(path.join(ROOT, 'package.json'))
 
 let pass = 0, fail = 0
 function ok(cond, name, extra) {
@@ -33,6 +31,65 @@ function ok(cond, name, extra) {
 
 const idxPath = path.join(ROOT, 'lib', 'index.js')
 const idxSrc = fs.readFileSync(idxPath, 'utf8')
+
+// A dependency-free lexical scope scanner for the narrow declaration guards below.
+// It ignores comments, quoted strings, template literals, and regex literals; brace
+// ancestry is sufficient here because every target declaration is a const/let binding.
+function lexicalTokens(src) {
+  const tokens = []
+  const scopes = []
+  let i = 0
+  let previous = null
+  const emit = (value, type, start, scope = scopes.slice()) => {
+    const token = { value, type, start, scope }
+    tokens.push(token)
+    previous = token
+  }
+  const regexMayStart = () => !previous || previous.type === 'punct'
+    && '=([{,:;!&|?~+-*%^<>'.includes(previous.value)
+    || previous && previous.type === 'identifier'
+      && ['return', 'throw', 'case', 'delete', 'void', 'typeof', 'instanceof', 'in', 'of', 'yield', 'await', 'else', 'do'].includes(previous.value)
+  while (i < src.length) {
+    const ch = src[i]
+    if (/\s/.test(ch)) { i++; continue }
+    if (ch === '/' && src[i + 1] === '/') { i = src.indexOf('\n', i + 2); if (i < 0) break; continue }
+    if (ch === '/' && src[i + 1] === '*') { const end = src.indexOf('*/', i + 2); i = end < 0 ? src.length : end + 2; continue }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch
+      const start = i++
+      while (i < src.length) {
+        if (src[i] === '\\') { i += 2; continue }
+        if (src[i++] === quote) break
+      }
+      emit('<literal>', 'literal', start)
+      continue
+    }
+    if (ch === '/' && regexMayStart()) {
+      i++
+      let inClass = false
+      while (i < src.length) {
+        if (src[i] === '\\') { i += 2; continue }
+        if (src[i] === '[') inClass = true
+        else if (src[i] === ']') inClass = false
+        else if (src[i] === '/' && !inClass) { i++; while (/[A-Za-z]/.test(src[i] || '')) i++; break }
+        i++
+      }
+      emit('<regex>', 'literal', i)
+      continue
+    }
+    if (/[$A-Z_a-z]/.test(ch)) {
+      const start = i++
+      while (/[$0-9A-Z_a-z]/.test(src[i] || '')) i++
+      emit(src.slice(start, i), 'identifier', start)
+      continue
+    }
+    if (ch === '{') { emit(ch, 'punct', i); scopes.push(i); i++; continue }
+    if (ch === '}') { if (scopes.length) scopes.pop(); emit(ch, 'punct', i); i++; continue }
+    emit(ch, 'punct', i)
+    i++
+  }
+  return tokens
+}
 
 // ══════════════════════════════════════════════════════════════════════════
 console.log('== A. 纯函数：decideWaterPctFirePre（阈值 + 一次性语义）==')
@@ -97,39 +154,16 @@ if (pSrcM) {
 
 // ══════════════════════════════════════════════════════════════════════════
 console.log('')
-console.log('== C. 结构判据：_rqK 作用域（acorn 块作用域，非字符串匹配）==')
-const acorn = require('acorn')
+console.log('== C. 结构判据：_rqK 作用域（dependency-free lexical 块作用域，非字符串匹配）==')
 function scopeReport(src) {
-  const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' })
-  const blocks = []
-  ;(function walk(n) {
-    if (!n || typeof n.type !== 'string') return
-    if (['BlockStatement', 'SwitchStatement', 'ForStatement', 'ForOfStatement', 'ForInStatement', 'CatchClause', 'StaticBlock'].indexOf(n.type) >= 0) {
-      blocks.push({ start: n.start, end: n.end })
-    }
-    for (const k of Object.keys(n)) {
-      if (k === 'loc' || k === 'start' || k === 'end') continue
-      const v = n[k]
-      if (Array.isArray(v)) { for (const c of v) if (c && typeof c.type === 'string') walk(c) }
-      else if (v && typeof v.type === 'string') walk(v)
-    }
-  })(ast)
-  const lineStarts = [0]
-  for (let i = 0; i < src.length; i++) if (src.charCodeAt(i) === 10) lineStarts.push(i + 1)
-  const lineOf = (o) => { let lo = 0, hi = lineStarts.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (lineStarts[m] <= o) lo = m; else hi = m - 1 } return lo + 1 }
-  const inner = (off) => blocks.filter((b) => b.start <= off && off < b.end).sort((a, b) => (a.end - a.start) - (b.end - b.start))[0]
-  const refs = []
-  const re = /_rqK/g
-  let m
-  while ((m = re.exec(src))) refs.push({ off: m.index, line: lineOf(m.index) })
-  if (!refs.length) return { total: 0, outOfScope: [] }
-  const d = inner(refs[0].off)
-  const out = []
-  for (const r of refs) {
-    const b = inner(r.off)
-    if (!(b.start >= d.start && b.end <= d.end)) out.push(r.line)
-  }
-  return { total: refs.length, outOfScope: out }
+  const tokens = lexicalTokens(src)
+  const declIndex = tokens.findIndex((token, i) => token.value === '_rqK' && ['let', 'const', 'var'].includes(tokens[i - 1]?.value))
+  const refs = tokens.map((token, index) => ({ token, index })).filter(({ token, index }) => token.value === '_rqK' && index !== declIndex)
+  const lineOf = offset => src.slice(0, offset).split('\n').length
+  if (declIndex < 0) return { total: refs.length, outOfScope: refs.map(({ token }) => lineOf(token.start)) }
+  const declarationScope = tokens[declIndex].scope
+  const isInside = scope => declarationScope.every((brace, index) => scope[index] === brace)
+  return { total: refs.length + 1, outOfScope: refs.filter(({ token }) => !isInside(token.scope)).map(({ token }) => lineOf(token.start)) }
 }
 const cur = scopeReport(idxSrc)
 ok(cur.total >= 10, 'C-1 现状统计到 _rqK 全部出现点', String(cur.total) + ' 处')
@@ -207,29 +241,14 @@ console.log('== G. P0 结构判据：档位辅助函数必须在**模块顶层**
 // 且它们都位于 `return` 之后 ⇒ 永不初始化；模块顶层零绑定 ⇒ 注入回调每帧 ReferenceError 被空 catch 吞。
 // ⚠️ 判据**不能**用 grep「有没有这个声明」—— 声明在，只是在对的作用域之外。必须做作用域链解析。
 function declScope(src, names) {
-  const ast2 = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' })
-  const par = new WeakMap()
-  const found = new Map()
-  ;(function walk(n, p) {
-    if (!n || typeof n.type !== 'string') return
-    par.set(n, p)
-    if (n.type === 'VariableDeclarator' && n.id && n.id.type === 'Identifier' && names.indexOf(n.id.name) >= 0 && !found.has(n.id.name)) found.set(n.id.name, n)
-    for (const k of Object.keys(n)) {
-      if (k === 'loc' || k === 'start' || k === 'end') continue
-      const v = n[k]
-      if (Array.isArray(v)) { for (const c of v) if (c && typeof c.type === 'string') walk(c, n) }
-      else if (v && typeof v.type === 'string') walk(v, n)
-    }
-  })(ast2, null)
+  const tokens = lexicalTokens(src)
   const out = new Map()
-  for (const [name, node] of found) {
-    let p = par.get(node)
-    let fn = null
-    while (p) {
-      if (p.type === 'FunctionDeclaration' || p.type === 'FunctionExpression' || p.type === 'ArrowFunctionExpression') { fn = p; break }
-      p = par.get(p)
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const token = tokens[i]
+    const name = tokens[i + 1]?.value
+    if (['const', 'let', 'var'].includes(token.value) && names.includes(name) && !out.has(name)) {
+      out.set(name, tokens[i + 1].scope.length === 0 ? 'TOP' : 'FUNCTION')
     }
-    out.set(name, fn ? 'FUNCTION' : 'TOP')
   }
   return out
 }
@@ -376,51 +395,23 @@ if (!_SLIM_OK) {
 // ★负路径必须看**真语法树**，不能看文本：本文件多处**注释**里就写着旧写法
 //   `_slimParts.length = 0`（作为历史归因），纯文本正则会把它当成代码而恒红。
 //   这正是本仓纪律「用注释包住定义行会让解析器仍匹配注释内文本」的反面用法。
-const _slimAssigns = (function () {
-  try {
-    const ast = require('acorn').parse(idxSrc, { ecmaVersion: 'latest', sourceType: 'module' })
-    const hits = []
-    ;(function walk(n) {
-      if (!n || typeof n !== 'object') return
-      if (n.type === 'AssignmentExpression' && n.left && n.left.type === 'MemberExpression') {
-        const o = n.left.object, p = n.left.property
-        if (o && o.name === '_slimParts' && p && p.name === 'length') hits.push(n.start)
-      }
-      for (const k of Object.keys(n)) {
-        if (k === 'parent' || k === 'loc' || k === 'range') continue
-        const v = n[k]
-        if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') walk(v)
-      }
-    })(ast)
-    return hits
-  } catch (_eA) { return null }
-})()
-ok(_slimAssigns !== null, 'K-6a 负路径判据可用（acorn 解析成功）')
-ok(Array.isArray(_slimAssigns) && _slimAssigns.length === 0,
-   'K-6 【负路径·语法树】`_slimParts.length = <任何值>` 赋值语句 0 处（不再清空重建）',
-   _slimAssigns === null ? 'acorn 不可用' : ('实测 ' + _slimAssigns.length + ' 处'))
-// 变异反向验证：把旧写法塞进一段字符串源码，同一判据必须变红
-const _mutSrc = idxSrc + '\nfunction _mutProbe() { const _slimParts = []; _slimParts.length = 0 }\n'
-const _mutHits = (function () {
-  try {
-    const ast = require('acorn').parse(_mutSrc, { ecmaVersion: 'latest', sourceType: 'module' })
-    let c = 0
-    ;(function walk(n) {
-      if (!n || typeof n !== 'object') return
-      if (n.type === 'AssignmentExpression' && n.left && n.left.type === 'MemberExpression') {
-        const o = n.left.object, p = n.left.property
-        if (o && o.name === '_slimParts' && p && p.name === 'length') c++
-      }
-      for (const k of Object.keys(n)) {
-        if (k === 'parent' || k === 'loc' || k === 'range') continue
-        const v = n[k]
-        if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') walk(v)
-      }
-    })(ast)
-    return c
-  } catch (_eM) { return -1 }
-})()
-ok(_mutHits === 1, 'K-6b 【变异必须变红】注入旧写法后同一判据命中 1 处 ⇒ 判据在测真行为', '实测 ' + _mutHits)
+const slimLengthAssignments = src => {
+  const tokens = lexicalTokens(src)
+  const hits = []
+  for (let i = 0; i + 3 < tokens.length; i++) {
+    if (tokens[i].value === '_slimParts' && tokens[i + 1].value === '.'
+      && tokens[i + 2].value === 'length' && tokens[i + 3].value === '=') hits.push(tokens[i].start)
+  }
+  return hits
+}
+const _slimAssigns = slimLengthAssignments(idxSrc)
+ok(Array.isArray(_slimAssigns), 'K-6a 负路径判据可用（内置词法扫描成功）')
+ok(_slimAssigns.length === 0,
+   'K-6 负路径：代码中不存在 _slimParts.length 赋值清空', '实测 ' + _slimAssigns.length + ' 处')
+// 变异反向验证：注入真实旧语句后，同一扫描必须多命中一处。
+const _mutSrc = idxSrc + String.fromCharCode(10) + 'function _mutProbe() { const _slimParts = []; _slimParts.length = 0 }' + String.fromCharCode(10)
+const _mutHits = slimLengthAssignments(_mutSrc).length
+ok(_mutHits === _slimAssigns.length + 1, 'K-6b 负路径变异可检出旧清空语句', '实测 ' + _mutHits)
 ok(idxSrc.indexOf('★实测行为差异') >= 0, 'K-7 降级路径的行为差异已显式归因（共 N 个事件后缀保留）')
 
 
