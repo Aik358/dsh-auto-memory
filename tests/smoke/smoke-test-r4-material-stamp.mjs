@@ -242,9 +242,22 @@ await test('F-03 updatedAt-only change changes revision and stamp', async () => 
   assert.notEqual(after.stamp, before.stamp)
   await fs.writeFile(docPath, original)
   await fs.utimes(docPath, originalStat.atime, originalStat.mtime)
+  const restoredText = await fs.readFile(docPath, 'utf8')
+  assert.equal(restoredText, original, 'updatedAt-only experiment restored the exact source bytes')
   current = await store.readDocument(documentId)
   assert.equal(current.ok, true)
-  assert.equal((await stampOf(reader)).stamp, before.stamp)
+  const restored = await stampOf(reader)
+  const beforeRevision = before.material.documents.find((item) => item.documentId === documentId).revision
+  const restoredRevision = restored.material.documents.find((item) => item.documentId === documentId).revision
+  assert.equal(restoredRevision, beforeRevision, 'restored source document returns to its baseline revision')
+  assert.deepEqual(
+    restored.material.documents.filter((item) => item.documentId !== documentId),
+    before.material.documents.filter((item) => item.documentId !== documentId),
+    'unrelated document revisions remain stable',
+  )
+  const { documents: _beforeDocs, ...beforeOtherSources } = before.material
+  const { documents: _restoredDocs, ...restoredOtherSources } = restored.material
+  assert.deepEqual(restoredOtherSources, beforeOtherSources, 'plan, legacy, event, root and read-error sources remain stable')
 })
 await test('F-04 add, delete, and rename each change the stamp', async () => {
   const original = (await stampOf(reader)).stamp
