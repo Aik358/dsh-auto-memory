@@ -40,7 +40,9 @@ ck('状态回显 gen 视图', /gen: \(st && st\.gen/.test(idx))
 
 console.log('\n══ 缺口⑤：打开时复查（不轮询）══')
 ck('visibilitychange 复查', /visibilitychange/.test(cli))
-ck('focus 复查', /addEventListener\('focus'/.test(cli))
+ck('focus 复查静默调用', /addEventListener\('focus'/.test(cli) && /checkWorkbenchPre\(false, \{ silent: true \}\)/.test(cli))
+ck('工作台设置保留手动检查入口', /checkWorkbenchPre\(false, \{ manual: true \}\)/.test(cli))
+ck('silent 未就绪不关闭首次 consent/modal；仅 ready 成功才撤窗', !/else if \(silent\) dismissWorkbenchSetupPre\(\)/.test(cli) && /else if \(!silent\) openDialog/.test(cli) && /if \(wbExistsPre\(repaired\)\) dismissWorkbenchSetupPre\(\)/.test(cli))
 ck('未新增 setInterval 用于工作台',
   // ★必须先剥注释：注释里那句「无 setInterval」会命中字面量 ⇒ 假红（第 15 次判据错）
   (() => {
@@ -164,7 +166,8 @@ ck('D8b 验证不通过时同步清内存就绪位（让惰性门控可重跑）
 // ★D9-B 同意门：门控本体在客户端（唯一 action:'setup' 点在弹窗按钮上）；服务端惰性路径必须拿不到同意。
 ck('D9 同意门：结构性失败时未经同意不得新建（只回报 needPrompt）',
   /opts && opts\.consent === true/.test(idx) && /consentRequired: true/.test(idx))
-ck('D9 唯一建立入口显式传 consent', /ensureWorkbench\(\{ consent: true \}\)/.test(idx))
+ck('D9 唯一建立入口显式传 consent bit', /ensureWorkbench\(\{ consent: body\.consent === true \}\)/.test(idx) && /action: 'setup', consent: true/.test(cli))
+ck('D9 先前已同意可静默 repair，但首次同意门仍在', /consentPrior/.test(idx) && /!consentPrior/.test(idx) && /wbHostConflict && opts && opts\.consent === true/.test(idx))
 // ★2026-10-10 判据重钉（#330，判据过期非缺陷）：
 //   本守卫守的**不变量本体未变** —— 「瞬态分支必须先于同意门返回 `transient+retry`，把重启自愈路径堵死」。
 //   #330 让该分支多了一种归因（`host-conflict` = 另一宿主 writer-held）并加了 `resolveError`，

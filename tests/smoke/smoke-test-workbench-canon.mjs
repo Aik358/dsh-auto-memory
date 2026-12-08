@@ -56,6 +56,16 @@ const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wb-can
 try {
   const eng = new MemoryEngine()
   eng.configLoaded = true
+  const initialHome = process.env.DSH_HOME
+  const scopedHome = path.join(tmp, '.dsh')
+  fs.mkdirSync(scopedHome, { recursive: true })
+  process.env.DSH_HOME = scopedHome
+  eng.config.workbenchRoot = scopedHome
+  ck('DSH_HOME 本身可用作 workspace-write workbench sandbox root', eng._workbenchCwd() === canon(eng, scopedHome) && eng._workbenchPermissionPreset() === 'workspace-write')
+  eng.config.workbenchRoot = path.join(scopedHome, 'aik_auto_memory_use')
+  ck('更窄的默认 workbench root 保持 full-access 兼容', eng._workbenchPermissionPreset() === 'danger-full-access')
+  eng.config.workbenchRoot = ''
+  if (initialHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = initialHome
 
   console.log('\n══ ① 主流平台 parity：无符号链接 ⇒ 归一 = 恒等映射 ══')
   const plain = path.join(tmp, 'plain')
@@ -88,6 +98,16 @@ try {
   fs.symlinkSync(realHome, linkHome, process.platform === 'win32' ? 'junction' : 'dir')
   const realDsh = path.join(realHome, '.dsh')
   const aliasDsh = path.join(linkHome, '.dsh')
+  process.env.DSH_HOME = aliasDsh
+  eng.config.workbenchRoot = aliasDsh
+  ck('junction alias of DSH_HOME also selects workspace-write after canonical comparison', eng._workbenchCwd() === canon(eng, aliasDsh) && eng._workbenchPermissionPreset() === 'workspace-write')
+  eng.config.workbenchRoot = ''
+  process.env.DSH_HOME = realDsh
+  eng.config.workbenchRoot = realDsh
+  ck('workbenchRoot 与物理 DSH_HOME 同根 ⇒ 仅工作台 permission preset 为 workspace-write', eng._workbenchCwd() === canon(eng, realDsh) && eng._workbenchPermissionPreset() === 'workspace-write')
+  eng.config.workbenchRoot = path.join(realDsh, 'aik_auto_memory_use')
+  ck('workbenchRoot 仍为 home 子目录 ⇒ permission preset 保持 danger-full-access', eng._workbenchPermissionPreset() === 'danger-full-access')
+  eng.config.workbenchRoot = ''
   // Android 场景三要素：env 给别名、宿主写 realpath、目录本身尚不存在（首次建立）。
   process.env.DSH_HOME = aliasDsh
   const wantAlias = path.join(aliasDsh, 'aik_auto_memory_use')

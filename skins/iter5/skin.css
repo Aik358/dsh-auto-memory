@@ -66,6 +66,11 @@
 [data-iter5] .i5-card summary{cursor:pointer;font-weight:600;min-height:36px;}
 [data-iter5] .i5-stat strong{font-size:calc(28px * var(--dam-user-scale,1));line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums;}
 [data-iter5] .i5-stat small{display:block;margin-top:4px;}
+[data-iter5] .i5-stat[role=button]{cursor:pointer;user-select:none;}
+[data-iter5] .i5-stat[role=button]:hover{border-color:var(--i5-fill);}
+[data-iter5] .i5-stat[role=button][aria-pressed=true]{border-color:var(--i5-fill);background:color-mix(in srgb,var(--i5-fill) 7%,var(--i5-surface));}
+[data-iter5] .i5-stat[role=button]:focus-visible{outline:2px solid var(--i5-fill);outline-offset:2px;}
+[data-iter5] .i5-stat[role=button][data-active=true]{box-shadow:inset 0 0 0 1px var(--i5-fill);}
 [data-iter5] .i5-water{height:5px;background:var(--i5-soft);border-radius:99px;overflow:hidden;margin:18px 0;box-shadow:inset 0 1px 2px color-mix(in srgb,var(--i5-text) 7%,transparent);}
 [data-iter5] .i5-water i{display:block;height:100%;background:var(--i5-fill);border-radius:99px;}
 [data-iter5] .i5-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0;}

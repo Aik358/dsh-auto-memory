@@ -43,17 +43,17 @@ after(async () => {
   await rm(resolved, { recursive: true, force: true, maxRetries: 5 });
 });
 
-// [DECISION D30B-14 | 2026-11-22 | user ruling] These digest inputs and outputs were frozen before the first batch-B code edit.
+// [DECISION D30B-14 | 2026-11-22 | user ruling] Frozen batch-B frame baselines; #601 stable-event detection intentionally removes the obsolete legacy-format reminder from a workspace whose events contain real structured migration content.
 const baseline = {
   legacy: {
     empty: [2080, 4005, '1e986f357071f597115c2b5bf8e7520404a7f1f858ac4f511e14598c7ada8c5e'],
     normal: [2748, 5051, '5a7ba6eda7df8a21374871176cf743b74a1d3b22b51b47cc7add5072d6bd090f'],
-    full: [6649, 9670, '75583d005e623d1aa59f5f6f9af68ebad486dd47af9943acafcdaa759f5d749a'],
+    full: [6318, 8842, 'be309e21fa52b27f30260b586ec7b3778c39b844b0f1dd4d5f109e2f8d58c732'],
   },
   eventView: {
     empty: [2080, 4005, '1e986f357071f597115c2b5bf8e7520404a7f1f858ac4f511e14598c7ada8c5e'],
     normal: [2769, 5099, 'e583dbaf2b7b80c959bbfe1c712d60bb260e6d878ceb51cb48ea7413d0dd83b8'],
-    full: [6684, 9750, '30219e0b0f943b6e0206d22a0bf3391bc0334fae48c825e8a607d3173e34e50b'],
+    full: [6353, 8922, 'eae70720aff7984a26dfb7782c0f0ee3ff52a2a2a12ebb2bfbb0da60408839b5'],
   },
   // Captured on 0880b650 before D4-2 was implemented.
   units: {

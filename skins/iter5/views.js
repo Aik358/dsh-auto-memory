@@ -4,7 +4,9 @@
       return h('img', { className: props.className || 'i5-art', src: skinAssetUrl(props.slot || 'hero.welcome', deep), alt: '', 'aria-hidden': true, loading: 'lazy' })
     }
     function Iter5Stat(props) {
-      return h('div', { className: 'i5-stat' }, h('div', { className: 'i5-stat-top' }, h('span', { className: 'i5-badge', 'data-hue': props.hue || 'blue' }, h(Iter5Icon, { name: props.icon || 'library' })), h('span', null, props.label)), h('strong', null, props.value === null || props.value === undefined ? '—' : props.value), h('small', null, props.hint))
+      var activate = typeof props.onClick === 'function' ? props.onClick : null
+      function keyActivate(e) { if (!activate || (e.key !== 'Enter' && e.key !== ' ')) return; e.preventDefault(); activate(e) }
+      return h('div', { className: 'i5-stat', role: activate ? 'button' : undefined, tabIndex: activate ? 0 : undefined, 'aria-pressed': activate ? !!props.active : undefined, 'data-active': activate ? String(!!props.active) : undefined, onClick: activate || undefined, onKeyDown: activate ? keyActivate : undefined }, h('div', { className: 'i5-stat-top' }, h('span', { className: 'i5-badge', 'data-hue': props.hue || 'blue' }, h(Iter5Icon, { name: props.icon || 'library' })), h('span', null, props.label)), h('strong', null, props.value === null || props.value === undefined ? '—' : props.value), h('small', null, props.hint))
     }
     function Iter5Empty(props) {
       return h('div', { className: 'i5-empty-state' },
@@ -56,6 +58,7 @@
     function Iter5Calendar(props) {
       var current = new Date(), today = iter5Date(current)
       var month = useState(new Date(current.getFullYear(), current.getMonth(), 1)), selected = useState(today)
+      var scope = useState('day'), removed = useState(null)
       // ★批次 Y（#213 claim2）：日历草稿按会话|工作区作用域共享（calendarDrafts）——换肤/重挂不丢。
       var calendarKey=memoryDraftIdentity(),calendarAlive=useRef(true)
       var draftState=useState(function(){return calendarDrafts[calendarKey] || null})
@@ -66,9 +69,12 @@
       var response = useIter5Data(function () { return apiGet(API.calendar) }, [props.nonce, changed[0]])
       var entries = response.data && response.data.entries || []
       var identity = iter5Identity()
-      var days = entries.filter(function (e) { return e.date === selected[0] }).sort(function (a,b) { return String(a.time || '').localeCompare(String(b.time || '')) })
       var monthPrefix = iter5Date(month[0]).slice(0,7), inMonth = entries.filter(function (e) { return String(e.date).indexOf(monthPrefix) === 0 })
       var counts = response.data ? [entries.filter(function (e) { return !e.done }).length, entries.filter(function (e) { return e.date === today && !e.done }).length, entries.filter(function (e) { return e.done }).length, inMonth.length] : [null,null,null,null]
+      var scopedEntries = scope[0] === 'day' ? entries.filter(function (e) { return e.date === selected[0] }) : scope[0] === 'pending' ? entries.filter(function (e) { return !e.done }) : scope[0] === 'today' ? entries.filter(function (e) { return e.date === today && !e.done }) : scope[0] === 'done' ? entries.filter(function (e) { return e.done }) : inMonth
+      var days = scopedEntries.slice().sort(function (a,b) { return String(a.date || '').localeCompare(String(b.date || '')) || String(a.time || '').localeCompare(String(b.time || '')) })
+      var scopeTitle = scope[0] === 'day' ? selected[0] : scope[0] === 'pending' ? L('全部待办','All pending') : scope[0] === 'today' ? L('今日待办','Due today') : scope[0] === 'done' ? L('已完成','Completed') : L('本月日程','This month')
+      function chooseScope(key) { scope[1](scope[0] === key ? 'day' : key) }
       var calendarMessage=useState('')
       useMemoryOperation('calendar',calendarKey,function(operation,initial){
         busy[1](operation.status==='pending');error[1](operation.error);calendarMessage[1](operation.result)
@@ -77,7 +83,7 @@
           changed[1](function(n){return n+1})
         }
       })
-      function act(body, close) {
+      function act(body, close, onSaved) {
         if (busy[0] || calendarWrites[calendarKey]) return
         if(close){submitMemoryOperation('calendar',calendarKey,calendarDrafts[calendarKey],API.calendar,body);return}
         busy[1](true); error[1]('')
@@ -85,8 +91,13 @@
           if (d && (d.ok === false || d.error)) throw Error(d.error || d.reason || L('操作失败', 'Action failed'))
           if(!calendarAlive.current || identity!==iter5Identity())return
           changed[1](function(n){return n+1})
+          if(typeof onSaved === 'function') onSaved(d)
         }).catch(function(e){if(calendarAlive.current && identity===iter5Identity())error[1](e.message)}).finally(function(){if(calendarAlive.current)busy[1](false)})
       }
+      function undoRemoved() { if (!removed[0] || busy[0]) return; act({ action: 'restore', item: removed[0] }, false, function () { removed[1](null) }) }
+      function completeEvent(e) { act({ action: e.done ? 'undone' : 'done', id: e.id, date: e.date, time: e.time, title: e.title }) }
+      function removeEvent(e) { if (busy[0] || !window.confirm(L('确认删除日程：','Delete event: ') + e.title + '？')) return; act({ action:'remove', id:e.id, date:e.date, time:e.time, title:e.title }, false, function () { removed[1](Object.assign({}, e)) }) }
+      function renderEventCard(e, i) { return h('article', { className:'i5-event-card', key:e.id || i }, h('span', { className:'i5-lamp', 'data-lit':String(!e.done), 'aria-hidden':true }), h('div', { className:'i5-event-copy' }, h('strong', null, e.title), e.note ? h('p', null, e.note) : null, h('div', { className:'i5-event-meta' }, h('span', null, e.time || '—'), h('span', { className:'i5-tag' }, e.quadrant || L('未分类','Unclassified')))), h('div', { className:'i5-event-actions' }, h('button', { 'aria-label':(e.done ? L('撤销完成：','Undo completion: ') : L('标记完成：','Complete: ')) + e.title, disabled:busy[0], onClick:function(){ completeEvent(e) } }, e.done ? L('撤销完成','Undo done') : L('完成','Done')), h('button', { className:'i5-link i5-danger', 'aria-label':L('删除日程：','Delete event: ') + e.title, disabled:busy[0], onClick:function(){ removeEvent(e) } }, L('删除','Delete')))) }
       function newEvent() { draft[1](calendarDrafts[calendarKey] || newCalendarDraft(selected[0])) }
       function closeDraft() { if (busy[0]) return; if (memoryCalendarDirty(draft[0]) && !window.confirm(L('放弃尚未添加的日程？', 'Discard this unsaved event?'))) return; draft[1](null) }
       function setField(k,v) { draft[1](function (d) { return Object.assign({}, d, (function () { var o={};o[k]=v;return o })()) }) }
@@ -98,18 +109,19 @@
         response.error ? h(Iter5Error, { error: response.error, retry: response.retry }) : null,
         error[0] ? h(Iter5Error, { error: error[0] }) : null,
         calendarMessage[0] ? h('p',{role:'status'},calendarMessage[0]) : null,
+        h('div', { className:'i5-stats i5-stats-four', role:'group', 'aria-label':L('点击统计卡筛选日程','Filter events with the summary cards') }, [
+          ['calendar','blue',L('待办事项','Pending'),counts[0],L('所有未完成日程','All unfinished events'),'pending'], ['timeline','orange',L('今日待办','Due today'),counts[1],L('今天需要关注的事项','Items to focus on today'),'today'], ['check','green',L('已完成','Completed'),counts[2],L('已标记完成的日程','Events marked complete'),'done'], ['calendar','purple',L('本月日程','This month'),counts[3],monthPrefix,'month'],
+        ].map(function (a) { return h(Iter5Stat, { key:a[2],icon:a[0],hue:a[1],label:a[2],value:a[3],hint:a[4],active:scope[0]===a[5],onClick:function(){chooseScope(a[5])} }) })),
+        removed[0] ? h('div', { className:'i5-info-callout i5-calendar-undo', role:'status' }, h('span', null, L('已删除：','Deleted: ') + removed[0].title), h('button', { disabled:busy[0], onClick:undoRemoved }, L('撤销','Undo')), h('button', { disabled:busy[0], onClick:function(){removed[1](null)} }, L('知道了','Dismiss'))) : null,
         h('div', { className: 'i5-calendar-columns' },
-          h(Iter5Card, { className:'i5-month' }, h('div', { className:'i5-section-heading' }, h('h2',null,y+L(' 年 ',' / ')+(m+1)+L(' 月','')), h('div',{className:'i5-button-group'}, h('button',{'aria-label':L('上个月','Previous month'),onClick:function(){month[1](new Date(y,m-1,1))}},'‹'), h('button',{onClick:function(){month[1](new Date(current.getFullYear(),current.getMonth(),1));selected[1](today)}},L('今天','Today')),h('button',{'aria-label':L('下个月','Next month'),onClick:function(){month[1](new Date(y,m+1,1))}},'›'))),
+          h(Iter5Card, { className:'i5-month' }, h('div', { className:'i5-section-heading' }, h('h2',null,y+L(' 年 ',' / ')+(m+1)+L(' 月','')), h('div',{className:'i5-button-group'}, h('button',{'aria-label':L('上个月','Previous month'),onClick:function(){month[1](new Date(y,m-1,1))}},'‹'), h('button',{onClick:function(){month[1](new Date(current.getFullYear(),current.getMonth(),1));selected[1](today);scope[1]('day')}},L('今天','Today')),h('button',{'aria-label':L('下个月','Next month'),onClick:function(){month[1](new Date(y,m+1,1))}},'›'))),
             h('div',{className:'i5-month-grid',role:'group','aria-label':L('选择日期','Choose date')}, (locale==='zh'?['日','一','二','三','四','五','六']:['Su','Mo','Tu','We','Th','Fr','Sa']).map(function(w){return h('small',{key:w},w)}),cells.map(function(date, idx){
               if(!date)return h('span',{key:'empty'+idx})
               var es=entries.filter(function(e){return e.date===date})
-              return h('button',{key:date,'aria-label':date+(es.length?' · '+es.length+L(' 项日程',' events'):''),'aria-pressed':date===selected[0],'data-today':String(date===today),onClick:function(){selected[1](date)}},h('span',null,Number(date.slice(-2))),h('div',{className:'i5-day-dots'},es.slice(0,3).map(function(e,j){return h('i',{key:j,'data-done':String(!!e.done)})}),es.length>3?h('small',{className:'i5-day-overflow'},'+'+(es.length-3)):null))
+              return h('button',{key:date,'aria-label':date+(es.length?' · '+es.length+L(' 项日程',' events'):''),'aria-pressed':scope[0]==='day'&&date===selected[0],'data-today':String(date===today),onClick:function(){selected[1](date);scope[1]('day')}},h('span',null,Number(date.slice(-2))),h('div',{className:'i5-day-dots'},es.slice(0,3).map(function(e,j){return h('i',{key:j,'data-done':String(!!e.done)})}),es.length>3?h('small',{className:'i5-day-overflow'},'+'+(es.length-3)):null))
             })),h('div',{className:'i5-calendar-legend'},h('i'),L('有日程','Scheduled'),h('i',{'data-done':'true'}),L('已完成','Completed'))),
-          h(Iter5Card,{className:'i5-day-agenda'},h('div',{className:'i5-section-heading'},h('h2',null,selected[0]),h('button',{className:'i5-primary',onClick:newEvent},'+ ',L('添加事项','Add event'))),
-            response.loading ? h(Loading) : days.length ? days.map(function(e,i){return h('article',{className:'i5-event-card',key:i},h('span',{className:'i5-lamp','data-lit':String(!e.done),'aria-hidden':true}),h('div',{className:'i5-event-copy'},h('strong',null,e.title),e.note?h('p',null,e.note):null,h('div',{className:'i5-event-meta'},h('span',null,e.time||'—'),h('span',{className:'i5-tag'},e.quadrant||L('未分类','Unclassified')))),h('div',{className:'i5-event-actions'},h('button',{'aria-label':L('标记完成：','Complete: ')+e.title,disabled:busy[0]||e.done,onClick:function(){act({action:'done',id:e.id,date:e.date,time:e.time,title:e.title})}},e.done?'✓':L('完成','Done')),h('button',{className:'i5-link i5-danger','aria-label':L('删除日程：','Delete event: ')+e.title,disabled:busy[0],onClick:function(){if(window.confirm(L('确认删除日程：','Delete event: ')+e.title+'？'))act({action:'remove',id:e.id,date:e.date,time:e.time,title:e.title})}},L('删除','Delete'))))}) : h(Iter5Empty,{slot:'empty.timeline',title:L('这一天，还留着空白','Room for something new'),text:L('添加待办、会议或提醒，让重要的事按时发生。','Add a task, meeting or reminder for this day.')},h('button',{className:'i5-primary-soft',onClick:newEvent},'+ ',L('添加第一项日程','Add your first event'))))),
-        h('details', { className: 'i5-card i5-secondary-details' }, h('summary', null, L('日程统计', 'Schedule statistics')), h('div', { className: 'i5-stats i5-stats-four' }, [
-          ['calendar','blue',L('待办事项','Pending'),counts[0],L('所有未完成日程','All unfinished events')], ['timeline','orange',L('今日待办','Due today'),counts[1],L('今天需要关注的事项','Items to focus on today')], ['check','green',L('已完成','Completed'),counts[2],L('已标记完成的日程','Events marked complete')], ['calendar','purple',L('本月日程','This month'),counts[3],monthPrefix],
-        ].map(function (a) { return h(Iter5Stat, { key:a[2],icon:a[0],hue:a[1],label:a[2],value:a[3],hint:a[4] }) }))),
+          h(Iter5Card,{className:'i5-day-agenda'},h('div',{className:'i5-section-heading'},h('h2',null,scopeTitle),h('button',{className:'i5-primary',onClick:newEvent},'+ ',L('添加事项','Add event'))),
+            response.loading ? h(Loading) : days.length ? days.map(renderEventCard) : h(Iter5Empty,{slot:'empty.timeline',title:L('这一天，还留着空白','Room for something new'),text:L('添加待办、会议或提醒，让重要的事按时发生。','Add a task, meeting or reminder for this day.')},h('button',{className:'i5-primary-soft',onClick:newEvent},'+ ',L('添加第一项日程','Add your first event'))))),
         draft[0]?h(Iter5Dialog,{title:L('添加日程','Add event'),onClose:closeDraft},h('form',{className:'i5-calendar-form',onSubmit:function(e){e.preventDefault();if(!draft[0].title.trim())return;var v=draft[0];act({date:v.date,time:v.time,quadrant:v.quadrant,title:v.title.trim(),note:[v.location?L('地点: ','Location: ')+v.location:'',v.reminder?L('提醒: ','Reminder: ')+v.reminder:'',v.note].filter(Boolean).join(' | ')},true)}},
           [['title',L('标题','Title'),'text'],['date',L('日期','Date'),'date'],['time',L('时间','Time'),'time'],['location',L('地点','Location'),'text'],['reminder',L('提醒说明','Reminder note'),'text']].map(function(f){return h('label',{key:f[0],className:'i5-form-field'},f[1],h('input',{required:f[0]==='title'||f[0]==='date',type:f[2],value:draft[0][f[0]],onChange:function(e){setField(f[0],e.target.value)}}))}),
           h('label',{className:'i5-form-field'},L('优先级','Priority'),h('select',{value:draft[0].quadrant,onChange:function(e){setField('quadrant',e.target.value)}},['重要紧急','重要不紧急','紧急不重要','不重要不紧急','未分类'].map(function(q){return h('option',{value:q,key:q},q)}))),

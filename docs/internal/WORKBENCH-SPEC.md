@@ -7,6 +7,14 @@
 
 > 我的意思大概是，以"biweekly/monthly"更新的是一个侧边栏对话，和这个对话的等级一样，只不过是在插件设置的工作区里面，值得你分类，每一个小类分成一个特别的子代理，做好提示词工程，能够保证让AI只分析这一边的内容，而不分析其他串行的内容，每进行10次，就新建另外一个子代理去负责后面的10次，以此类推，默认必须是full access，不然读不到，每次启动的时候，必须检测到底有没有这个工作区和对话出现。如果没有，不许发送相关的信息去激活不存在的对话和子代理，你要瞎折腾，也只能在这工作区里面折腾，没有的话就截断，如果检测到没有，在屏幕中央弹出一个和新手引导差不多的框，引导用户配置，或者等它自动配置完再消失，新手，每个新手下载完、过完新手引导之后，必须弹出这个设置窗口，设置好才能让它正常使用，这个应该要在 change log 上一节，或者和它同级，或者一起弹出，或者它配置完以后再弹 change log，懂吗
 
+## 补充裁定（2026-12-08 · #581 权限适配）
+
+- 原始工作台流程默认 `danger-full-access` 的裁定保留；为集中式记忆明确将 `workbenchRoot` 设为 DSH_HOME 本身时，工作台会话采用 `workspace-write`，从而可写用户级、项目级记忆及工作台状态。
+- `workspace-write` 的实际授权边界是整个 DSH_HOME，并不局限于 memory 子目录。设置页和建立确认窗必须向用户明确显示该范围。
+- 只有 `workbenchRoot` 允许物理归一后等于 DSH_HOME；`memoryRoot` 和 `userMemoryDir` 继续必须位于 DSH_HOME 下且不能等于根；junction/符号链接逃逸仍拒绝。
+- workbench 初次建立仍需用户显式同意；workbench 状态已有 `consentGranted` 后，对非 host-conflict 的可修复配置失配允许静默自愈。host writer conflict 仍需本次手动确认/处理。
+- 本适配不改变 `session.create`、handoff permission inheritance、pause/hang-up 或自动接续底层行为。以上后端任务能力与接续权限路径须单独实机验证，不由 workspace-write preset 推定已支持。
+
 ## 逐条拆解（9 条硬要求）
 
 | # | 原话片段 | 规格含义 | 现状 |

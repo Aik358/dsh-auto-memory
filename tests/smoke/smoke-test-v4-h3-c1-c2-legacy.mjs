@@ -125,7 +125,7 @@ try {
 
   console.log('');
   console.log('[C2-注入] 真引擎：legacy ⇔ 提醒段');
-  fs.writeFileSync(p.userFile, OLD_TXT, 'utf8');
+  fs.writeFileSync(p.notesPath, OLD_TXT, 'utf8');
   await engine.refresh(agent);
   const outOld = render();
   ok(outOld.indexOf(MARK) >= 0, '★★★C2-10 旧格式 ⇒ 注入有升级提醒');
@@ -142,17 +142,24 @@ try {
   ok(/memory_status\(\{\s*op:\s*"upgrade-plan"/.test(seg), '★★★C2-12 提醒里给出工具入口 memory_status({op:"upgrade-plan"})');
   ok(/征得用户同意|同意/.test(seg), '★★C2-13 提醒里含「须用户同意」');
 
-  fs.writeFileSync(p.userFile, NEW_TXT, 'utf8');
+  fs.writeFileSync(p.notesPath, NEW_TXT, 'utf8');
   await engine.refresh(agent);
   const outNew = render();
   ok(outNew.indexOf('[插件已升级') < 0, '★★★C2-14 新格式 ⇒ 提醒消失（首版必红：memLegacy 未进 P2 镜像白名单）');
   ok(!engine.state.memLegacy || engine.state.memLegacy.legacy === false, '★★C2-15 default runtime 的 memLegacy 同步为 false（镜像生效）', JSON.stringify(engine.state.memLegacy && engine.state.memLegacy.legacy));
 
+  fs.writeFileSync(p.userFile, OLD_TXT, 'utf8');
+  await engine.refresh(agent);
+  ok(render().indexOf('[插件已升级') < 0, '★★★C2-15b 全局旧格式 user memory 不污染当前 workspace migration 提醒');
+  ok(engine.state.memLegacy && engine.state.memLegacy.legacy === false, '★★C2-15c workspace memLegacy 保持 false');
   fs.writeFileSync(p.userFile, '', 'utf8');
+  await engine.refresh(agent);
+
+  fs.writeFileSync(p.notesPath, '', 'utf8');
   await engine.refresh(agent);
   ok(render().indexOf('[插件已升级') < 0, '★★C2-16 空内容 ⇒ 无提醒');
 
-  fs.writeFileSync(p.userFile, OLD_TXT, 'utf8');
+  fs.writeFileSync(p.notesPath, OLD_TXT, 'utf8');
   await engine.refresh(agent);
   ok(render().indexOf(MARK) >= 0, '★★★C2-17 再回旧格式 ⇒ 提醒恢复（可逆）');
 

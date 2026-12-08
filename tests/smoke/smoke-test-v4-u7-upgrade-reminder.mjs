@@ -129,7 +129,7 @@ try {
   const NEW_USER = '## 2026-10-25\n<!-- memory:mem_' + 'a'.repeat(32) + ' -->\n<!-- dsh-status: current -->\n- 新格式条目\n';
 
   const renderWith = async (userText) => {
-    fs.writeFileSync(p.userFile, userText, 'utf8');
+    fs.writeFileSync(p.notesPath, userText, 'utf8');
     engine.state.userText = userText;
     await engine.refresh(agent);
     return String(engine.renderMemoryDynamic({ agent }) || '');
@@ -234,7 +234,7 @@ try {
     const agentB = { session: { id: 'agent-B', header: { cwd: ws } } };
     // ① A 的轮次：有 done 状态
     fs.writeFileSync(stFile, JSON.stringify({ phase: 'done', summary: 'AAA-agent-summary', notified: false }), 'utf8');
-    fs.writeFileSync(p.userFile, NEW_USER, 'utf8');
+    fs.writeFileSync(p.notesPath, NEW_USER, 'utf8');
     engine.state.userText = NEW_USER;
     await engine.refresh(agentA);
     const outA = String(engine.renderMemoryDynamic({ agent: agentA }) || '');

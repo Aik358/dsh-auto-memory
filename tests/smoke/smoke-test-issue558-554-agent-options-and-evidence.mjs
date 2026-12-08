@@ -129,50 +129,76 @@ T.eq(M.subagentResultErrorMessagePre({ output: [{ type: 'text', text: 'ok' }] })
 console.log('')
 console.log('== B. #554  逐区证据判定（真调用）==')
 const base = [
-  { wsKey: 'k1', name: 'w1', dir: '/d/w1', ok: true, eventCount: 2, checkpointCount: 5, planDigest: 'aa' },
-  { wsKey: 'k2', name: 'w2', dir: '/d/w2', ok: true, eventCount: 0, checkpointCount: 0, planDigest: '' },
+  { wsKey: 'k1', name: 'w1', dir: '/d/w1', ok: true, eventCount: 2, stableEventCount: 2, checkpointCount: 5, planDigest: 'aa' },
+  { wsKey: 'k2', name: 'w2', dir: '/d/w2', ok: true, eventCount: 0, stableEventCount: 0, checkpointCount: 0, planDigest: '' },
 ]
 // B-1 事件数增 ⇒ done
 const b1 = M.judgeUpgradeEvidencePre(base, [
-  { wsKey: 'k1', name: 'w1', dir: '/d/w1', ok: true, eventCount: 3, checkpointCount: 5, planDigest: 'aa' },
-  { wsKey: 'k2', name: 'w2', dir: '/d/w2', ok: true, eventCount: 0, checkpointCount: 0, planDigest: '' },
+  { wsKey: 'k1', name: 'w1', dir: '/d/w1', ok: true, eventCount: 3, stableEventCount: 3, checkpointCount: 5, planDigest: 'aa' },
+  { wsKey: 'k2', name: 'w2', dir: '/d/w2', ok: true, eventCount: 0, stableEventCount: 0, checkpointCount: 0, planDigest: '' },
 ])
-T.eq(b1.rows[0].phase, 'done', 'B-1 ★eventCount 增 ⇒ done')
+T.eq(b1.rows[0].phase, 'done', 'B-1 ★真实结构化 event 增长 ⇒ done')
 T.eq(b1.rows[1].phase, 'failed', 'B-1b 该区无变化 ⇒ failed（不是 done/partial）')
 T.eq(b1.overall, 'partial', 'B-1c 部分有 ⇒ overall=partial')
 
 // B-2 检查点数增（事件数不变）⇒ done —— 证明②独立成立
 const b2 = M.judgeUpgradeEvidencePre(base, [
-  { wsKey: 'k1', name: 'w1', dir: '/d/w1', ok: true, eventCount: 2, checkpointCount: 6, planDigest: 'aa' },
-  { wsKey: 'k2', name: 'w2', dir: '/d/w2', ok: true, eventCount: 0, checkpointCount: 0, planDigest: '' },
+  { wsKey: 'k1', name: 'w1', dir: '/d/w1', ok: true, eventCount: 2, stableEventCount: 2, checkpointCount: 6, planDigest: 'aa' },
+  { wsKey: 'k2', name: 'w2', dir: '/d/w2', ok: true, eventCount: 0, stableEventCount: 0, checkpointCount: 0, planDigest: '' },
 ])
 T.eq(b2.rows[0].phase, 'done', 'B-2 ★checkpointCount 增（事件数不变）⇒ done')
 T.eq(b2.rows[0].evidence.dCheckpoint, 1, 'B-2b 差值算对')
 
 // B-3 白板摘要变（事件/检查点都不变）⇒ done
 const b3 = M.judgeUpgradeEvidencePre(base, [
-  { wsKey: 'k1', name: 'w1', dir: '/d/w1', ok: true, eventCount: 2, checkpointCount: 5, planDigest: 'bb' },
-  { wsKey: 'k2', name: 'w2', dir: '/d/w2', ok: true, eventCount: 0, checkpointCount: 0, planDigest: '' },
+  { wsKey: 'k1', name: 'w1', dir: '/d/w1', ok: true, eventCount: 2, stableEventCount: 2, checkpointCount: 5, planDigest: 'bb' },
+  { wsKey: 'k2', name: 'w2', dir: '/d/w2', ok: true, eventCount: 0, stableEventCount: 0, checkpointCount: 0, planDigest: '' },
 ])
 T.eq(b3.rows[0].phase, 'done', 'B-3 ★planDigest 变 ⇒ done（白板比内容摘要）')
 T.eq(b3.rows[0].evidence.planChanged, true, 'B-3b planChanged 标记正确')
 
-// B-4 ★★负路径：返回了文字但**零写入** ⇒ 不得 done
-const b4 = M.judgeUpgradeEvidencePre(base, base.map((x) => Object.assign({}, x)))
-T.eq(b4.rows.every((r) => r.phase !== 'done'), true, 'B-4 ★★零变化 ⇒ 没有任何一区是 done（正是 #554 的缺陷形态）')
-T.eq(b4.overall, 'failed', 'B-4b 整批全无证据 ⇒ overall=failed（不是 done）')
-T.eq(b4.verifiable, true, 'B-4c ★★该批是**可核实**的（不能靠「读不到」逃过判定）')
-T.eq(b4.allUnknown, false, 'B-4d allUnknown=false')
+// B-4 #601 幂等正例：已有事件、计数与 PLAN 全稳定 ⇒ 已事件化，不重复写仍算完成
+const stableBase = [Object.assign({}, base[0])]; const stableAfter = stableBase.map((x) => Object.assign({}, x))
+const b4 = M.judgeUpgradeEvidencePre(stableBase, stableAfter)
+T.eq(b4.rows[0].phase, 'done', 'B-4 ★既有事件库稳定重跑 ⇒ 幂等 done')
+T.eq(b4.rows[0].evidence.alreadyEventized, true, 'B-4b 返回 alreadyEventized 证据')
+T.eq(b4.overall, 'done', 'B-4c 单 workspace 幂等完成 ⇒ overall=done')
+T.eq(b4.verifiable, true, 'B-4d 幂等完成快照可核实')
+T.eq(b4.allUnknown, false, 'B-4e 幂等完成不冒充 unknown')
+const emptyBase = [{ wsKey: 'empty', ok: true, eventCount: 0, stableEventCount: 0, checkpointCount: 0, planDigest: '' }]
+const emptyAfter = emptyBase.map((x) => Object.assign({}, x))
+const b4empty = M.judgeUpgradeEvidencePre(emptyBase, emptyAfter)
+T.eq(b4empty.rows[0].phase, 'failed', 'B-4f 真空事件库零增量仍 failed')
+T.eq(b4empty.rows[0].evidence.alreadyEventized, false, 'B-4g 空事件库不得取得幂等豁免')
+const shellBase=[{wsKey:'shell',ok:true,eventCount:1,stableEventCount:0,checkpointCount:0,planDigest:'old-plan'}]
+const shellAfter=shellBase.map(x=>({...x}))
+const shellReplay=M.judgeUpgradeEvidencePre(shellBase,shellAfter)
+T.eq(shellReplay.rows[0].phase,'failed','B-4g2 已存在但无结构内容的 shell event 不能幂等成功')
+T.eq(shellReplay.rows[0].evidence.alreadyEventized,false,'B-4g3 shell events 不置 alreadyEventized')
+const shellFirst=M.judgeUpgradeEvidencePre([{wsKey:'new-shell',ok:true,eventCount:0,stableEventCount:0,checkpointCount:0,planDigest:''}],[{wsKey:'new-shell',ok:true,eventCount:1,stableEventCount:0,checkpointCount:0,planDigest:''}])
+T.eq(shellFirst.rows[0].phase,'failed','B-4g4 zero-to-one empty event shell is not successful migration evidence')
+const shellCountMutantSrc=judgeSrc.replace('const hasEvidence = dStable > 0 || dCp > 0 || planChanged','const hasEvidence = dEv > 0 || dCp > 0 || planChanged')
+T.ok(shellCountMutantSrc!==judgeSrc,'B-4g4a stable-count mutation anchor present')
+const ShellCountMutant=new Function(['"use strict";',shellCountMutantSrc,'return {judgeUpgradeEvidencePre};'].join('\n'))()
+T.eq(ShellCountMutant.judgeUpgradeEvidencePre([{wsKey:'new-shell',ok:true,eventCount:0,stableEventCount:0,checkpointCount:0,planDigest:''}],[{wsKey:'new-shell',ok:true,eventCount:1,stableEventCount:0,checkpointCount:0,planDigest:''}]).rows[0].phase,'done','B-4g4b restoring raw-eventCount as positive evidence is detected as unsafe')
+const meaningfulFirst=M.judgeUpgradeEvidencePre([{wsKey:'new-stable',ok:true,eventCount:0,stableEventCount:0,checkpointCount:0,planDigest:''}],[{wsKey:'new-stable',ok:true,eventCount:1,stableEventCount:1,checkpointCount:0,planDigest:''}])
+T.eq(meaningfulFirst.rows[0].phase,'done','B-4g5 first meaningful structured event is positive evidence')
+const regressed = M.judgeUpgradeEvidencePre(stableBase, [{ ...stableBase[0], eventCount: 1 }])
+T.eq(regressed.rows[0].phase, 'failed', 'B-4h 事件数倒退不得当作幂等成功')
+const alreadyGate = 'const alreadyEventized = !!(base && Number(base.stableEventCount) > 0 && Number(cur.stableEventCount) > 0 && dStable === 0 && dEv === 0 && dCp === 0 && !planChanged)'
+T.eq((judgeSrc.match(/const alreadyEventized =/g) || []).length, 1, 'B-4i 幂等判据源码锚唯一')
+const MutatedAlready = new Function(['"use strict";', judgeSrc.replace(alreadyGate, 'const alreadyEventized = false;'), 'return { judgeUpgradeEvidencePre };'].join('\n'))()
+T.eq(MutatedAlready.judgeUpgradeEvidencePre(stableBase, stableAfter).rows[0].phase, 'failed', 'B-4j 去掉 alreadyEventized 判据后幂等场景转红')
 // ★★关键区分：同一份输入若**读不到磁盘**（ok:false），结论必须变成「不可核实」而不是 failed
 const b4u = M.judgeUpgradeEvidencePre(base, base.map((x) => Object.assign({}, x, { ok: false, reason: 'plan-unreadable' })))
-T.eq(b4u.verifiable, false, 'B-4e ★★读不到磁盘 ⇒ verifiable=false（不可核实，不等于失败）')
-T.eq(b4u.allUnknown, true, 'B-4f allUnknown=true')
-T.eq(b4.verifiable !== b4u.verifiable, true, 'B-4g ★两者必须可区分（防「一律 failed」或「一律 unknown」的恒真判据）')
+T.eq(b4u.verifiable, false, 'B-4k ★★读不到磁盘 ⇒ verifiable=false（不可核实，不等于失败）')
+T.eq(b4u.allUnknown, true, 'B-4l allUnknown=true')
+T.eq(b4.verifiable !== b4u.verifiable, true, 'B-4m ★两者必须可区分（防「一律 failed」或「一律 unknown」的恒真判据）')
 
 // B-5 ★白板「字节相同但内容不同」必须能区分 —— 用摘要而不是字节数
 const b5 = M.judgeUpgradeEvidencePre(
-  [{ wsKey: 'k1', name: 'w1', dir: '/d', ok: true, eventCount: 1, checkpointCount: 1, planDigest: 'aaaa' }],
-  [{ wsKey: 'k1', name: 'w1', dir: '/d', ok: true, eventCount: 1, checkpointCount: 1, planDigest: 'bbbb' }],
+  [{ wsKey: 'k1', name: 'w1', dir: '/d', ok: true, eventCount: 1, stableEventCount: 1, checkpointCount: 1, planDigest: 'aaaa' }],
+  [{ wsKey: 'k1', name: 'w1', dir: '/d', ok: true, eventCount: 1, stableEventCount: 1, checkpointCount: 1, planDigest: 'bbbb' }],
 )
 T.eq(b5.rows[0].phase, 'done', 'B-5 ★同长不同内容的白板（摘要不同）也判 done')
 
@@ -185,8 +211,8 @@ T.eq(b6.overall, 'unknown', 'B-6b overall=unknown')
 
 // B-7 全部区都有证据 ⇒ done
 const b7 = M.judgeUpgradeEvidencePre(
-  [{ wsKey: 'k1', ok: true, eventCount: 1, checkpointCount: 1, planDigest: 'a' }, { wsKey: 'k2', ok: true, eventCount: 1, checkpointCount: 1, planDigest: 'b' }],
-  [{ wsKey: 'k1', ok: true, eventCount: 2, checkpointCount: 1, planDigest: 'a' }, { wsKey: 'k2', ok: true, eventCount: 1, checkpointCount: 2, planDigest: 'b' }],
+  [{ wsKey: 'k1', ok: true, eventCount: 1, stableEventCount: 1, checkpointCount: 1, planDigest: 'a' }, { wsKey: 'k2', ok: true, eventCount: 1, stableEventCount: 1, checkpointCount: 1, planDigest: 'b' }],
+  [{ wsKey: 'k1', ok: true, eventCount: 2, stableEventCount: 2, checkpointCount: 1, planDigest: 'a' }, { wsKey: 'k2', ok: true, eventCount: 1, stableEventCount: 1, checkpointCount: 2, planDigest: 'b' }],
 )
 T.eq(b7.overall, 'done', 'B-7 全部区都有证据 ⇒ overall=done')
 
@@ -240,18 +266,18 @@ const m1 = M1.resolveSubAgentOptionsPre({ reasoningEffort: 'medium' }, CFG, 'lon
 T.eq(m1.ok, true, 'E-1b 变异体静默接受 medium（证明 A-3 的拒绝是真判据，不是恒真）')
 
 // E-2 变异 judge：只要有快照就判 done（回到「不看证据」）
-const mut2 = judgeSrc.replace('const hasEvidence = dEv > 0 || dCp > 0 || planChanged', 'const hasEvidence = true')
+const mut2 = judgeSrc.replace('const hasEvidence = dStable > 0 || dCp > 0 || planChanged', 'const hasEvidence = true')
 T.ok(mut2 !== judgeSrc, 'E-2a 变异体已生成')
 const M2 = new Function(['"use strict";', mut2, 'return { judgeUpgradeEvidencePre };'].join('\n'))()
-const m2 = M2.judgeUpgradeEvidencePre(base, base.map((x) => Object.assign({}, x)))
+const m2 = M2.judgeUpgradeEvidencePre(emptyBase, emptyAfter)
 T.eq(m2.rows.every((r) => r.phase === 'done'), true, 'E-2b 变异体把零写入判成 done（证明 B-4 有区分力）')
 
 // E-3 变异判定：白板改回「比字节数」的等价形态（这里用「永远认为没变」模拟）
 const mut3 = judgeSrc.replace('const planChanged = prevDigest !== curDigest', 'const planChanged = false')
 const M3 = new Function(['"use strict";', mut3, 'return { judgeUpgradeEvidencePre };'].join('\n'))()
 const m3 = M3.judgeUpgradeEvidencePre(
-  [{ wsKey: 'k1', ok: true, eventCount: 1, checkpointCount: 1, planDigest: 'aa' }],
-  [{ wsKey: 'k1', ok: true, eventCount: 1, checkpointCount: 1, planDigest: 'bb' }],
+  [{ wsKey: 'k1', ok: true, eventCount: 0, checkpointCount: 0, planDigest: 'aa' }],
+  [{ wsKey: 'k1', ok: true, eventCount: 0, checkpointCount: 0, planDigest: 'bb' }],
 )
 T.eq(m3.rows[0].phase, 'failed', 'E-3 变异体看不到白板变化 ⇒ 判 failed（证明 B-3 有区分力）')
 
@@ -269,6 +295,7 @@ T.ok(IX.includes('resolveSubagentReasoningEffortsPre(this._llm'), 'F-9 显式强
 T.ok(IX.includes('subagentResultErrorMessagePre(result)') && IX.includes('if (reportedError) throw new Error(reportedError)'), 'F-10 已返回的结构化错误优先于正文')
 T.ok(IX.includes('error.subagentOutcome = outcome.kind') && IX.includes('return engineRef.finishUpgradeJobPre(agent, jobId, {'),
   'F-11 升级入口将执行失败送到原任务的终态提交，结算不明单独保留')
+T.eq((IX.match(/legacyScope: 'workspace'/g) || []).length, 3, 'F-12 refresh、upgrade prompt、upgrade-status 三条路径都用 workspace-local legacy scope')
 
 console.log('')
 console.log('== G. ★Lead 裁决三条（2026-11-08）==')

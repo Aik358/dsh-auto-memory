@@ -9,6 +9,7 @@
  * 覆盖 Lead 判据 a–f + 三条裁决（start 门控 / legacy 可读错误 / 路由字段）。
  */
 import fs from 'node:fs'
+import assert from 'node:assert/strict'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -218,7 +219,93 @@ try {
     engine.ensureWorkbench = original.ensure
   }
 
-  console.log('');
+  console.log('')
+  console.log('[T36-601] Workspace-local legacy and real no-op upgrade lifecycle')
+  const migrationRoot = engine.expandUserPath(engine.config.memoryRoot)
+  const fixtureRows = []
+  const fixtureSessionCwds = new Map()
+  for (const [name, stable] of [['empty-shell', false], ['previously-migrated', true]]) {
+    // Use a logical non-temp project cwd: buildWorkspaceInventoryPre intentionally excludes Temp workspaces.
+    // No project files are written there; every fixture file remains under the isolated memoryRoot.
+    const cwd = path.join(path.parse(root).root, 'dsh-t36-projects', name)
+    const key = engine.wsKey(cwd)
+    const dir = path.join(migrationRoot, key)
+    const handoff = path.join(dir, 'handoff')
+    fs.mkdirSync(handoff, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'MEMORY.md'), '## Project notes\n- Existing unanchored project note remains visible\n', 'utf8')
+    fs.writeFileSync(path.join(dir, '2026-12-08.md'), '- 08:00 [kind:fact] Existing workspace log\n', 'utf8')
+    fs.writeFileSync(path.join(handoff, 'PLAN.md'), '## Project\n\nStable plan fixture\n', 'utf8')
+    const event = stable
+      ? { id:'evt_stable1', name:'Migrated note', summary:'Existing structured migration', outcome:'Migrated', status:'active', sections:{goal:'Existing note was represented',doing:'Imported record',deadend:'',next:''}, checkpoints:[{kind:'progress',text:'Imported legacy project note',goal:'Migrate',state:'Recorded',dead:'',next:''}], constraints:[], userPercept:[], agentTrace:[], sharedGround:[], commitments:[], createdAt:1, updatedAt:1 }
+      : { id:'evt_shell1', name:'Old shell only', summary:'', outcome:'', status:'active', sections:{goal:'',doing:'',deadend:'',next:''}, checkpoints:[], constraints:[], userPercept:[], agentTrace:[], sharedGround:[], commitments:[], createdAt:1, updatedAt:1 }
+    fs.writeFileSync(path.join(handoff, 'event-store.json'), JSON.stringify({ schema:'v4_event_store_v1', events:[event] }, null, 2), 'utf8')
+    const sid = 't36-' + name
+    fixtureSessionCwds.set(sid, cwd)
+    fixtureRows.push({ name, stable, cwd, key, sid })
+  }
+  engine._wsInvCache = null
+  engine.sessionWorkspaceFallback = async id => fixtureSessionCwds.get(String(id)) || null
+  for (const fixture of fixtureRows) {
+    const directEvidence = await engine.snapshotUpgradeEvidencePre([{wsKey:fixture.key, name:fixture.name, dir:path.join(migrationRoot,fixture.key)}])
+    ok(directEvidence.length===1 && directEvidence[0].ok===true && directEvidence[0].eventCount===1 && directEvidence[0].stableEventCount===(fixture.stable?1:0), 'T36-601 actual disk snapshot distinguishes '+fixture.name+' shell from stable event', JSON.stringify(directEvidence[0]))
+    const status = await call(stR, '/api/dsh-auto-memory/upgrade-status?sessionId=' + encodeURIComponent(fixture.sid), 'GET')
+    ok(status.code === 200, 'T36-601 status resolves ' + fixture.name + ' session', String(status.code))
+    ok(status.body.counts.events === 1, 'T36-601 ' + fixture.name + ' raw event count remains visible', JSON.stringify(status.body.counts))
+    if (fixture.stable) {
+      ok(status.body.legacy === false, 'T36-601 previously migrated workspace is not legacy')
+    } else {
+      ok(status.body.legacy === true, 'T36-601 legacy notes plus empty shell still require migration')
+      ok(status.body.reasons.some(reason => reason.startsWith('event-store-incomplete')), 'T36-601 empty shell warning is visible')
+    }
+  }
+  const savedLifecycle = { subagents:engine._subagents, ready:engine._workbenchReady, parent:engine._workbenchParent, parentEpoch:engine._workbenchParentEpoch, ensure:engine.ensureWorkbench }
+  const noOpStarts = []
+  const noOpParent = { id:'t36-noop-parent', session:{ id:'t36-noop-parent', header:{ cwd:fixtureRows[0].cwd } }, ctx:{ get(){} } }
+  engine._workbenchReady = true
+  engine._workbenchParent = noOpParent
+  engine._workbenchParentEpoch = String(engine._workbenchEpoch())
+  engine.ensureWorkbench = async () => ({ ok:true, reused:true, sessionId:noOpParent.session.id })
+  engine._subagents = {
+    list:() => ['spawn'],
+    async startActivation(spec) {
+      noOpStarts.push(spec)
+      return { childId:spec.childId, messageId:'no-op-fixture', result:Promise.resolve({ stopReason:'completed', output:[{type:'text',text:'This workspace was already migrated with structured events. No duplicate writes were needed.'}] }) }
+    },
+  }
+  try {
+    for (const fixture of fixtureRows) {
+      const agent = { id:'t36-user-' + fixture.name, session:{ id:fixture.sid, header:{ cwd:fixture.cwd } }, ctx:{ get(){} } }
+      const started = await engine.startUpgradeJobPre(agent, { scope:'subset', workspaceKeys:[fixture.key], ws:fixture.cwd })
+      ok(started.ok === true && !!started.jobId, 'T36-601 real upgrade job starts for ' + fixture.name, JSON.stringify(started))
+      let state
+      const untilAt=Date.now()+5000
+      do { state=await engine.readUpgradeStatePre(agent); if(state.jobId===started.jobId && state.phase!=='running')break; await new Promise(resolve=>to(resolve,20)) } while(Date.now()<untilAt)
+      const finalRows=Array.isArray(state.perWorkspace)?state.perWorkspace:[]
+      const row=finalRows.find(item=>item.wsKey===fixture.key)
+      ok(finalRows.length===1 && row, 'T36-601 upgrade manifest/terminal is scoped to exactly ' + fixture.name, JSON.stringify(finalRows.map(item=>item.wsKey)))
+      if (!row) { ok(false, 'T36-601 ' + fixture.name + ' workspace terminal row exists', JSON.stringify({phase:state.phase,perWorkspace:state.perWorkspace,error:state.error})); continue }
+      if (fixture.stable) {
+        ok(state.phase==='done' && !state.error && /already migrated/i.test(state.summary||'') && row.phase==='done' && row.evidence.alreadyEventized===true && row.evidence.dEvent===0 && row.evidence.dCheckpoint===0 && row.evidence.planChanged===false,
+          'T36-601 child reports no-op; stable event workspace zero-delta settles done', JSON.stringify({phase:state.phase,summary:state.summary,row}))
+        const finalStatus=await call(stR,'/api/dsh-auto-memory/upgrade-status?sessionId='+encodeURIComponent(fixture.sid),'GET')
+        ok(finalStatus.body.legacy===false && finalStatus.body.counts.events===1,'T36-601 completed no-op fixture remains non-legacy with its on-disk event')
+      } else {
+        ok(state.phase==='failed' && row.phase==='failed' && /evidence-insufficient/.test(state.error||'') && row.evidence.alreadyEventized===false,
+          'T36-601 empty-shell workspace zero-delta does not get idempotency waiver', JSON.stringify({phase:state.phase,error:state.error,row}))
+        const finalStatus=await call(stR,'/api/dsh-auto-memory/upgrade-status?sessionId='+encodeURIComponent(fixture.sid),'GET')
+        ok(finalStatus.body.legacy===true && finalStatus.body.counts.events===1,'T36-601 failed empty-shell fixture remains visible as legacy after the no-op job')
+      }
+    }
+    ok(noOpStarts.length===2, 'T36-601 actual start route dispatched one no-op child per selected fixture', String(noOpStarts.length))
+  } finally {
+    engine._subagents=savedLifecycle.subagents
+    engine._workbenchReady=savedLifecycle.ready
+    engine._workbenchParent=savedLifecycle.parent
+    engine._workbenchParentEpoch=savedLifecycle.parentEpoch
+    engine.ensureWorkbench=savedLifecycle.ensure
+  }
+
+  console.log('')
   console.log('[T36-10] ★★★ 追加要求：_resolved.source 有鉴别力（可观测性）');
   // 造两个不同工作区：wsA（默认）+ wsB（由 sessionWorkspaceFallback 映射）
   const wsB = path.join(root, 'wsB'); fs.mkdirSync(wsB, { recursive: true });

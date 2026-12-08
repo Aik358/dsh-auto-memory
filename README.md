@@ -135,7 +135,7 @@ Now we push this route to its last missing piece — when the context fills, she
 | **Three-layer memory engine** | User rules → project notes → daily logs; injected + on-demand recall |
 | **Memory writes itself** | A subagent quietly evaluates every turn and files topic-grouped entries — you never "remember to log" |
 | **Every activation is auditable** | Each recall decision carries a full evidence chain, gradeable in the Recall review tab; skills crystallize from cross-session evidence |
-| **Proactive reminders** | The AI spots deadlines and promises in conversation, files them into the calendar and reminds you later |
+| **Proactive reminders** | The AI spots deadlines and promises in conversation, files them into the calendar, supports scope-filtered statistics, and lets you undo completion or deletion |
 | **Everything is a switch** | Welcome tour + settings page, every feature individually toggleable (incl. unattended mode) |
 | **External memory inheritance** | Memories from WorkBuddy / CodeBuddy / Claude Code / Codex are scanned, importable, per-source managed |
 | **Production-grade hygiene** | Write gate (mojibake/stutter/JSON-injection blocking) + dirty-token scanner + credentials never enter prompts |
@@ -143,6 +143,13 @@ Now we push this route to its last missing piece — when the context fills, she
 | **No cross-talk between workspaces** | Open several workspaces or sessions at once and each keeps its own recall decisions and index cache. Clicking into one never disturbs the one that's running |
 | **Model-agnostic** | No vendor lock, no tier lock: any model on DSH works out of the box — lexical 0GB floor, built-in ~130MB semantic tier, advanced 563MB |
 | **Portable memory** | Everything lives on your own disk; memories scan in from other AI tools, every entry has an evidence chain — auditable, deletable. Memory belongs to you, not to any vendor |
+
+### 3.4.9 · Migration and calendar reliability
+
+- Re-running migration is idempotent only when the workspace has structured event evidence; an empty event shell cannot hide visible legacy notes, and an explicit child failure remains a failure.
+- Calendar statistics can be scoped from the dashboard; a completed item or a just-deleted item can be restored.
+- A previously authorized workbench now checks focus changes quietly. `workspace-write` is accepted when the configured workbench root is the DSH home. Real Desktop permission inheritance for every background task and one-click handoff still needs verification on the original host.
+- Project/source labels remain visible while the existing classification of legacy project rules is unchanged.
 
 ---
 
@@ -358,7 +365,7 @@ The e5-small vs BGE-M3 gap (0.05 vs 0.925) concentrates on hard-negative twin pa
 
 ## How she reminds
 
-**The calendar maintains itself — she does the paperwork.** Deadlines and promises spotted in conversation are filed automatically (`calendar_add`); **pending items keep being injected into later sessions until completed** — no agreement gets lost in the depths of some chat log. The day view is a 09:00–22:00 timeline with location, reminders, and urgency-tinted colors; `calendar_list` / `calendar_done` / `calendar_remove` let her report, check off, and withdraw.
+**The calendar maintains itself — she does the paperwork.** Deadlines and promises spotted in conversation are filed automatically (`calendar_add`); **pending items keep being injected into later sessions until completed** — no agreement gets lost in the depths of some chat log. The day view is a 09:00–22:00 timeline with location, reminders, and urgency-tinted colors. Dashboard statistics can filter the list by scope; completion is reversible and a deleted item can be restored from its undo notice. `calendar_list` / `calendar_done` / `calendar_remove` let her report, check off, and remove.
 
 Period-aware greetings: morning, afternoon, late night — each one mentions the most important work of your day. Not template small talk; a greeting from someone who read your log.
 

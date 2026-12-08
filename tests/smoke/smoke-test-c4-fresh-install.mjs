@@ -14,8 +14,14 @@ import os from 'node:os'
 
 const repo = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url)))) // 本套件位于 tests/smoke/;repo=仓库根
 const tgz = path.join(repo, 'artifacts', 'release-c2-asset-pack', 'deepseek-ai-dsh-auto-memory-model-e5small-q8-0.1.0.tgz')
-const home = path.join(repo, 'artifacts', 'release-c2-asset-pack', 'e2e-home')
-const nm = path.join(repo, 'artifacts', 'release-c2-asset-pack', 'e2e-node_modules')
+// Keep extracted ONNX model paths short enough for Windows native file APIs, even from nested worktrees.
+// run-smoke overrides TMP/TEMP to isolate each child under the checkout; prefer the stable user temp root on Windows.
+const e2eTemp = process.platform === 'win32' && process.env.LOCALAPPDATA
+  ? path.join(process.env.LOCALAPPDATA, 'Temp')
+  : os.tmpdir()
+const e2eRoot = path.join(e2eTemp, 'dam-c4-' + process.pid + '-' + Date.now())
+const home = path.join(e2eRoot, 'e2e-home')
+const nm = path.join(e2eRoot, 'e2e-node_modules')
 
 let pass = 0, fail = 0
 function ok(cond, msg) { if (cond) { pass++; console.log('  ok - ' + msg) } else { fail++; console.log('  FAIL - ' + msg) } }
@@ -84,8 +90,7 @@ const codeSha = new Map(E5_SMALL_Q8_MANIFEST_PRE_V1.files.map((f) => [f.rel, f.s
 ok(pkgManifest.files.every((f) => codeSha.get(f.rel) === f.sha256), 'F2 逐文件 SHA256 资产包==代码冻结表')
 
 // 清理(保留 tgz 与 BUILD-RECORD;e2e 目录删除)
-rmSync(home, { recursive: true, force: true })
-rmSync(nm, { recursive: true, force: true })
+rmSync(e2eRoot, { recursive: true, force: true })
 
 console.log('')
 console.log(fail === 0 ? '[C4 fresh-install E2E] PASS ' + pass + '/' + (pass + fail) : '[C4 fresh-install E2E] FAIL ' + fail + ' failed, ' + pass + ' passed')

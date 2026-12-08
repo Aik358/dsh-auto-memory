@@ -47,17 +47,15 @@ const count = (s, sub) => s.split(sub).length - 1
   check('③ finally 释放 busy', /\} finally \{[\s\S]{0,300}_workbenchBusy = false/.test(seg))
 }
 
-// ── ④ 三重校验三条都在，且权限比对是硬串 'danger-full-access'
+// ── ④ 三重校验三条都在，权限按 workbench sandbox root 统一派生
 {
   const fn = idx.indexOf('async _verifyWorkbench(nowMs)')
-  // ★2026-09-24（阶段 D）：改用**真实函数边界**，不再用魔法长度 2600 ——
-  //   新增「先 resolveAgent 再判缺失」后，permission-mismatch / 'danger-full-access'
-  //   被推出旧窗口 ⇒ 假红。窗口是实现细节，语义（三重校验三条都在）不变。
+  // Root scope is computed once by MemoryEngine and compared on persisted/runtime verification paths.
   //   同类已修先例：③ 与 ⑤ 在本文件 L39 / L58 已改成真实边界。
   const end = idx.indexOf('async _pruneStaleWorkbenchWorkspaces(', fn)
   const seg = end > fn ? idx.slice(fn, end) : idx.slice(fn, fn + 6000)
   check('④ 位置校验 cwd', /cwd-mismatch/.test(seg))
-  check('④ 权限校验 preset', /permission-mismatch/.test(seg) && /'danger-full-access'/.test(seg))
+  check('④ 权限校验匹配 root-derived preset', /permission-mismatch/.test(seg) && /const expected = this\._workbenchPermissionPreset\(\)/.test(seg))
   check('④ 编号校验 epoch', /epoch-mismatch/.test(seg))
 }
 
@@ -67,8 +65,9 @@ const count = (s, sub) => s.split(sub).length - 1
   // ★真实函数边界切片（第 17 次同类假红：魔法长度 4200 被新增代码撑爆）
   const end = idx.indexOf('async workbenchStatus()', fn)
   const seg = end > fn ? idx.slice(fn, end) : idx.slice(fn, fn + 12000)
-  check('⑤ 建立后显式 pp.set danger-full-access', /pp\.set\(ag\.session, 'danger-full-access'\)/.test(seg), 'len=' + seg.length)
+  check('⑤ 建立后按 root-derived preset 显式设权限', /presetSet = this\._workbenchPermissionPreset\(\); pp\.set\(ag\.session, presetSet\)/.test(seg), 'len=' + seg.length)
   check('⑤ 建立后复检', /_verifyWorkbench\(now\)/.test(seg) && /verify-after-create/.test(seg), 'len=' + seg.length)
+  check('⑤ 已持久化同意允许静默 repair；首次无同意与 live host conflict 仍拦截', /consentPrior/.test(seg) && /if \(!\(opts && opts\.consent === true\) && !consentPrior\)/.test(seg) && /\['host-conflict', 'session-not-loaded'\]\.indexOf\(reason\) < 0/.test(cli))
 }
 
 // ── ⑥ 期号用系统墙钟，不得出现自建计时器
@@ -101,7 +100,7 @@ check('⑦ 前端实际调用', /apiPost\(API\.workbench/.test(cli))
   check('⑧ 用 data-dam-tour-backdrop（居中）', /'data-dam-tour-backdrop': ''/.test(seg))
   check('⑧ 有 role=dialog/aria-modal', /role: 'dialog'/.test(seg) && /'aria-modal': true/.test(seg))
   check('⑧ 含三重校验三行', /①/.test(seg) && /②/.test(seg) && /③/.test(seg))
-  check('⑧ 含风险说明', /data-dam-wb-risk/.test(seg) && /必须「完全访问」|Full access required/.test(seg) && /读不到记忆|cannot read memory/.test(seg))
+  check('⑧ 含准确 workspace permission scope 风险说明', /data-dam-wb-risk/.test(seg) && /workspace-write/.test(seg) && /workspaceWriteCoversDshHome/.test(seg) && /全.*DSH_HOME|all of DSH_HOME/.test(seg))
   // ★2026-09-24（用户原话「一定要保证是 full access，这个也要在这个引导界面和用户说清楚，不然他读不到」）：
   //   弹窗还须**回显记忆目录的真实落点**（DSH 本体目录下的 aik_auto_memory_use）。
   check('⑧ 弹窗回显记忆目录落点', /data-dam-wb-dir/.test(seg) && /rootDefault/.test(seg))
@@ -153,11 +152,11 @@ check('⑬ 旧枚举 biweekly/monthly 已清除（防口径回退）', !/'biweek
 // ── ⑭ 宿主的 ensureWorkbench/workbenchStatus 都在（路由与门控都依赖）
 check('⑭ ensureWorkbench 存在且可 await', /async ensureWorkbench\(/.test(idx))
 check('⑭ workbenchStatus 存在', /async workbenchStatus\(\)/.test(idx))
-check('⑭ 路由 handler 走 engine 方法', /await engine\.workbenchStatus\(\)/.test(idx) && /await engine\.ensureWorkbench\(\{ consent: true \}\)/.test(idx))
+check('⑭ 路由 handler 走 engine 方法', /await engine\.workbenchStatus\(\)/.test(idx) && /await engine\.ensureWorkbench\(\{ consent: body\.consent === true \}\)/.test(idx))
 // ★D9-B 同意门加固：唯一的「建立」入口（用户点「同意并建立」）**必须显式传 consent**，
 //   否则 ensureWorkbench 会静默新建，绕过门控（对话框承诺「只有你点了「同意并建立」才会写入」）。
-check('⑭ 同意门：建立入口显式传 consent + 无 consent 不建',
-  /await engine\.ensureWorkbench\(\{ consent: true \}\)/.test(idx) && /consentRequired: true/.test(idx))
+check('⑭ 同意门：建立入口显式传 consent bit + 无同意不建',
+  /await engine\.ensureWorkbench\(\{ consent: body\.consent === true \}\)/.test(idx) && /consentRequired: true/.test(idx))
 
 // ── ⑮ 启动语义（★2026-09-24 用户裁定后改判据）
 //   旧判据「启动即 action:setup 自动建立」已被用户新流程取代：
@@ -170,12 +169,17 @@ check('⑭ 同意门：建立入口显式传 consent + 无 consent 不建',
   check('⑮ 启动检测为只读（不带 action ⇒ 宿主走只读诊断分支）', /apiPost\(API\.workbench, \{\}\)/.test(seg))
   // ★新不变量：`action:'setup'` 全仓**只允许一处** —— 就是弹窗里「同意并建立」按钮的处理函数。
   //   任何把 setup 悄悄加回检测路径的改动都会让这条变红。
-  check('⑮ 建立动作唯一（同意门：setup 仅出现在弹窗内）', (cli.match(/action: 'setup'/g) || []).length === 1)
+  check('⑮ 建立动作唯一且显式携带本次同意', (cli.match(/action: 'setup', consent: true/g) || []).length === 1 && /body\.consent === true/.test(idx))
   // ★S8→v3.1.8（2026-09-24）：就绪分支的实现随新流程再变一次，**不变量本体不变**：
   //   启动路径（fromTour 为假）就绪 ⇒ 静默撤窗（不瞎弹）；向导路径就绪 ⇒ 回一屏 exists（用户要求「已经有就说已经有」）。
   //   无论哪条，**只有未就绪**才落到最后的 offer 弹窗。
-  check('⑮ 就绪分支：向导回 exists / 启动静默撤窗，之后才轮到 offer 弹窗',
-    /if \(fromTour\) openDialog\(\{ kind: 'workbenchSetup', phase: 'exists'[\s\S]{0,200}?else dismissWorkbenchSetupPre\(\)[\s\S]{0,120}?openDialog\(\{ kind: 'workbenchSetup', phase: 'offer'/.test(seg))
+  check('⑮ silent focus 不重复/关闭 consent modal；首次与手动流程仍可显示 offer',
+    /if \(fromTour \|\| manual\) openDialog\(\{ kind: 'workbenchSetup', phase: 'offer'/.test(seg)
+    && /else if \(!silent\) openDialog\(\{ kind: 'workbenchSetup', phase: 'offer'/.test(seg) && !/else if \(silent\) dismissWorkbenchSetupPre\(\)/.test(seg)
+    && /if \(hasPriorConsent && !manual && !fromTour/.test(seg)
+    && /apiPost\(API\.workbench, \{ action: 'setup' \}\)/.test(seg)
+    && /if \(wbExistsPre\(repaired\)\) dismissWorkbenchSetupPre\(\)/.test(seg)
+    && !/function \(\) \{ dismissWorkbenchSetupPre/.test(seg))
   check('⑮ 检测路径无 setInterval（不瞎弹）', !/setInterval/.test(seg))
 }
 

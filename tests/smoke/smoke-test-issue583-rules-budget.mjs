@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import { message, startDeliveryHost } from '../lib/delivery-step-fixture.mjs'
-import { extractRulesLayerPre } from '../../lib/rules-layer.js'
+import { detectLegacyFormatPre, extractRulesLayerPre, splitMemoryEntriesPre } from '../../lib/rules-layer.js'
 import { renderRulesForTierPre } from '../../lib/injection/render-rules.js'
 import { resolvePolicy } from '../../lib/injection/policy-v2.js'
 import { composeUnitDeliveryPre } from '../../lib/injection/unit-delivery.js'
@@ -144,6 +144,40 @@ test('rules budget tracks admitted delivery and labels actual sources', async t 
       assert.equal(sample.chars.text, sample.chars.project + sample.chars.user + 2)
       const onlyProject = extractRulesLayerPre({ userText, notesText, rulesLayeringMode: 'none' })
       assert.deepEqual(onlyProject.rules.map(item => item.layer), ['project'])
+    })
+
+    await t.test('workspace legacy detection ignores unrelated global user anchors/text', () => {
+      const globalUser = '## User memory\n\n- A global preference without an anchor.'
+      const workspaceNotes = '## Project notes\n\n- Project content still awaiting eventization.'
+      const onlyGlobal = detectLegacyFormatPre({ userText: globalUser, notesText: '', eventStore: [], logCount: 0, legacyScope: 'workspace' })
+      assert.equal(onlyGlobal.legacy, false, 'global-only content does not create a workspace migration prompt')
+      assert.equal(onlyGlobal.counts.userEntries, 1, 'global entries remain visible in counts')
+      const emptyShell = { id:'evt_empty', summary:'old shell', sections:{goal:'',doing:'',deadend:'',next:''}, checkpoints:[], outcome:'', rationale:'', outcomes:[], userPercept:[], agentTrace:[], sharedGround:[], commitments:[], constraints:[] }
+      const shellOnly = detectLegacyFormatPre({ userText: globalUser, notesText: workspaceNotes, eventStore:[emptyShell], logCount:4, legacyScope:'workspace' })
+      assert.equal(shellOnly.eventized,true,'raw event count remains visible as metadata')
+      assert.equal(shellOnly.stableEventized,false,'empty event shell is not completion evidence')
+      assert.equal(shellOnly.legacy,true,'an empty event cannot hide visible unanchored project notes')
+      assert(shellOnly.reasons.some(reason => reason.startsWith('event-store-incomplete')),'empty event yields an actionable advisory')
+      const migrated = detectLegacyFormatPre({ userText: globalUser, notesText: workspaceNotes, eventStore: [{ id: 'evt_existing', sections:{goal:'Project content migrated',doing:'Imported records',deadend:'',next:''}, checkpoints:[{text:'Converted project note into an event'}] }], logCount: 4, legacyScope: 'workspace' })
+      assert.equal(migrated.eventized, true)
+      assert.equal(migrated.stableEventized,true,'non-empty structured event content proves prior migration')
+      assert.equal(migrated.counts.anchors, 0, 'workspace anchor count excludes global user text')
+      assert.equal(migrated.legacy, false, 'stable eventized workspace does not loop only because legacy markdown lacks anchors')
+      assert(migrated.reasons.some(reason => reason.startsWith('eventized-no-anchors')), 'advisory preserves the reason without looping the upgrade prompt')
+      const legacy = detectLegacyFormatPre({ userText: globalUser, notesText: workspaceNotes, eventStore: [], logCount: 4, legacyScope: 'workspace' })
+      assert.equal(legacy.legacy, true, 'logs and notes without anchors and events remain migration candidates')
+      const anchoredProject = '<!-- memory:mem_0123456789abcdef0123456789abcdef -->\n- Project rule'
+      assert.equal(detectLegacyFormatPre({ userText: globalUser, notesText: anchoredProject, eventStore: [], logCount: 1, legacyScope: 'workspace' }).legacy, false, 'workspace anchor is sufficient when global source has none')
+      assert.equal(detectLegacyFormatPre({ userText: globalUser, notesText: '', eventStore: [], logCount: 0 }).legacy, true, 'default combined scope remains backward compatible')
+      const anchoredUser = '<!-- memory:mem_0123456789abcdef0123456789abcdef -->\n- Global rule'
+      const isolatedNotes = '## Project\n\n- Historical project note'
+      const isolatedInput = { userText: anchoredUser, notesText: isolatedNotes, eventStore: [], logCount: 1, legacyScope: 'workspace' }
+      assert.equal(detectLegacyFormatPre(isolatedInput).legacy, true, 'workspace legacy ignores a global anchor')
+      const source = detectLegacyFormatPre.toString()
+      const mutatedSource = source.replace('workspaceOnly ? notesText :', 'false ? notesText :')
+      assert.notEqual(mutatedSource, source, 'legacy scope mutation was applied')
+      const mutatedDetector = new Function('clean', 'splitMemoryEntriesPre', 'hasStableEventizedContentPre', 'return (' + mutatedSource + ')')(value => String(value == null ? '' : value), splitMemoryEntriesPre, value => Array.isArray(value) && value.some(event => event && event.sections && Object.values(event.sections).some(text => typeof text === 'string' && text.trim())))
+      assert.equal(mutatedDetector(isolatedInput).legacy, false, 'removing workspace scope lets a global anchor mask legacy project content')
     })
 
     await t.test('settings decode the API readout and keep it out of the write patch', async () => {

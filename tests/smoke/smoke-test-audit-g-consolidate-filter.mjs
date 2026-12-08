@@ -180,17 +180,16 @@ console.log('[audit-G-filter] D [USER] 门槛真执行（端到端）')
       ],
     },
   }
-  // 建立工作台（真实前置）：走**唯一被授权的同意入口** —— POST /workbench {action:'setup'}。
-  //   runSubagent 的惰性门控拿不到 consent（全仓唯一 consent 调用点就是该路由），
-  //   所以不先建工作台，consolidate 只会拿到空串、根本走不到解析层。
+  // 建立工作台作为测试前置：fixture 显式模拟用户点击「同意并建立」。
+  //   普通启动与 focus 检测不带 consent，不得隐式创建。
   const wbRoute = routes.find((r) => r.path === '/api/dsh-auto-memory/workbench')
   assert.ok(wbRoute, 'workbench route missing')
   {
     const req = { socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:3080' }, method: 'POST', url: '/api/dsh-auto-memory/workbench' }
-    req[Symbol.asyncIterator] = async function* () { yield Buffer.from(JSON.stringify({ action: 'setup' })) }
+    req[Symbol.asyncIterator] = async function* () { yield Buffer.from(JSON.stringify({ action: 'setup', consent: true })) }
     let out = null
     await wbRoute.handler(req, { writeHead() {}, end(b) { out = JSON.parse(b) } })
-    ok(!!(out && out.setup), '工作台 setup 路由已响应（真实前置建立）', JSON.stringify(out && out.setup))
+    ok(!!(out && out.setup && out.setup.ok), 'workbench setup route explicitly consented and accepted', JSON.stringify(out && out.setup))
   }
   await stopping({ agent, turn: 1, signal: new AbortController().signal })
   const userMemory = path.join(ws, '.user-root', 'MEMORY.md')

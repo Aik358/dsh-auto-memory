@@ -709,7 +709,10 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 // 2026-12-03: reviewed diagnostics, installation, water level, and continuation changes.
 // v3.4.7 changelog and browser fingerprint. Replaces the tested reliability candidate digest.
 // v3.4.8 handwritten client notes/fingerprint update; build-iter5-skin SYNC-OK confirms generated regions are unchanged.
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "e87bba57034140ac5a66e6ca1701c63da8f00a20796901e07f6763b00d253775", 'Reviewed native-reference entry (LF-normalized) baseline')
+// 2026-12-08 #581 workbench permission/manual-focus contract and #500 classic CalendarTab scope/undo controls change the handwritten classic surface; the lock remains the full LF-normalized snapshot. Actual from this suite: 1,588,439 chars / e65710e2a67254ccfdd540f02fc3034f4abb1f4e27c1e9de27140ea39079dca6.
+// 2026-12-08 #581/#500 frozen legacy L3 copy + accessible stat/filter cards changed the handwritten classic surface. Suite actual: 1,588,487 LF chars / a9f7bea14eb0c48eb45f7e19d5deadd149dbd5be05b3e519e127ca3e5c258730.
+// 2026-12-08 3.4.9 candidate fingerprint and release-note entry update only the hand-written header/settings surface. Suite actual: 1,589,179 LF chars / b014407df9f3d975f1a5252a508d63a3673bd7279d61dbbd76d98260b0294823.
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "b014407df9f3d975f1a5252a508d63a3673bd7279d61dbbd76d98260b0294823",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。

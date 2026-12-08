@@ -179,9 +179,9 @@ try {
   ok(!!st && typeof st.execute === 'function', 'C3-3a memory_status 已注册且可 execute');
   ok(tools.length === 22, '★★C3-3b 工具数 = 21（v4-U6 新增 memory_upgrade）', String(tools.length));
 
-  // 造旧格式
+  // 造当前工作区的旧格式。upgrade-plan uses legacyScope='workspace'; global userFile is intentionally isolated.
   const OLD = '## 2026-08-14\n- 必须用 CRLF 换行\n- 严禁裸 hex 色值\n';
-  fs.writeFileSync(p.userFile, OLD, 'utf8');
+  fs.writeFileSync(p.notesPath, OLD, 'utf8');
   // ★mtime + size 快照（关键判据）
   const watch = [p.userFile, p.notesPath, p.logPath, path.join(p.handoffDir, 'event-store.json'), p.planPath];
   const snap = () => watch.map((f) => { try { const s = fs.statSync(f); return f + ':' + s.size + ':' + s.mtimeMs; } catch (e) { return f + ':MISSING'; } }).join('|');
@@ -203,7 +203,7 @@ try {
 
   // 新格式：仍返回提示词，但说明无需整理
   const NEW = '<!-- memory:mem_' + 'a'.repeat(32) + ' -->\n<!-- dsh-status: current -->\n- 新格式条目\n';
-  fs.writeFileSync(p.userFile, NEW, 'utf8');
+  fs.writeFileSync(p.notesPath, NEW, 'utf8');
   const before2 = snap();
   const r2 = String(await st.execute({ op: 'upgrade-plan' }, { agent }));
   const after2 = snap();

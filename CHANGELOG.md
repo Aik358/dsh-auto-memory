@@ -4,6 +4,24 @@ All notable changes to dsh-auto-memory.
 
 ---
 
+## [3.4.9] — 2026-12-08 · Migration reliability, workbench permissions, and calendar controls
+
+### Implemented and regression-tested locally
+
+- Upgrade completion now requires stable structured event evidence; empty shells cannot hide visible legacy notes, and explicit subagent failures remain failed (#601).
+- Workbench permission/focus handling and calendar scope filtering with undo for completion/deletion are covered by targeted regressions (#581, #500).
+- Existing user/project source labels remain intact; legacy project-rule classification and stored data are unchanged (#576).
+
+### Still awaiting original-environment verification
+
+- Verify #581 on a real DSH Desktop session: workspace-write setup, cross-directory write denial, background migration, focus recovery, and auto-continue permission inheritance.
+- Host compaction deferral and the proposed #589 water thresholds were audited but not changed; #477 retention-weighting work remains measurement-only.
+
+### Verification
+
+- Full smoke on the final candidate: `node tools/run-smoke.mjs --jobs=2 --heavy-jobs=2 --timeout=180000` — 677 PASS / 0 FAIL / 0 TIMEOUT / 0 FLAKY.
+- Release conversion preflight: `node tools/release.mjs 3.4.9 --dry-run` passed staging checks; it did not publish.
+
 ## [3.4.8] — 2026-12-07 · Session routing and migration recovery
 
 ### Implemented and regression-tested
