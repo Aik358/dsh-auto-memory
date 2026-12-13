@@ -11,16 +11,18 @@ process.env.DSH_HOME = root
 try {
   const { MemoryEngine } = await loadPrivateEngine()
   const engine = new MemoryEngine()
-  engine.config = { subagentGcEnabled: true, l0IndexEnabled: true }
+  engine.config = { subagentGcEnabled: true, subagentGcKeepDays: 3, l0IndexEnabled: true }
   engine.configLoaded = true
   const cacheFile = path.join(root, 'storages', 'session_projcache_archive_manager_v2', 'sessions', 'session_hash.json')
   await fs.mkdir(path.dirname(cacheFile), { recursive: true })
   await fs.mkdir(path.join(root, 'subagent-gc-backup', 'workspace', 'gone-child'), { recursive: true })
   await fs.writeFile(cacheFile, JSON.stringify({ record: { rows: { subagentCatalog: { val: { head: { values: [{ childId: 'gone-child' }] } } } } } }))
+  const catalogBefore = await fs.readFile(cacheFile, 'utf8')
   const swept = await engine.subagentGcSweep(true)
-  assert.equal(swept.ok, true)
+  assert.equal(swept.retired, true)
   assert.equal(swept.recycled, 0)
-  assert.equal(swept.catalogPurged, 1)
+  assert.equal(swept.catalogPurged, 0)
+  assert.equal(await fs.readFile(cacheFile, 'utf8'), catalogBefore)
 
   const blocked = path.join(root, 'not-a-directory')
   await fs.writeFile(blocked, 'not a directory')
@@ -41,7 +43,7 @@ try {
   assert.equal(sync.ok, false)
   assert.equal(indexes.size, 1)
   assert.deepEqual(indexes.get('prior').entries, ['keep-existing-index'])
-  console.log('PASS #358 backup-only ghosts are purged; #374 actual host refuses incomplete directory enumeration')
+  console.log('PASS #358 retired GC preserves backup-only catalog rows; #374 host refuses incomplete enumeration')
 } finally {
   if (prior === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prior
   await fs.rm(root, { recursive: true, force: true })

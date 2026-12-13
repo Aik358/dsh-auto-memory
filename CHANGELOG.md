@@ -4,6 +4,32 @@ All notable changes to dsh-auto-memory.
 
 ---
 
+## [3.4.10] — 2026-12-13 · Patch: subagent settlement, limited fold, quiet workbench, PLAN finalization
+
+Baseline: public tag `v3.4.9` (`9de89105`). This patch contains only #602–#606 and the regression/adaptation changes they require. Development-branch work (delivery policy changes, workbench UI beyond #605, and other in-progress lines) is deliberately excluded.
+
+### Verified locally (see Verification below)
+
+- **#602 switch guard**: an empty or missing switch id no longer increments the failure counter, overwrites the stored error, or persists state. Only a real, matching switch id is recorded (#602-A). Regression：`smoke-test-p2-delta-engine` 33/0, with the isolation mutation removing the guard failing exactly on `#602-A1`.
+- **#602 cold start**: the Python sidecar acquires an independent per-generation startup allowance, so a slow first start (ONNX model load) is no longer reclaimed by the frame watchdog. Normal short requests still answer on their own deadline; the fix does not raise any business timeout. Regression：`smoke-test-sidecar-watchdog` 136/0 and `smoke-test-m70` 92/0.
+- **#603 limited fold**: only attachment-free assistant display copies are folded. The user original, attachments, and the underlying session log are unchanged; long-text budget and non-foldable paths are covered. Regression：`smoke-test-issue603-limited-fold` 8/0.
+- **#604 / memory_maintain**: typed settlement receipts are preserved on RC1, and refusal, empty body, timeout and success are distinguished. A blocked or refused run does not archive and does not write notes; retryable branches remain bounded by count and interval, and terminal refusals are not retried. `#582` still admits the delegated subagent task while suppressing settlement notices addressed to the hub itself. Regression：`smoke-test-issue604-rc1-receipts` 11/0, `smoke-test-issue604-implementation-selection` 9/0, `smoke-test-memory-maintain-typed-outcomes` 9/0, `smoke-test-issue604-rc1-native-contract` PASS.
+- **#605 quiet workbench**: defaults to off. When enabled it only skips the automatic initialization confirmation; it does not suppress background work and does not fabricate `visibleAt`. Only the required frontend sources changed and the bundle was regenerated (`--check --strict` SYNC-OK). Regression：`smoke-test-issue605-quiet-workbench` 7/0.
+- **#606 PLAN finalization**: cancellation and terminal settlement share one state lock, and every rename retry re-checks task identity and cancellation state synchronously immediately before the rename call. Cancel, explicit failure and unreadable state are distinguished. Regression：`smoke-test-issue606-host-plan-redraw` 14/0, with three isolation mutations (removing the commit guard, the pre-rename guard, or the config-io hook) each failing on the matching assertion.
+- **GC retirement**: only the confirmed scope is removed — the subagent trace GC module and its automatic sweep. Existing user backups are untouched and compatibility entry points are retained. Regression：`smoke-test-subagent-gc` 3/0.
+
+### Still awaiting real-host verification
+
+- **#605 on Android / proot**: Windows test runs do not substitute for Android/proot acceptance. Not verified in this release.
+- **#606 crash recovery**: PLAN writing and `upgrade-state.json` publishing are two separate atomic file commits, not a single transaction. Process-crash recovery between them is not verified, and no atomicity is claimed for the pair.
+- **Live Desktop run**: the isolated-data checks (subagent receives its task and returns a body while the hub does not run an extra turn; refusal leaves sources and archives unchanged; a cancelled upgrade ends `cancelled` and does not write PLAN) are recorded separately in the host acceptance report. Anything not executed there stays unverified.
+
+### Verification
+
+- Full regression on this candidate: see `docs/internal/RELEASE-3410-CANDIDATE.md` for the executed command, PASS/FAIL/TIMEOUT/FLAKY counts and per-suite attribution of every failure.
+- Static gates: `node --check` on `lib/index.js` and `lib/client.js`, real `import()` of the engine module, and `node tools/build-iter5-skin.mjs --check --strict` (SYNC-OK).
+- Isolation mutations were run on private copies only; the shared tree was never mutated in place, and every mutation was reverted before the final run.
+
 ## [3.4.9] — 2026-12-08 · Migration reliability, workbench permissions, and calendar controls
 
 ### Implemented and regression-tested locally

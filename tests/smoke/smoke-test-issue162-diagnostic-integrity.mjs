@@ -21,7 +21,7 @@ const client = fs.readFileSync(path.join(root, 'lib/client.js'), 'utf8').replace
 const temp = fs.mkdtempSync(path.join(tmpdir(), 'issue162-'))
 after(() => fs.rmSync(temp, { recursive: true, force: true }))
 const url = (name) => pathToFileURL(path.join(root, 'lib', name)).href
-const { decodeZstdFramesHead, decodeZstdFrames, scanZstdFrames } = await import(url('subagent-gc.js'))
+const { decodeZstdFramesHead, decodeZstdFrames, scanZstdFrames } = await import(url('session-log.js'))
 const extract = (marker) => {
   const start = source.indexOf('  ' + marker)
   assert.ok(start >= 0, 'production method exists: ' + marker)
@@ -51,7 +51,7 @@ import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { memoryWriteError } from ${JSON.stringify(url('memory-writer.js'))}
 import { persistDegradeLedgerPre, deriveQuotaVerdictPre } from ${JSON.stringify(url('degrade.js'))}
-import { decodeZstdFramesHead as realDecode } from ${JSON.stringify(url('subagent-gc.js'))}
+import { decodeZstdFramesHead as realDecode } from ${JSON.stringify(url('session-log.js'))}
 import { recordDiagnosticErrorPre } from ${JSON.stringify(pathToFileURL(path.join(ownRoot, 'lib/diagnostic-error.js')).href)}
 import { dirSize } from ${JSON.stringify(url('session-archive.js'))}
 import { readDeliveryMode } from ${JSON.stringify(url('injection/policy-runtime.js'))}

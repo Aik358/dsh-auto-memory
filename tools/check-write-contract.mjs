@@ -44,6 +44,28 @@ function methodBody(src, sig, endMarker) {
 
 // ── ① 写盘口：成功返回必须可区分「已提交 / 索引过时」──
 const planBody = methodBody(SRC, '  async writePlanSnapshot(projectDir, content, opts) {', '  /** 交接账本:每次一篇新文件')
+/** 取以 `return { ok: false` 开头的对象字面量（按花括号配平，兼容 `...spread` 嵌套），
+ *  取代旧的 `[^}]*}` 正则 —— 后者在 `...(cond ? { code } : {})` 处提前截断，
+ *  会把「带 error 的返回」误判为「缺 error」（2026-12-13 3.4.10 候选实测）。 */
+function failReturnsOf(body) {
+  const out = []
+  const SIG = 'return { ok: false'
+  let from = 0
+  for (;;) {
+    const a = body.indexOf(SIG, from)
+    if (a < 0) break
+    let depth = 0
+    let end = -1
+    for (let i = body.indexOf('{', a); i < body.length; i++) {
+      if (body[i] === '{') depth++
+      else if (body[i] === '}') { depth--; if (depth === 0) { end = i + 1; break } }
+    }
+    if (end < 0) { from = a + SIG.length; continue }
+    out.push(body.slice(a, end))
+    from = end
+  }
+  return out
+}
 check(!!planBody, '① 定位到 writePlanSnapshot')
 if (planBody) {
   const okReturn = planBody.match(/return \{ ok: true[^}]*\}/)
@@ -51,7 +73,7 @@ if (planBody) {
   check(/committed:\s*true/.test(planBody), '① 成功返回携带 committed（正文提交与否可区分）')
   check(/indexStale/.test(planBody), '① 成功返回携带 indexStale（派生索引状态可区分）')
   check(/\brevision\b/.test(planBody), '① 成功返回携带 revision（正文版本身份可区分）')
-  const failReturns = planBody.match(/return \{ ok: false[^}]*\}/g) || []
+  const failReturns = failReturnsOf(planBody)
   check(failReturns.length > 0, '① 失败返回存在（ok: false）')
   check(failReturns.every((s) => /(?<![_$\w])error:/.test(s)), '① 每个失败返回都带 error（不得让调用方猜）', failReturns.join(' | ').slice(0, 120))
 }
@@ -62,7 +84,7 @@ check(!!hbBody, '② 定位到 writeHandoffLedger')
 if (hbBody) {
   check(/return \{ ok: true/.test(hbBody), '② 成功返回存在（ok: true）')
   check(/path:/.test(hbBody), '② 成功返回携带 path（落点可复算）')
-  const hFails = hbBody.match(/return \{ ok: false[^}]*\}/g) || []
+  const hFails = failReturnsOf(hbBody)
   check(hFails.every((s) => /(?<![_$\w])error:/.test(s)), '② 每个失败返回都带 error')
 }
 
@@ -102,8 +124,8 @@ check(/r\.conflictPath/.test(branch), '③ 冲突路径被消费（可恢复指�
     const b = methodBody(src, '  async writePlanSnapshot(projectDir, content, opts) {', '  /** 交接账本:每次一篇新文件')
     if (!b) return false
     if (!/committed:\s*true/.test(b)) return false
-    const fs = b.match(/return \{ ok: false[^}]*\}/g) || []
-    if (!fs.length || !fs.every((s) => /(?<![_$\w])error:/.test(s))) return false
+    const fr = failReturnsOf(b)
+    if (!fr.length || !fr.every((s) => /(?<![_$\w])error:/.test(s))) return false
     const a = src.indexOf("      let content = args.kind === 'plan' ? String(args.content || '')")
     const z = src.indexOf("      const replace = args.action === 'replace'", a)
     const br = z > a ? src.slice(a, z) : ''

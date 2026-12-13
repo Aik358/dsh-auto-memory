@@ -447,6 +447,113 @@ await ta('T2-9d：同步失败结构化可见且不影响后续重试（词法�
 })
 
 // =====================================================================
+console.log('[P2-6b] #602 卡 A：空/缺失 switchId 不得污染切换失败计数')
+// =====================================================================
+/** 内存持久化 IO：逐次记录状态写入（#602 卡 A 的「写入次数」判据）。 */
+function makeSwitchIO() {
+  const writes = []
+  const store = new Map()
+  const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)))
+  return {
+    writes,
+    readJson: (p) => (store.has(String(p)) ? clone(store.get(String(p))) : null),
+    writeJson: (p, o) => { writes.push({ path: String(p), payload: clone(o) }); store.set(String(p), clone(o)) },
+  }
+}
+/** 侧车夹具：按真实索引帧序回包，mode 决定失败形态（传输超时 / 向量未就绪）。 */
+function makeFaultyClient(mode) {
+  const requests = []
+  return {
+    requests,
+    currentEpoch: () => 'ep-1',
+    async request(type) {
+      requests.push({ type })
+      if (mode === 'timeout') return { ok: false, code: 'timeout' }
+      if (type === 'index_sync_commit') {
+        const payload = mode === 'vectors'
+          ? { accepted: true, vectors: { 'wsr_x|Workspace': { error: 'encode-failed:boom' } } }
+          : { accepted: true }
+        return { ok: true, frame: { payload } }
+      }
+      return { ok: true, frame: { payload: { accepted: true } } }
+    },
+  }
+}
+/** idle 状态机不得被索引失败改动：failed/error/写盘全部零增量。 */
+function assertIdleUnpolluted(status, io) {
+  assert.equal(status.phase, 'idle', 'phase 保持 idle')
+  assert.equal(status.switchId, '', 'switchId 保持空')
+  assert.equal(status.failed, 0, 'idle 下 failed 增量为 0')
+  assert.equal(status.error, '', 'idle 下 error 保持原样')
+  assert.equal(io.writes.length, 0, '状态写入 0 次')
+}
+
+await ta('#602-A1：reportFailed 拒绝空/缺失 switchId（不计数、不改 error、不落盘）', () => {
+  const io = makeSwitchIO()
+  const sw = createEngineSwitchPre({ now: () => 1000, io, persistPath: 'switch.json' })
+  for (const missing of ['', undefined, null]) {
+    const r = sw.reportFailed(missing, 7, 'index-sync-failed')
+    assert.equal(r.ok, false, '空/缺失 id 必须拒绝: ' + String(missing))
+    assert.equal(r.reason, 'no-active-switch', '拒绝原因结构化')
+  }
+  assertIdleUnpolluted(sw.getEngineSwitchStatusPre(), io)
+})
+
+await ta('#602-A2：有效当前 switchId 仍计数并持久化；过期 ID 拒绝且零增量', () => {
+  const io = makeSwitchIO()
+  const sw = createEngineSwitchPre({ now: () => 1000, io, persistPath: 'switch.json' })
+  const b = sw.beginEngineSwitchPre({ switchId: 'sw-1', toIdentity: ID_BGE, total: 3 })
+  assert.ok(b.ok, b.reason || '')
+  assert.equal(io.writes.length, 1, 'begin 自身持久化 1 次')
+  const ok = sw.reportFailed('sw-1', 2, 'onnx load crashed')
+  assert.equal(ok.ok, true, '当前切换 ID 允许记账')
+  assert.equal(ok.failed, 2, '计数来自本次上报')
+  assert.equal(io.writes.length, 2, '有效当前 ID 必须落盘')
+  assert.equal(sw.getEngineSwitchStatusPre().error, 'onnx load crashed', '原因写入当前切换')
+  const stale = sw.reportFailed('sw-0', 5, 'late')
+  assert.equal(stale.ok, false, '过期 ID 被拒')
+  assert.equal(stale.reason, 'stale-switch', '仍按原 stale-switch 规则拒绝')
+  assert.equal(sw.getEngineSwitchStatusPre().failed, 2, '过期 ID 计数零增量')
+  assert.equal(io.writes.length, 2, '过期 ID 写入零增量')
+})
+
+await ta('#602-A3：真实编排入口·索引传输超时 —— 保留原失败回执且 idle 零污染', async () => {
+  const io = makeSwitchIO()
+  const host = createIndexSyncHostPre({ engine: makeFakeEngine(makeFaultyClient('timeout')), now: () => 1000, switchIo: io, switchPersistPath: 'switch.json' })
+  const r = await host.ensureIndexReady(mkSnapshot(), { workspaceKey: 'D:\\proj' }, 'Workspace')
+  assert.equal(r.ok, false, '索引失败仍如实回执')
+  assert.equal(r.ready, false, '未就绪')
+  assert.equal(r.reason, 'begin', '原有回执形态保留（传输超时 → phase=begin）')
+  assertIdleUnpolluted(host.getEngineSwitchStatusPre(), io)
+})
+
+await ta('#602-A4：真实编排入口·向量未就绪 —— 保留 vectors 回执且 idle 零污染', async () => {
+  const io = makeSwitchIO()
+  const host = createIndexSyncHostPre({ engine: makeFakeEngine(makeFaultyClient('vectors')), now: () => 1000, switchIo: io, switchPersistPath: 'switch.json' })
+  const r = await host.ensureIndexReady(mkSnapshot(), { workspaceKey: 'D:\\proj' }, 'Workspace')
+  assert.equal(r.ok, false, '索引失败仍如实回执')
+  assert.equal(r.ready, false, '未就绪')
+  assert.equal(r.reason, 'vectors-not-ready', '原有回执形态保留')
+  assert.equal(r.vectors && r.vectors.ok, false, 'vectors 判定随回执返回')
+  assert.match(String(r.vectors && r.vectors.reason), /^vectors-failed:/, '向量失败原因可见')
+  assertIdleUnpolluted(host.getEngineSwitchStatusPre(), io)
+})
+
+await ta('#602-A5：运行中切换的真实索引失败仍计数并落盘（防过度收紧）', async () => {
+  const io = makeSwitchIO()
+  const host = createIndexSyncHostPre({ engine: makeFakeEngine(makeFaultyClient('vectors')), now: () => 1000, switchIo: io, switchPersistPath: 'switch.json' })
+  const b = host.beginEngineSwitchPre({ switchId: 'sw-1', toIdentity: ID_BGE, fromIdentity: ID_E5, total: 1 })
+  assert.ok(b.ok, b.reason || '')
+  assert.equal(io.writes.length, 1, 'begin 自身持久化 1 次')
+  const r = await host.ensureIndexReady(mkSnapshot(), { workspaceKey: 'D:\\proj' }, 'Workspace')
+  assert.equal(r.ok, false)
+  const s = host.getEngineSwitchStatusPre()
+  assert.equal(s.failed, 1, '运行中切换的真实失败仍计数')
+  assert.match(String(s.error), /^vectors-failed:/, '失败原因写入当前切换')
+  assert.equal(io.writes.length, 2, '运行中切换失败仍落盘')
+})
+
+// =====================================================================
 console.log('[P2-7] L0 接线透传身份 + ALS 遗留② + semantic-status 守卫')
 // =====================================================================
 await ta('L0 同步器透传身份：sync 产出的索引文件带引擎身份', async () => {

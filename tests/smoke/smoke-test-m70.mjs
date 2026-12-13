@@ -257,6 +257,14 @@ console.log('[G6] timeout/cancel/breaker/half-open 恢复')
   writeFileSync(silentPy, 'import sys, time\nwhile True:\n    sys.stdin.readline()\n    time.sleep(120)\n', 'utf8')
   let target = silentPy
   const cs = mkClient({ scriptPathFn: () => target, requestTimeoutMs: 400, breakerCooldownMs: 700 })
+  // ★#602 卡 B：冷启动期超时不累计熔断 ⇒ 旧常态断言移到**已就绪阶段**（先喂一条经协议校验的健康回包）。
+  const readyProbe = cs.request('health')
+  const rf = cs._lastFrameForTest()
+  cs._feedForTest(JSON.stringify({
+    protocolVersion: 'm7_wire_pre_v1', frameId: 'f-' + rf.requestId, requestId: rf.requestId,
+    workerEpoch: rf.workerEpoch, type: 'health_result', payload: {}, sentAt: Date.now(),
+  }) + '\n')
+  eq((await readyProbe).ok, true, 'G6 0 先取得通信就绪证据（health 回包）')
   const t1 = await cs.request('health')
   eq(t1.code, 'timeout', 'G6 无响应 worker → 结构化 timeout')
   const ac = new AbortController()

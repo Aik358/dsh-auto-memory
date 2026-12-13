@@ -1847,10 +1847,6 @@
           // ★issue #451：代理压缩插件兼容开关。仅在探测到 billion-context 代理型时才有实际作用；
           //   未安装该插件的用户看到同一行，但后端整段兜底逻辑不执行（fail-open）。
           field(t('fWaterProxyCompat'), h('input', { type: 'checkbox', 'data-dam-key': 'waterLevelProxyCompat', checked: cfg.waterLevelProxyCompat !== false, onChange: function (e) { set('waterLevelProxyCompat', e.target.checked) } }), t('fWaterProxyCompatHint')),
-          field(L('子代理痕迹回收', 'Subagent trace recycle'), h('input', { type: 'checkbox', checked: cfg.subagentGcEnabled !== false, onChange: function (e) { set('subagentGcEnabled', e.target.checked) } }),
-            L('本插件的一次性子代理(自动沉淀 / 时段总结 / 问候 / 蒸馏)每跑一次都会在 ~/.dsh/sessions 留下一个持久化会话;数量上千后会话列表会明显变慢。开启后任务一结束就把这些痕迹移入 ~/.dsh/subagent-gc-backup 备份(可回滚),不影响子代理结果。默认开。', 'Every one-shot subagent this plugin spawns (auto-consolidation, scheduled summary, greeting, distillation) leaves a persisted session under ~/.dsh/sessions; hundreds of them slow the session list down. When on, each trace is moved into ~/.dsh/subagent-gc-backup right after the task ends (reversible), never affecting the subagent result. On by default.')),
-          field(L('兜底回收保留天数', 'Fallback recycle keep days'), h('input', { 'data-dam-slot': 'form', 'data-dam-input': '', type: 'number', min: 0, value: cfg.subagentGcKeepDays === undefined ? 3 : cfg.subagentGcKeepDays, onChange: function (e) { set('subagentGcKeepDays', Number(e.target.value) || 0) } }),
-            L('每天巡检一次,回收超过该天数仍残留的痕迹(比如任务异常中断没删掉的);0 = 不按时间,只靠任务结束即删。', 'A daily sweep recycles traces older than this many days (e.g. leftovers from interrupted tasks); 0 = rely on the end-of-task recycle only.')),
         ]),
         section('auto', sectionLabels.auto, [
           field(L('子代理模型 / 思考强度', 'Subagent model & reasoning effort'), h('div', { 'data-dam-slot': 'list', 'data-dam-row': '', style: { flex: 1 } },
@@ -1919,6 +1915,11 @@
               h('button', { 'data-dam-slot': 'actions', 'data-dam-btn': '', onClick: function () { openBrowser('workbenchRoot') } }, t('fBrowse')),
               h('button', { 'data-dam-slot': 'actions', 'data-dam-btn': '', onClick: function () { checkWorkbenchPre(false, { manual: true }) } }, L3('检查 / 手动处理', 'Check / handle', '確認 / 手動対応'))),
             L3('留空 = 自动使用 **DSH 本体目录**下的 aik_auto_memory_use。若将工作台根设为 DSH 本体目录本身，工作台可改用 workspace-write，但它的 sandbox 写范围是整个 DSH_HOME（不只记忆文件）；更窄目录仍使用现有权限。点击「检查 / 手动处理」可查看当前原因并打开处理入口。', 'Leave empty to use aik_auto_memory_use inside the **DSH home directory**. Setting the workbench root to DSH home itself enables workspace-write, whose sandbox covers all of DSH_HOME, not only memory files; narrower roots keep the existing permission. Use “Check / handle” to see the current reason and open the manual action.', '空欄では DSH_HOME 配下の aik_auto_memory_use を自動使用します。root を DSH_HOME 自体にすると workspace-write になり、memory だけでなく設定とプロジェクトを含む全体が書き込み範囲です。より狭い root は従来の権限です。「確認 / 手動対応」で現在の状態を確認し、必要なら修復できます。')),
+          field(
+            L('静默后台模式', 'Quiet background mode'),
+            h('input', { type: 'checkbox', checked: cfg.workbenchQuiet === true, onChange: function (e) { set('workbenchQuiet', e.target.checked) } }),
+            L('默认关闭。开启后中枢会话、轮换、路由和后台整理照常，只跳过自动初始化确认消息；不会删除或强藏已有会话，也不会伪造可见时间。', 'Default off. When on, the hub session, rotation, routing and background tasks continue normally; only the automatic initialization confirmation prompt is skipped. Existing sessions are not deleted or forcibly hidden, and visibility timestamps are not faked.'),
+          ),
           field(t('fAway'), h('input', { 'data-dam-slot': 'form', 'data-dam-input': '', type: 'number', min: 0, value: (Number(cfg.awayMinutes) === 0 ? 0 : (cfg.awayMinutes || 60)), onChange: function (e) { var v = Number(e.target.value); set('awayMinutes', Number.isFinite(v) && v >= 0 ? v : 60) } }), t('fAwayHint')),
           field(t('fAutoSum'), h('input', { 'data-dam-slot': 'form', 'data-dam-input': '', value: typeof cfg.autoSummaryTimes === 'string' ? cfg.autoSummaryTimes : (cfg.autoSummaryTimes || []).join(','), onChange: function (e) { set('autoSummaryTimes', e.target.value) } }), t('fAutoSumHint')),
           field(t('fConsSchedule'), h('input', { type: 'checkbox', checked: cfg.consolidateScheduleEnabled !== false, onChange: function (e) { set('consolidateScheduleEnabled', e.target.checked) } }), t('fConsScheduleHint')),

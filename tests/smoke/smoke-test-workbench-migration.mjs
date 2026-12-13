@@ -206,11 +206,11 @@ check('⑭ 同意门：建立入口显式传 consent bit + 无同意不建',
   const del = /agents\.(remove|delete|destroy)|sessionController\.(remove|delete)|rmSync\s*\(|rmdirSync\s*\(|unlinkSync\s*\(/.test(seg)
   check('⑰a 轮换不删除旧工作台会话目录（删=重新制造幽灵条目）', i > 0 && !del,
     i > 0 ? (del ? '⚠️ 发现删除调用' : '无删除调用') : 'ensureWorkbench 未找到')
-  // ② 原不变量（保留）：GC 不得接管工作台会话（否则它会被搬走 ⇒ 同一后果）
-  const gi = idx.indexOf('subagentGcSweep')
-  const gseg = gi > 0 ? idx.slice(gi, gi + 3200) : ''
-  check('⑰b 子代理 GC 不触碰工作台会话', gi > 0 && !/workbench/i.test(gseg),
-    gi > 0 ? 'gc段内含workbench=' + /workbench/i.test(gseg) : 'GC 未找到')
+  // ② 子代理痕迹 GC 已退役：兼容 shim 不得再扫描、搬移或清理 catalog，更不得触碰工作台会话。
+  const gi = idx.indexOf('async subagentGcSweep(')
+  const gseg = gi > 0 ? idx.slice(gi, gi + 500) : ''
+  check('⑰b 退役 GC shim 不触碰工作台或会话目录', gi > 0 && !/workbench|\brename\s*\(|purgeSubagentCatalog|scanPluginSubagentSessions|\breaddir\s*\(/i.test(gseg),
+    gi > 0 ? 'retired gc shim 含禁用动作' : 'retired gc shim 未找到')
 
   // ── 以下四条**全仓**判定（非切片），用于真正守住 F 线新增的删除能力 ──
 
@@ -248,9 +248,9 @@ check('⑭ 同意门：建立入口显式传 consent bit + 无同意不建',
     'delBranch@' + delBranch + ' guard@' + guardAt + ' live@' + liveAt + ' ledger@' + ledgerAt)
 }
 
-// ── ⑱ 两条 spawn 路径都必须被回收
-// 历史缺陷：回退路径用**独立变量**接住 run，而 finally 的 dispose 与 recycleSubagentSession
-// 只看主路径变量 ⇒ 走回退(UNKNOWN_MODEL)时子代理永不回收、在 ~/.dsh/sessions 下堆积。
+// ── ⑱ 两条 spawn 路径都必须精确 dispose，且不得再触发会话目录搬移
+// 历史缺陷：回退路径用**独立变量**接住 run，而 finally 的 dispose 只看主路径变量。
+// 子代理痕迹 GC 已退役；这里只守 activation 生命周期，不守目录回收。
 {
   // 用真实函数边界切片（不要用魔法长度 —— 切片太短会让断言假红）
   const s = idx.indexOf('async runSubagent(')
@@ -261,12 +261,12 @@ check('⑭ 同意门：建立入口显式传 consent bit + 无同意不建',
   const viaAdapter = (fn.match(/await callSubagentStartPre\(/g) || []).length
   const starts = (fn.match(/\brun = await start\(/g) || []).length
   check('⑱ 主启动和回退都经过共用适配层', viaAdapter === 1 && starts === 2, 'viaAdapter=' + viaAdapter + ' starts=' + starts)
-  check('⑱ 无 run2 之类独立变量（否则回退路径不被回收）', stray === 0, 'stray=' + stray)
-  // finally 里必须同时有 dispose 与 recycle
+  check('⑱ 无 run2 之类独立变量（否则回退路径不被 dispose）', stray === 0, 'stray=' + stray)
+  // finally 里必须精确 dispose，但不得调用已退役的目录回收。
   const fi = fn.indexOf('} finally {')
   const fin = fi > 0 ? fn.slice(fi) : ''
-  check('⑱ 硬截止取消精确的 activation，结算后按回执回收',
-    /disposeActivation\(run\)/.test(fn) && /activation\.dispose\(\)/.test(fn) && /recycleSubagentSession/.test(fin),
+  check('⑱ 硬截止取消精确的 activation，且不触发已退役 GC',
+    /disposeActivation\(run\)/.test(fn) && /activation\.dispose\(\)/.test(fn) && !/recycleSubagentSession|activationsToRecycle/.test(fn),
     'finally.len=' + fin.length)
 }
 

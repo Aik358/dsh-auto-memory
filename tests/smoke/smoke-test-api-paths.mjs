@@ -22,7 +22,7 @@ const clientSrc = readFileSync(path.join(root, 'lib', 'client.js'), 'utf8')
 
 // 宿主独有(界面侧零引用)但**不是死端点** —— 它们有非界面的消费者,删掉会连带打断:
 //   .../activation-inbox : 契约测试与注入入口(docs/M6-CONTRACT.md,tests/smoke/smoke-test-m63/m70)
-//   .../subagent-gc          : 子代理回收 CLI(tools/subagent-gc.mjs,artifacts/VERIFY-2.2.4.md 自查步骤)
+//   .../subagent-gc          : 退役兼容端点（只回 retired，不扫描、不搬移、不清 catalog）
 const HOST_ONLY_WHITELIST = [
   '/api/dsh-auto-memory/activation-inbox',
   '/api/dsh-auto-memory/subagent-gc',

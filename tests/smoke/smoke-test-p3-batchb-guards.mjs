@@ -118,12 +118,14 @@ t('P3B-2a ★★ 零运行时依赖不变量 + 只动异步版（同步 renameSy
   const imports = [...CI.matchAll(/^import\s+.*?from\s+'([^']+)'/gm)].map((m) => m[1])
   const ext = imports.filter((s) => !s.startsWith('node:'))
   assert(ext.length === 0, '★ 出现非 node: 依赖（破坏零运行时依赖纪律）：' + ext.join(', '))
-  assert(/async function renameBoundedRetryPre\(from, to\)/.test(CI), '★ 缺少内联的有界退避 rename')
+  // ★#606（3.4.10）：签名扩展为 (from, to, options)，以便在**每次**重试前同步复核任务身份与取消态；
+  //   判据意图不变（有界退避必须内联、不得 import 兄弟模块），仅放宽尾部可选参数。
+  assert(/async function renameBoundedRetryPre\(from, to(?:, options(?: = \{\})?)?\)/.test(CI), '★ 缺少内联的有界退避 rename')
   assert(/const RENAME_RETRY_DELAYS_PRE_V1 = Object\.freeze\(\[0, 50, 150, 400, 1000\]\)/.test(CI), '★ 退避刻度与 fs-retry-pre 不一致')
   assert(/TRANSIENT_RENAME_CODES_PRE_V1 = new Set\(\['EPERM', 'EACCES', 'EBUSY'\]\)/.test(CI), '★ 瞬时错误码集合不符')
   assert(count(CI, /renameSync\(tmp, file\)/g) === 1, '★ 同步/异步版的 renameSync 计数不是 1（同步契约被破或异步未改）')
-  assert(count(CI, /await renameBoundedRetryPre\(tmp, file\)/g) === 1, '★ 异步版未接退避 rename')
-  within(CI, /export async function writeTextAtomicPre\(file, text\) \{/, 500, 'await renameBoundedRetryPre(tmp, file)', '★ 接线不在异步版内')
+  assert(count(CI, /await renameBoundedRetryPre\(tmp, file(?:, [^)]*)?\)/g) === 1, '★ 异步版未接退避 rename')
+  within(CI, /export async function writeTextAtomicPre\(file, text(?:, options(?: = \{\})?)?\) \{/, 500, 'await renameBoundedRetryPre(tmp, file, options)', '★ 接线不在异步版内')
 })
 
 await ta('P3B-2b ★★ 真行为：retryRename 对瞬时 EBUSY 必须退避重试（改回裸 rename 必红）', async () => {

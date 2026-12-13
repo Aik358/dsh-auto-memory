@@ -27,6 +27,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
+import { subagentOutcomeSummaryPre, subagentDiagnosticTextPre } from '../../lib/subagent-compat.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..')
@@ -89,7 +90,7 @@ function buildMaintain(mutate) {
   // maintain 体引用的模块级符号（真源码抽出，不重实现）：DATE_RE / truncateTail
   const DATE_RE_SRC = extractConst(SRC, 'const DATE_RE = ')
   const TRUNC_SRC = extractFnSrc(SRC, 'const truncateTail = (') || extractFnSrc(SRC, 'function truncateTail(')
-  return new Function('path', 'readFile', 'mkdir', 'rm', 'createHash', 'console',
+  return new Function('path', 'readFile', 'mkdir', 'rm', 'createHash', 'console', 'subagentOutcomeSummaryPre', 'subagentDiagnosticTextPre',
     DATE_RE_SRC + '\n' + TRUNC_SRC + '\n' +
     'return async function maintain(days, agent, report = () => {}) {' + fnBody + '}')
 }
@@ -156,7 +157,7 @@ function makeRunner(mutate) {
   return async (ws, opts) => {
     const r = makeSelf(ws, opts)
     const fn = factory(path, readFileSync, (p) => mkdirSync(p, { recursive: true }),
-      (p) => rmSync(p, { force: true }), createHash, console)
+      (p) => rmSync(p, { force: true }), createHash, console, subagentOutcomeSummaryPre, subagentDiagnosticTextPre)
     // ★产线门是 `if (this._subagents && agent)`：agent 为 null 会直接跳过蒸馏 ⇒ 传哨兵对象
     let outcome
     const msg = await fn.call(r.self, 30, {}, value => { outcome = value })

@@ -236,7 +236,7 @@ try {
     fs.writeFileSync(path.join(dir, '2026-12-08.md'), '- 08:00 [kind:fact] Existing workspace log\n', 'utf8')
     fs.writeFileSync(path.join(handoff, 'PLAN.md'), '## Project\n\nStable plan fixture\n', 'utf8')
     const event = stable
-      ? { id:'evt_stable1', name:'Migrated note', summary:'Existing structured migration', outcome:'Migrated', status:'active', sections:{goal:'Existing note was represented',doing:'Imported record',deadend:'',next:''}, checkpoints:[{kind:'progress',text:'Imported legacy project note',goal:'Migrate',state:'Recorded',dead:'',next:''}], constraints:[], userPercept:[], agentTrace:[], sharedGround:[], commitments:[], createdAt:1, updatedAt:1 }
+      ? { id:'evt_57ab1e01', name:'Migrated note', summary:'Existing structured migration', outcome:'Migrated', status:'active', sections:{goal:'Existing note was represented',doing:'Imported record',deadend:'',next:''}, checkpoints:[{kind:'progress',text:'Imported legacy project note',goal:'Migrate',state:'Recorded',dead:'',next:''}], constraints:[], userPercept:[], agentTrace:[], sharedGround:[], commitments:[], createdAt:1, updatedAt:1 }
       : { id:'evt_shell1', name:'Old shell only', summary:'', outcome:'', status:'active', sections:{goal:'',doing:'',deadend:'',next:''}, checkpoints:[], constraints:[], userPercept:[], agentTrace:[], sharedGround:[], commitments:[], createdAt:1, updatedAt:1 }
     fs.writeFileSync(path.join(handoff, 'event-store.json'), JSON.stringify({ schema:'v4_event_store_v1', events:[event] }, null, 2), 'utf8')
     const sid = 't36-' + name

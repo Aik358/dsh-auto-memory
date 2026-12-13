@@ -40,6 +40,8 @@ async function loadEngine(source, name) {
   let file;
   if (source === null) delete process.env.DAM_AUDIT_ENGINE_SOURCE;
   else {
+    source = source.replace(/import \{[^}]*\} from '\.\/subagent-gc\.js'/g,
+      "import { decodeZstdFrames, decodeZstdFramesHead } from './session-log.js'");
     file = path.join(fixture, name + '.mjs');
     await writeFile(file, source, 'utf8');
     clean(file);

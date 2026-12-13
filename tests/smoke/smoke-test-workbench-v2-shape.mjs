@@ -139,10 +139,11 @@ ck('该函数体内 prompt 恰好 1 次', (visBody.match(/await sc\.prompt\(/g) 
 
 console.log('\n══ ⑧ 守卫 ⑰ 硬约束不回退（防旧方案复活）══')
 ck('无删除工作台会话的调用', !/deleteSession|removeSession/.test(idx) || !/workbench/i.test(idx.match(/deleteSession[\s\S]{0,80}/)?.[0] || ''))
-ck('subagent-gc 不触碰工作台（源码级：只在 gc 模块内判 label 前缀）', (() => {
-  const gc = fs.readFileSync(path.join(ROOT, 'lib/subagent-gc.js'), 'utf8')
-  return !/workbench/i.test(gc)
-})(), 'subagent-gc.js 内不得出现 workbench')
+ck('子代理痕迹 GC 已退役且不触碰工作台（源码守卫）', (() => {
+  const gi = idx.indexOf('async subagentGcSweep(')
+  const shim = gi > 0 ? idx.slice(gi, gi + 500) : ''
+  return !idx.includes("from './subagent-gc.js'") && !/workbench|\brename\s*\(|purgeSubagentCatalog|scanPluginSubagentSessions|\breaddir\s*\(/i.test(shim)
+})(), '不得保留 GC 实现 import 或目录动作')
 
 console.log('\n══ ⑨ 纯逻辑重放：归属三态 + 期牌判据 ══')
 {

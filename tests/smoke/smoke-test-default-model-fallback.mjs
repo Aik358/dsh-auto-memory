@@ -8,10 +8,11 @@ import { parseModelWindowsPre, pickWindowPre } from '../../lib/water-window.js'
 //   否则 vm 内 ReferenceError 被 catch 吞成空结果（表现为本条套件 8 个用例全红）。
 //   ★注入的是**真模块导出的真函数**，不是手写假桩 —— 保证「护栏确实会加到 prompt 上」这件事被真的执行到。
 import { withSubagentGuardPre } from '../../lib/subagent-prompt-guard.js'
+import { selectSubagentImplementationPre, subagentResultReceiptPre, subagentStartErrorOutcomePre, subagentDiagnosticTextPre } from '../../lib/subagent-compat.js'
 
 const source = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const start = source.indexOf('  async _runSubagentOnce(')
-const end = source.indexOf('  /** 子代理痕迹回收', start)
+const end = source.indexOf('  /** Retired compatibility shim: never moves or deletes a subagent session. */', start)
 const optionsStart = source.indexOf('function subAgentOptions(config, lane) {')
 const optionsEnd = source.indexOf('\n}', optionsStart) + 2
 const parserStart = source.indexOf('function parseAgentDefaultModelPre(text) {')
@@ -22,8 +23,6 @@ const optResolverStart = source.indexOf('function resolveSubAgentOptionsPre(')
 const optResolverEnd = source.indexOf('\n}', optResolverStart) + 2
 const adapterStart = source.indexOf('async function callSubagentStartPre(')
 const adapterEnd = source.indexOf('\n}', adapterStart) + 2
-const errorReaderStart = source.indexOf('function subagentResultErrorMessagePre(')
-const errorReaderEnd = source.indexOf('\n}', errorReaderStart) + 2
 let failed = 0
 
 async function check(name, fn) {
@@ -39,6 +38,8 @@ async function run(settings, registered = ['spawn'], config = { subagentProvider
     readSettingsTextPre: async () => settings,
     // ★R158：_runSubagentOnce 内的 prompt 护栏依赖（vm 切片之外，必须注入）
     withSubagentGuardPre,
+    // ★#604：实现选择与 RC1 终态解码已提纯到独立模块，抽取式夹具注入真函数。
+    selectSubagentImplementationPre, subagentResultReceiptPre, subagentStartErrorOutcomePre, subagentDiagnosticTextPre,
     // ★#560：_runSubagentOnce 现引用这三个模块级常量（切片之外），
     //   与 withSubagentGuardPre / callSubagentStartPre 对待方式相同：直接注入真值，不在 vm 里手写假桩。
     SUBAGENT_TIMEOUT_MIN_SECONDS: 30, SUBAGENT_TIMEOUT_MAX_SECONDS: 900, DEFAULT_SUBAGENT_TIMEOUT_SECONDS: 240,
@@ -49,7 +50,6 @@ async function run(settings, registered = ['spawn'], config = { subagentProvider
   if (parserStart >= 0) vm.runInContext(source.slice(parserStart, parserEnd), context)
   if (optResolverStart >= 0) vm.runInContext(source.slice(optResolverStart, optResolverEnd), context)
   if (adapterStart >= 0) vm.runInContext(source.slice(adapterStart, adapterEnd), context)
-  vm.runInContext(source.slice(errorReaderStart, errorReaderEnd), context)
   const engine = vm.runInContext(source.slice(optionsStart, optionsEnd) + '\nnew (class { ' + source.slice(start, end) + ' })()', context)
   Object.assign(engine, {
     config, _workbenchReady: true, _workbenchEpoch: () => 'epoch',
@@ -57,6 +57,15 @@ async function run(settings, registered = ['spawn'], config = { subagentProvider
     _workbenchParent: { session: { id: 'fixture-parent' }, ctx: { get() {} } },
     _subagents: {
       list: () => registered,
+      // The legacy list() contract cannot describe locality. This fixture marks
+      // its custom implementation as a trusted local provider through getProvider,
+      // leaving unknown legacy names to the explicit allowExternal policy tests.
+      getProvider(name) {
+        return registered.includes(name) ? {
+          name, continuable: true, inheritsParentContext: false,
+          capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true },
+        } : undefined
+      },
       async start(implementation, request) {
         calls.push({ implementation, options: request.agentOptions })
         const error = calls.length === 1 ? 'UNKNOWN_MODEL' : !registered.includes(implementation) ? 'unknown subagent implementation' : request.agentOptions?.provider !== 'valid-provider' ? 'UNKNOWN_MODEL wrong fallback provider' : ''
