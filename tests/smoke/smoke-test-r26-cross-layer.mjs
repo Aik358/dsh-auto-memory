@@ -822,7 +822,7 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 // ★P3-A1（2026-11-18）：仅 index.js 的节奏、整帧准入、账本选段和回滚接线改变本锁。
 // ★v3.4.5/#580：lib/index.js 有意新增 reasoning-effort 能力校验、结构化错误回传和零证据失败态；按本批套件 actual 重钉全文锁。
 // PR #603 (degenerate-fold): 同批重钉（口径不变 = IX，LF 归一化后的全文；用本套件自身管道复算）。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'FD27D1D8867D9C83', '2026-12-08: #601 stable event evidence/failed terminal preservation + #581 workspace scope/modal + #500 calendar undo routes; removed inherited bare CR and diff-check blank-line spaces.')
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '1DD3655F7CFD68D6', '2026-12-08: #601 stable event evidence/failed terminal preservation + #581 workspace scope/modal + #500 calendar undo routes; removed inherited bare CR and diff-check blank-line spaces.')
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
@@ -1078,7 +1078,9 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 // #582 changes pre-step recipient handling. E3c measured 1665606 normalized characters.
 // 2026-12-08 candidate (#601 + #581 + #500); suite LF-normalized IX reader actual = 1689578 (prior 1689583 minus 1 inherited bare CR and 4 trailing spaces removed).
 // PR #603 (degenerate-fold): carry 侧新增循环复读折叠（lib/degenerate-index 接线）⇒ 有意演进，按本套件自身管道重钉。
-const BASELINE_DEBT_R153_CHARS = 1690336
+// ★2026-12-13（marker-strip 接线）：1,690,336 → **1,691,023**（Δ +687）。归因：新增 lib/marker-strip.js 与 index.js 的三处接线
+//   （import + slimTranscriptPre 折叠后截断前 + L2 取样前与 pack.markerCollapsed），此外无其它改动。
+const BASELINE_DEBT_R153_CHARS = 1691023
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：
