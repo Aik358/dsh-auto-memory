@@ -821,7 +821,7 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 // ★B3-RP-AD1（2026-11-17）：生产规则出口薄适配 —— sha16 A93D2EAA39017564 -> 3D1F9F7A23738AB2;//   LF 归一化长度 1625870 -> 1629675（Δ **+3805**，同批 R153_CHARS 已按实测重钉）。//   归因（可复算，唯一漂移源 = 本次三处，全在 lib/index.js 手写区）：//     ① `import { renderRulesForTierPre } from './injection/render-rules.js'` + 3 行说明注释；//     ② 规则出口改为**纯委托** renderRulesForTierPre（typeof 兜底 + 既有路径作 else 分支，非双实现）；//     ③ 出口注释说明档位映射与维护块来源。//   判据意图不变（宿主 index.js 不得无痕漂移），按 2026-10-01 裁定复算重钉。// ★Delivery P1（2026-11-17）：本套件的 IX 管道实测从 1,635,484 增至 1,642,735 字符（+7,251）；新增 delivery-preview 路由令总数从 86 增至 87。保留 SHA16 + E3c 长度双锁。
 // ★P3-A1（2026-11-18）：仅 index.js 的节奏、整帧准入、账本选段和回滚接线改变本锁。
 // ★v3.4.5/#580：lib/index.js 有意新增 reasoning-effort 能力校验、结构化错误回传和零证据失败态；按本批套件 actual 重钉全文锁。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'EF7055A5D616C7E4', '2026-12-13: retired subagent GC, typed maintain outcomes and guarded #606 finalization; prior locks superseded by measured candidate.')
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'F96D9DDC4FF2677F', '2026-12-13: retired subagent GC, typed maintain outcomes and guarded #606 finalization; prior locks superseded by measured candidate.')
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
@@ -1084,7 +1084,7 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 //   复算命令见 docs/internal/RELEASE-3410-CANDIDATE.md
 // 2026-12-13 round-two candidate; suite LF-normalized IX reader actual = 1699276.
 // Delta is the reviewed P0 adapter/probe plus host plan-redraw, bounded continuation-fold and quiet-workbench wiring in lib/index.js.
-const BASELINE_DEBT_R153_CHARS = 1702367
+const BASELINE_DEBT_R153_CHARS = 1703555
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：
@@ -1102,7 +1102,7 @@ eq(IX.length, BASELINE_DEBT_R153_CHARS,
 //   不是本批修复引入（本批 lib/index.js 的 8 处改动全部不碰路由注册表）。
 //   核算法：HEAD(b989a5f9) 计数 = 83；workspace = 84；差 1 = 唯一新增 key 'upgrade-workspaces'。
 //   ⇒ 判据意图不变（路由总数不得无痕漂移），仅按实测重钉。
-eq(cnt(IX, "path: API[") + cnt(IX, 'path: API.'), 87, 'E4 ★路由数守恒 = 87（旧基线 86 + P1 delivery-preview 1）')
+eq(cnt(IX, "path: API[") + cnt(IX, 'path: API.'), 88, 'E4 ★路由数守恒 = 88（旧基线 86 + P1 delivery-preview 1 + #606 upgrade-cancel 1）')
 console.log('lib/client.js ' + Buffer.byteLength(SRC, 'utf8') + 'B / CRLF ' + (SRC.match(/\r\n/g) || []).length + ' / sha16 ' + createHash('sha256').update(SRC).digest('hex').slice(0, 16).toUpperCase())
 console.log('PASS ' + p + ' / FAIL ' + f)
 fails.forEach((x) => console.log('  FAIL: ' + x))

@@ -65,6 +65,28 @@
 
 **测试**：`issue606-host-plan-redraw` **14/0**。
 
+**取消入口（2026-12-14 补）**：此前 `cancelUpgradeJobPre` 在整棵 lib 内**只有定义、零调用者** —— 既无路由也无工具，用户在真实宿主里**没有任何受支持方式取消在飞整理**。已从 preview 线回移最小接线：
+
+- `API` 表 +1：`upgrade-cancel` → `/api/dsh-auto-memory/upgrade-cancel`（`lib/index.js:623`）
+- 路由 handler +1（`lib/index.js:30439`）：POST-only、loopback-only、`jobId` 缺失即 400，其余交给 `cancelUpgradeJobPre`，`ok` 走 200 否则 409
+
+**取消入口的验收**（`tests/smoke/smoke-test-issue606-cancel-http.mjs`，**9/0**）：全程**经真实注册路由**打 HTTP，不直调内部方法。
+
+| 断言 | 证据 |
+|---|---|
+| A1/A2 路由真注册且未顶掉既有条目 | `upgrade-cancel` 恰 1 条、`upgrade-status` 仍 1 条 |
+| B1 正路径 | POST ⇒ **200 `{ok:true,action:"cancel"}`**；磁盘 `phase:"cancelled"`、`cancelled:true`、有 `finishedAt`；**PLAN 与 `handoff/`（含 `archive/`）逐字节不变** |
+| C1 缺 jobId | 400 `jobId-required`，状态文件字节不变 |
+| C2 非 POST | 405，状态文件不变 |
+| C3 非 loopback | 403，状态文件不变 |
+| C4 未知 jobId | 409 `not-inflight`，PLAN 不变 |
+| C5 取消后再取消 | 409（已离在飞集），PLAN 不变 |
+| D1 取消后派生写 PLAN 被拒 | 任务离在飞集 ⇒ `task-not-current`；重新登记后 `job.cancelled` 仍使派生被 `task-cancelled` 拒绝；两次被拒 PLAN 均不变 |
+
+**变异（隔离副本，检出力）**：删掉整段 handler ⇒ **A1 报「实际注册 0 条」**且其余断言全红；只删 `API` 表那一行 ⇒ **仅 A1 红、其余仍绿**（证明断言互不掩盖）。
+
+**装置说明**：套件用 `DAM_AUDIT_ENGINE_SOURCE` 指向一份**仅多一行测试钩子**的 index.js 副本（把 `apply()` 自建的实例挂到全局），生产文件零改动；该副本与变异副本在跑完后均已删除。
+
 **变异（三组，全在私有副本上跑）**：
 
 | 变异 | 结果 | 红点 |
@@ -108,7 +130,7 @@
 | `smoke-test-i332-write-contract` | `check-write-contract.mjs` 用 `return \{ ok: false[^}]*\}` 正则，遇到 `...(saved.code ? { code } : {})` 的嵌套 `}` 提前截断 ⇒ 误报「失败返回缺 error」 | 检查器改为**花括号配平**提取（`failReturnsOf`），基线对照说明真因是判据缺陷而非产品缺陷；`30/0` |
 | `smoke-test-p3-batchb-guards` | 断言硬编码 `renameBoundedRetryPre(from, to)` 与 `writeTextAtomicPre(file, text)` 签名，未含 #606 新增的可选第三参 | 按守卫 actual 放开尾部可选参数（判据意图不变：仍需内联、不得 import 兄弟模块）；`20/0` |
 | `smoke-test-iter5-skin` | classic digest 因 #605 与 GC 死键删除后重生成而漂移 | 按套件自身管道 actual 重钉 sha256 `1e9a6665…` → `1a420427…`，并写入可复算归因；`PASS` |
-| `smoke-test-r26-cross-layer` | 登记长度/ sha16 对应更早一版 index.js | 按守卫 actual 重钉（1702367 字符 / `EF7055A5D616C7E4`），附归因；路由数**仍为 87**（未引入 preview 线的 `upgrade-cancel`）；`PASS` |
+| `smoke-test-r26-cross-layer` | 登记长度/ sha16 对应更早一版 index.js | 按守卫 actual 重钉（1702367 字符 / `EF7055A5D616C7E4`），附归因；路由数随取消入口 **87 → 88**（+1 `upgrade-cancel`）；`PASS` |
 
 ### 静态门禁
 
