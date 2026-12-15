@@ -103,6 +103,26 @@
 
 **测试**：`smoke-test-subagent-gc` **3/0**；`issue358-374-host-recovery`、`issue358-projcache-domains` 按退役契约重钉后通过。
 
+## 3.9 本机 Desktop 实机验收（2026-12-15，重启后）
+
+**安装方式**：`C:\Users\JH Z\.dsh\profiles\desktop\package.json` 的依赖由 `link:D:/dsh-auto-memory`（preview 3.4.4）改为 `link:D:/dam-release-3.4.10`；lockfile 同步后 `pnpm install --no-frozen-lockfile` → `@a9i5k4/dsh-auto-memory 3.4.10 <- D:\dam-release-3.4.10`。备份：`package.json.bak-20261215-050623`、`pnpm-lock.yaml.bak-20261215-050729`。49 个依赖缺失 0。
+
+**加载版本正面证据（不是靠「重启了」推定）**：重启（新宿主 PID，20:09:39 启动）后本会话注入的 `memory_maintain` 工具描述含候选独有措辞「明确失败、拒绝、取消或超时时不归档、不写入,并保留安全终态诊断」——该串只在候选 3.4.10 的 `lib/index.js` 存在（3.4.4 preview 与 3.4.9 基线均无）。profile 侧 `package.json` version=3.4.10、软链 Target=`D:\dam-release-3.4.10`。
+
+**行为证据**：
+
+| 项 | 重启前（3.4.4） | 重启后（3.4.10） |
+|---|---|---|
+| `consolidate: subagent returned empty text (queued for retry)` | 18 次，最后一次 2026-12-14T20:56:36Z | **0 次** |
+| `consolidate subagent start` | 有 | 无（实机调用走 `runSubagentOutcomePre(..., 'auto-memory-consolidate-logs')`） |
+| 实测 `memory_consolidate` | — | **成功返回完整正文**（非空、未截断） |
+
+**实机调用 `memory_consolidate`（12:20 许，重启后）**：返回「已固化 项目笔记 10 条、待确认用户级候选 1 条」。磁盘核对：`MEMORY.md` 23057 → **23732 字符 / 42558 B**（mtime 12:21:17），锚点 39 个，**空/过小锚点块 0**；`archive/notes-archived.md` 同步更新（12:21:10）；实机写入的 10 条落盘可读。
+
+**结论**：本机 Desktop 当前加载的是 **3.4.10** 候选，不再是 3.4.4 preview。重启后未再出现 `queued for retry`，且真实 `memory_consolidate` 经子代理成功返回。
+
+**仍属未验证 / 边界**：①本轮实机只走了手动 `memory_consolidate` 路径；**自动沉淀**（`consolidateTurn`）在本轮未产生触发，只核了日志中旧标记不再出现，未做过一次自动触发观测。②#606 的 `upgrade-cancel` 真宿主 HTTP 调用未做（受宿主鉴权限制，当前只有隔离 HTTP 套件 9/0 的证据）。③PLAN 与 state 两文件之间的进程崩溃恢复仍未验证。④「子代理不再被截断」的因果链是：3.4.4 用 `withTimeout(...,40000,'')` 硬切 → 3.4.9 改为仅诊断不打断 → 候选含该修复；本轮实机确认的新事实是「已加载候选」与「重启后 queued-for-retry 归零 + 手动整合成功」，未做跨 40 秒窗口的时延实测。
+
 ## 4. 回归结果（本候选实测，不复用旧候选记录）
 
 ### 全量回归第 1 轮（修复前基线）
