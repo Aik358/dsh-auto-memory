@@ -86,17 +86,17 @@ const lineAt = (needle, span = 12) => {
   }
 }
 
-// 15 秒心跳：五个后台任务
+// 15 秒心跳：四个后台任务（子代理痕迹 GC 已退役）
 {
   const i = INDEX.indexOf('heartbeatTimer = setInterval(')
   ok(i > 0, '心跳计时器仍在')
   if (i > 0) {
     const seg = INDEX.slice(i, i + 1600)
     ok(!/void writeHeartbeat\(\)/.test(seg), '★心跳里不再有裸 `void writeHeartbeat()`')
-    ok(!/try \{ void engine\.(subagentGcSweep|tickAutoContinue|sessionArchiveSweep|_wbRotateTick)/.test(seg), '★心跳里不再有 `try { void engine.xxx() }`（同步 try 抓不到 async 拒绝）')
+    ok(!/try \{ void engine\.(tickAutoContinue|sessionArchiveSweep|_wbRotateTick)/.test(seg), '★心跳里不再有 `try { void engine.xxx() }`（同步 try 抓不到 async 拒绝）')
     ok(/bgGuard\('heartbeat'/.test(seg), '★心跳走 bgGuard 收口')
-    ok(/bgGuard\('subagent gc'/.test(seg) && /bgGuard\('auto continue'/.test(seg) && /bgGuard\('session archive'/.test(seg) && /bgGuard\('wb rotate'/.test(seg),
-      '★心跳的四个 engine 后台任务全部走 bgGuard')
+    ok(/bgGuard\('auto continue'/.test(seg) && /bgGuard\('session archive'/.test(seg) && /bgGuard\('wb rotate'/.test(seg),
+      '★心跳的三个 engine 后台任务全部走 bgGuard，且不再调用退役 GC')
   }
   const j = INDEX.indexOf('void writeHeartbeat() // 立即心跳一次')
   ok(j < 0, '★启动时的立即心跳也不再是裸 void')
@@ -166,7 +166,7 @@ const lineAt = (needle, span = 12) => {
 
   // 三种真实会出现的失败形态（async 函数体里的 throw 一律变成拒绝，不会同步抛出）
   bgGuard('heartbeat', Promise.reject(new Error('EACCES write heartbeat')))
-  bgGuard('subagent gc', (async () => { throw new Error('gc boom') })())
+  bgGuard('session archive', (async () => { throw new Error('archive boom') })())
   bgGuard('auto continue', (async () => { await Promise.resolve(); throw new Error('late boom') })())
   // 非 Promise 返回值也必须被容忍（旧实现里 tickTime 这类同步调用混在同一行）
   bgGuard('non-promise', 42)

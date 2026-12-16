@@ -81,7 +81,7 @@ const subagents = {
   async startActivation(spec) {
     starts.push({ scenario, spec })
     if (scenario === 'http-558') {
-      return { childId: spec.childId, result: Promise.resolve({ output: [{ type: 'text', text: 'Host activation fixture' }] }) }
+      return { childId: spec.childId, result: Promise.resolve({ output: [{ type: 'text', text: 'Host activation fixture' }], stopReason: 'completed' }) }
     }
     const executor = makeAgent(spec.childId || 'host-generated-' + starts.length, wsC)
     if (scenario === 'failed-turn') {
@@ -303,7 +303,7 @@ try {
       }
     }
     user.session.header.cwd = wsB
-    finishChild({ output: [{ type: 'text', text: 'Migration test completed.' }] })
+    finishChild({ output: [{ type: 'text', text: 'Migration test completed.' }], stopReason: 'completed' })
     const done = await until(readState, current => current.phase !== 'running', 'job did not finish')
     await check(mode + ' reports done with durable evidence for each selected workspace', () => {
       assert.equal(done.phase, 'done', JSON.stringify(done))

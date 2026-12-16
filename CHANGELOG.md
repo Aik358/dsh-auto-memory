@@ -4,6 +4,45 @@ All notable changes to dsh-auto-memory.
 
 ---
 
+## [3.4.10] — 2026-12-13 · Patch: subagent settlement, limited fold, quiet workbench, PLAN finalization
+
+Baseline: public tag `v3.4.9` (`9de89105`). This patch contains only #602–#606 and the regression/adaptation changes they require. Development-branch work (delivery policy changes, workbench UI beyond #605, and other in-progress lines) is deliberately excluded.
+
+**STATUS: RELEASING — full regression gate met.** Final candidate run: **PASS 683 / FAIL 0 / TIMEOUT 0 / FLAKY 3** (685 suites, 398.6s, `--jobs=3 --timeout=180000`). The three FLAKY suites (`v4-c4-tool-description`, `context-observer`, `sidecar-watchdog`) failed only under parallel contention and each passed two consecutive single runs; they are reported separately and NOT counted as PASS. Earlier in this cycle three suites were red on any clean checkout for reasons outside the product code and are fixed here: `task31-p0p2` anchored a handler on CRLF while this repo's EOL contract is LF, `v4-h3-c1-c2-legacy` asserted lib/index.js must be pure CRLF while both baseline and candidate are pure LF, and `c4-fresh-install` needs the never-committed 82 MB C2 asset pack (now rebuildable and verifiable via `tools/build-c2-asset-pack.mjs`). See `docs/internal/RELEASE-3410-CANDIDATE.md` §0/§3.10/§4.0.
+
+### Verified locally (only what was actually run and observed)
+
+- **#602 switch guard**: an empty or missing switch id no longer increments the failure counter, overwrites the stored error, or persists state. Only a real, matching switch id is recorded (#602-A). Regression：`smoke-test-p2-delta-engine` 33/0, with an isolation mutation removing the guard failing on `#602-A1` (30/3).
+- **#602 cold start**: the Python sidecar acquires an independent per-generation startup allowance, so a slow first start (ONNX model load) is no longer reclaimed by the frame watchdog. Normal short requests still answer on their own deadline; the fix does not raise any business timeout. Regression：`smoke-test-sidecar-watchdog` 136/0 (single run; it was FLAKY in the full parallel run and passed on serial retry) and `smoke-test-m70` 92/0. Real bge-m3 cold-start timing was not measured.
+- **#603 limited fold**: only attachment-free assistant display copies are folded. The user original, attachments, and the underlying session log are unchanged; long-text budget and non-foldable paths are covered. Regression：`smoke-test-issue603-limited-fold` 8/0.
+- **#604 / memory_maintain**: typed settlement receipts are preserved, and refusal, empty body, timeout and success are distinguished. A blocked or refused run does not archive and does not write notes; retryable branches remain bounded by count and interval, and terminal refusals are not retried. `#582` still admits the delegated subagent task while suppressing settlement notices addressed to the hub itself. Regression：`smoke-test-issue604-rc1-receipts` 11/0, `smoke-test-issue604-implementation-selection` 9/0, `smoke-test-memory-maintain-typed-outcomes` 9/0, `smoke-test-issue604-rc1-native-contract` PASS on host 0.3.0-rc.2 (five source-contract properties still true; the review branch accepts rc.1 or rc.2).
+- **#605 quiet workbench**: defaults to off. When enabled it only skips the automatic initialization confirmation; it does not suppress background work and does not fabricate `visibleAt`. Only the required frontend sources changed and the bundle was regenerated (`--check --strict` SYNC-OK). Regression：`smoke-test-issue605-quiet-workbench` 7/0; `smoke-test-client-loadable` 34/0 (real factory execution).
+- **#606 PLAN finalization**: cancellation and terminal settlement share one state lock, and every rename retry re-checks task identity and cancellation state synchronously immediately before the rename call. Cancel, explicit failure and unreadable state are distinguished. Regression：`smoke-test-issue606-host-plan-redraw` 14/0; `smoke-test-issue606-cancel-http` 9/0 (real registered route over loopback HTTP in an isolated home).
+- **#606 cancel entry point**: `POST /api/dsh-auto-memory/upgrade-cancel` (loopback, `jobId` required) was added so an in-flight upgrade can actually be cancelled; before this the canceller had no caller. Route count 87→88; the host-only route whitelist and the docs counts (88 routes / 182 config keys) were updated in the review branch.
+- **GC retirement**: only the confirmed scope is removed — the subagent trace GC module and its automatic sweep. Existing user backups are untouched and compatibility entry points are retained. Regression：`smoke-test-subagent-gc` 3/0.
+
+### Still awaiting verification (not claimed fixed)
+
+- **#605 on Android / proot**: Windows test runs do not substitute for Android/proot acceptance. Not verified.
+- **#606 crash recovery**: PLAN writing and `upgrade-state.json` publishing are two separate atomic file commits, not a single transaction. Process-crash recovery between them is not verified, and no atomicity is claimed for the pair.
+- **#606 on a real Desktop host**: the cancel route was exercised only through the isolated HTTP suite and through direct engine calls; a real-host authenticated `upgrade-cancel` request was NOT performed. The manual `memory_consolidate` run and the two automatic `consolidateTurn` runs on 2026-12-15 produced real disk writes on the development machine (recorded in the report §3.9); other paths remain unverified.
+- **#602 cold-start latency**: no timing measurement across the 40-second window on the real bge-m3 int8 model; the suites use an explicit `coldStartTimeoutMs`.
+- **Host 0.3.0-rc.2**: the local Desktop host was upgraded from rc.1 to rc.2 outside this release work; only the #604 native-contract properties were re-probed on rc.2.
+
+### Release-gate verification (2026-12-16, this cycle)
+
+- Full regression on the review branch (`release/3.4.10-final-review`): **PASS 683 / FAIL 0 / TIMEOUT 0 / FLAKY 3** (685 suites, 398.6s).
+- The three FLAKY suites were each single-run twice afterwards: `v4-c4-tool-description` 1.3s/1.3s, `context-observer` 4.1s/4.2s, `sidecar-watchdog` 15.5s/15.4s (136/0) — all exit 0. Listed separately, not counted as PASS.
+- Three suites that were red on a clean checkout are fixed at their own judgement (no product-code change): see the three bullets in *Verified locally* above and `docs/internal/RELEASE-3410-CANDIDATE.md` §3.10.
+- #606 cancel path is now exercised through a real Node http server on a real socket with the handler production `apply()` registers (isolated `DSH_HOME`, synthetic PLAN): `smoke-test-issue606-realhost-cancel` **11/11**.
+
+### Verification
+
+- Full regression on this candidate: see `docs/internal/RELEASE-3410-CANDIDATE.md` §4 for the executed command, PASS/FAIL/TIMEOUT/FLAKY counts and per-suite attribution of every failure.
+- Static gates: `node --check` on `lib/index.js` and `lib/client.js`, real `import()` of the engine module (41 exports), `node tools/build-iter5-skin.mjs --check --strict` (SYNC-OK), `node tools/check-write-contract.mjs` (pass).
+- Isolation mutations were run on private copies only; the shared tree was never mutated in place, and every mutation was reverted (sha256 restored) before the final run.
+- Dry-run package rehearsal: `node tools/release.mjs 3.4.10 --dry-run` exit 0; the real publish base mtime was unchanged.
+
 ## [3.4.9] — 2026-12-08 · Migration reliability, workbench permissions, and calendar controls
 
 ### Implemented and regression-tested locally

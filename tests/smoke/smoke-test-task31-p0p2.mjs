@@ -36,8 +36,12 @@ console.log('[T31-1] P0 结构守卫（守卫，非功能证据）');
   //   task-36 在 event-detail 与 rules-list 之间插入了 upgrade-status / upgrade-snooze，
   //   用 rules-list 当终点会把新路由也纳进来 ⇒ 计数变成 4/2（假红）。
   //   ⇒ 从 iDetail 起找它自己的 handler 结束（`      },\n    },` 第一次出现）。
-  const _detailHandlerEnd = IX.indexOf('\r\n      },\r\n    },', iDetail);
-  if (_detailHandlerEnd < 0) throw new Error('event-detail handler 结束锚未找到');
+  // ★2026-12-16：锚点原来写死 CRLF；本仓 `.gitattributes` 契约是 LF（基线 v3.4.9 即纯 LF），
+  //   写死 CRLF 会让本套件在干净检出上直接抛错。改为**按行尾无关**匹配同一 handler 收尾形态，
+  //   命中的必须是同一处（`      },` 后紧接 `    },`），所以检出目标不变。
+  const _endMatch = /\n      },\n    },/.exec(IX.slice(iDetail))
+  if (!_endMatch) throw new Error('event-detail handler 结束锚未找到');
+  const _detailHandlerEnd = iDetail + _endMatch.index;
   const region = IX.slice(iList, _detailHandlerEnd + 16);
   const hits = (region.match(/resolvePaths\(undefined\)/g) || []).length;
   ok(hits === 0, '★★★T31-1b event-list+event-detail 区间内 `resolvePaths(undefined)` 命中 **0**', String(hits));

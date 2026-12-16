@@ -75,7 +75,7 @@ try {
       spawnCount++;
       return {
         childId: 'c1', messageId: 'm1', dispose: () => {},
-        result: neverResolve ? new Promise(() => {}) : Promise.resolve({ output: nextOutput }),
+        result: neverResolve ? new Promise(() => {}) : Promise.resolve({ output: nextOutput, stopReason: 'completed' }),
       };
     },
   };

@@ -19,6 +19,7 @@ import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { createHarness } from './_harness.mjs'
 import { normalizeEffortPre, estimateUpgradeCostPre } from '../../lib/upgrade-estimate.js'
+import { subagentResultErrorMessagePre } from '../../lib/subagent-compat.js'
 
 const T = createHarness('issue558-554')
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -52,16 +53,16 @@ function cutFn(src, header) {
 const normalizeEffortsSrc = cutFn(IX, 'function normalizeSubagentReasoningEffortsPre(')
 const resolveEffortsSrc = cutFn(IX, 'async function resolveSubagentReasoningEffortsPre(')
 const validateEffortSrc = cutFn(IX, 'function validateSubagentReasoningEffortPre(')
-const subagentErrorSrc = cutFn(IX, 'function subagentResultErrorMessagePre(')
 const resolveSrc = cutFn(IX, 'function resolveSubAgentOptionsPre(')
 const judgeSrc = cutFn(IX, 'function judgeUpgradeEvidencePre(')
 const subOptSrc = cutFn(IX, 'function subAgentOptions(config, lane) {')
 const whitelistSrc = (IX.match(/const SUBAGENT_EFFORT_WHITELIST = [^\n]+/) || [''])[0]
 if (!whitelistSrc) throw new Error('未找到 SUBAGENT_EFFORT_WHITELIST')
 // 把 subAgentOptions 一起喂进作用域（resolve 依赖它）
-const factoryBody = ['"use strict";', whitelistSrc, normalizeEffortsSrc, resolveEffortsSrc, validateEffortSrc, subagentErrorSrc, subOptSrc, resolveSrc, judgeSrc,
-  'return { normalizeSubagentReasoningEffortsPre, resolveSubagentReasoningEffortsPre, validateSubagentReasoningEffortPre, subagentResultErrorMessagePre, resolveSubAgentOptionsPre, judgeUpgradeEvidencePre, subAgentOptions, SUBAGENT_EFFORT_WHITELIST };'].join('\n')
+const factoryBody = ['"use strict";', whitelistSrc, normalizeEffortsSrc, resolveEffortsSrc, validateEffortSrc, subOptSrc, resolveSrc, judgeSrc,
+  'return { normalizeSubagentReasoningEffortsPre, resolveSubagentReasoningEffortsPre, validateSubagentReasoningEffortPre, resolveSubAgentOptionsPre, judgeUpgradeEvidencePre, subAgentOptions, SUBAGENT_EFFORT_WHITELIST };'].join('\n')
 const M = new Function(factoryBody)()
+M.subagentResultErrorMessagePre = subagentResultErrorMessagePre
 M.normalizeEffortPre = normalizeEffortPre
 M.estimateUpgradeCostPre = estimateUpgradeCostPre
 console.log('')
@@ -292,7 +293,7 @@ T.ok(IX.indexOf('judgeUpgradeEvidencePre(_base, _after)') >= 0, 'F-6 finish 用�
 T.ok(IX.indexOf('evidence-insufficient') >= 0, 'F-7 证据不足时写入可判读的 error')
 T.ok(IX.includes('omitReasoningEffort: _omitReasoningEffort'), 'F-8 upgrade start 将默认强度标为显式省略')
 T.ok(IX.includes('resolveSubagentReasoningEffortsPre(this._llm'), 'F-9 显式强度按后端模型能力核验')
-T.ok(IX.includes('subagentResultErrorMessagePre(result)') && IX.includes('if (reportedError) throw new Error(reportedError)'), 'F-10 已返回的结构化错误优先于正文')
+T.eq(M.subagentResultErrorMessagePre({ output: [{ type: 'text', text: 'partial must not win' }], reason: { kind: 'error', error: { code: 'UNSUPPORTED_REASONING_EFFORT', message: 'provider rejected max' } } }), 'UNSUPPORTED_REASONING_EFFORT: provider rejected max', 'F-10 已返回的结构化错误优先于正文')
 T.ok(IX.includes('error.subagentOutcome = outcome.kind') && IX.includes('return engineRef.finishUpgradeJobPre(agent, jobId, {'),
   'F-11 升级入口将执行失败送到原任务的终态提交，结算不明单独保留')
 T.eq((IX.match(/legacyScope: 'workspace'/g) || []).length, 3, 'F-12 refresh、upgrade prompt、upgrade-status 三条路径都用 workspace-local legacy scope')

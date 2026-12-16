@@ -22,7 +22,7 @@ const clientSrc = readFileSync(path.join(root, 'lib', 'client.js'), 'utf8')
 
 // 宿主独有(界面侧零引用)但**不是死端点** —— 它们有非界面的消费者,删掉会连带打断:
 //   .../activation-inbox : 契约测试与注入入口(docs/M6-CONTRACT.md,tests/smoke/smoke-test-m63/m70)
-//   .../subagent-gc          : 子代理回收 CLI(tools/subagent-gc.mjs,artifacts/VERIFY-2.2.4.md 自查步骤)
+//   .../subagent-gc          : 退役兼容端点（只回 retired，不扫描、不搬移、不清 catalog）
 const HOST_ONLY_WHITELIST = [
   '/api/dsh-auto-memory/activation-inbox',
   '/api/dsh-auto-memory/subagent-gc',
@@ -51,6 +51,11 @@ const HOST_ONLY_WHITELIST = [
   //   「合规」区块（B12 消费；在 B12 落地前暂无界面消费者，故暂列白名单）。
   //   它**不是死端点**：客户环境要求「声明 E2E / 关闭上报」时，这是唯一可被读取的明示出口。
   '/api/dsh-auto-memory/team-compliance',
+  // ★3.4.10（2026-12-15 终审）：#606 在飞升级取消入口 upgrade-cancel。
+  //   只经 loopback HTTP 调用（POST，jobId 必填）：当前无界面按钮/前端 API 键消费它，
+  //   消费者是运维/调用方与 tests/smoke/smoke-test-issue606-cancel-http.mjs。
+  //   宿主表与 handler 同源注册（lib/index.js API['upgrade-cancel']）。
+  '/api/dsh-auto-memory/upgrade-cancel',
   // ★★2026-10-26 修正（白名单语义是「**宿主独有** == 白名单」，不是「宿主新增」）：
   //   P2b 的三条通路（upgrade-status / upgrade-snooze / memory-upgrade）**前端 API 表里也有**
   //   ⇒ 它们不属于「宿主独有」⇒ **不应列入本白名单**。

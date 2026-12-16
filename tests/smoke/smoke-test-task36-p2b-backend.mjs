@@ -68,9 +68,9 @@ try {
 
   console.log('[T36-1] 路由已注册（结构守卫，非功能证据）');
   // P1 授权新增 delivery-preview；升级路由行为不变，仍数真实注册与API表。
-  ok(routes.length === 87, '★★★T36-1a 路由总数 = 87（P1新增 delivery-preview）', String(routes.length));
+  ok(routes.length === 88, '★★★T36-1a 路由总数 = 88（P1 delivery-preview + #606 upgrade-cancel）', String(routes.length));
   ok(!!stR && !!snR, '★★★T36-1b 两个路由都已注册');
-  ok(Object.keys(API_KEYS()).length === 87, '★★T36-1c API 常量表 = 87 条（P1新增 delivery-preview，与注册数一致）', String(Object.keys(API_KEYS()).length));
+  ok(Object.keys(API_KEYS()).length === 88, '★★T36-1c API 常量表 = 88 条（与注册数一致）', String(Object.keys(API_KEYS()).length));
   function API_KEYS() { const m = IX.match(/const API = \{([\s\S]*?)\n\}/); return m ? [...m[1].matchAll(/([\w'-]+):\s*'\/api/g)].reduce((a, x) => (a[x[1]] = 1, a), {}) : {} }
 
   console.log('');
@@ -236,7 +236,7 @@ try {
     fs.writeFileSync(path.join(dir, '2026-12-08.md'), '- 08:00 [kind:fact] Existing workspace log\n', 'utf8')
     fs.writeFileSync(path.join(handoff, 'PLAN.md'), '## Project\n\nStable plan fixture\n', 'utf8')
     const event = stable
-      ? { id:'evt_stable1', name:'Migrated note', summary:'Existing structured migration', outcome:'Migrated', status:'active', sections:{goal:'Existing note was represented',doing:'Imported record',deadend:'',next:''}, checkpoints:[{kind:'progress',text:'Imported legacy project note',goal:'Migrate',state:'Recorded',dead:'',next:''}], constraints:[], userPercept:[], agentTrace:[], sharedGround:[], commitments:[], createdAt:1, updatedAt:1 }
+      ? { id:'evt_57ab1e01', name:'Migrated note', summary:'Existing structured migration', outcome:'Migrated', status:'active', sections:{goal:'Existing note was represented',doing:'Imported record',deadend:'',next:''}, checkpoints:[{kind:'progress',text:'Imported legacy project note',goal:'Migrate',state:'Recorded',dead:'',next:''}], constraints:[], userPercept:[], agentTrace:[], sharedGround:[], commitments:[], createdAt:1, updatedAt:1 }
       : { id:'evt_shell1', name:'Old shell only', summary:'', outcome:'', status:'active', sections:{goal:'',doing:'',deadend:'',next:''}, checkpoints:[], constraints:[], userPercept:[], agentTrace:[], sharedGround:[], commitments:[], createdAt:1, updatedAt:1 }
     fs.writeFileSync(path.join(handoff, 'event-store.json'), JSON.stringify({ schema:'v4_event_store_v1', events:[event] }, null, 2), 'utf8')
     const sid = 't36-' + name

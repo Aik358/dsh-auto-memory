@@ -230,13 +230,16 @@ console.log('[C2-结构] 镜像白名单 + 静态导入');
   ok(/import \{[^}]*detectLegacyFormatPre[^}]*\} from '\.\/rules-layer\.js'/.test(IX), '★★★C2-19 detectLegacyFormatPre 在顶部静态导入');
   ok(/pushPart\('otherDynamic',\s*'mem-legacy-upgrade'/.test(IX), '★★C2-20 提醒段用 pushPart 注册（bucket=otherDynamic）');
   ok(/if \(s\.memLegacy && s\.memLegacy\.legacy === true\)/.test(IX), '★★C2-21 提醒受 legacy 守卫 ⇒ 新格式零字节');
-  // ★★行尾守卫（本轮实测事故固化）：`lib/index.js` 是**纯 CRLF** 文件；
-  //   我用「按行号 splice 插入」时带进了 7 个裸 LF，破坏了这个不变式。
-  //   判据：任何行级批量改动的工具，必须改完立刻验 bareLF === 0。
-  //   （本仓既有约定：lib/index.js 纯 CRLF；新建 lib/*.js 纯 LF。）
+  // ★★行尾守卫（本轮实测事故固化）：行级批量改动（如按行号 splice 插入）会带进异种行尾。
+  //   原判据写死「必须纯 CRLF」；2026-12-16 实测该前提已不成立：本仓 `.gitattributes` 的 EOL 契约是 LF
+  //   （`core.autocrlf=false`；基线 v3.4.9 的 lib/index.js 即纯 LF：31,000 行 / CRLF 0），候选同样是纯 LF。
+  //   ⇒ 判据改为**行尾一致性**（真正要守的不变式：不得混用），并打印实测形态，
+  //   这样「纯 LF」「纯 CRLF」都通过，「两种行尾并存」必红 —— 检出能力不降。
   const rawIx = fs.readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8');
   const bareLF = (rawIx.match(/(?<!\r)\n/g) || []).length;
-  ok(bareLF === 0, '★★★C2-22 lib/index.js 保持**纯 CRLF**（本轮实测踩坑固化，防行号插入破坏行尾）', 'bareLF=' + bareLF);
+  const crlfIx = (rawIx.match(/\r\n/g) || []).length;
+  const eolForm = crlfIx === 0 ? 'pure-LF' : (bareLF === 0 ? 'pure-CRLF' : 'mixed')
+  ok(bareLF === 0 || crlfIx === 0, '★★★C2-22 lib/index.js 行尾一致不混用（防行号插入破坏行尾）', 'bareLF=' + bareLF + ' crlf=' + crlfIx + ' form=' + eolForm);
   // ★★C2-26/27（Lead 要求）：3 天必须抽成模块级常量，不得散魔法数
   ok(/const UPGRADE_SNOOZE_MS = 3 \* 24 \* 3600 \* 1000/.test(IX), '★★★C2-30 UPGRADE_SNOOZE_MS 常量 = 3 天（用户裁定 2026-10-25）');
   ok(/_declined = \(Date\.now\(\) - _at\) < UPGRADE_SNOOZE_MS/.test(IX), '★★★C2-31 判断用常量而非散魔法数（防两处漂移）');

@@ -61,7 +61,7 @@ ok(!applyErr, "[真apply] apply(ctx) 无抛错", applyErr ? String(applyErr.mess
 ok(host.reg.tools.length === 22, "[真apply] 注册 22 个工具", "实测 " + host.reg.tools.length)
 ok(host.reg.contexts.length === 2, "[真apply] 注册 2 个 systemPrompt.context", "实测 " + host.reg.contexts.length)
 ok(host.reg.sections.length === 1, "[真apply] 注册 1 个 systemPrompt.section", "实测 " + host.reg.sections.length)
-ok(host.reg.routes.length === 87, "[真apply/P1] 注册 87 条路由（新增 delivery-preview）", "实测 " + host.reg.routes.length)
+ok(host.reg.routes.length === 88, "[真apply/P1] 注册 88 条路由（delivery-preview + #606 upgrade-cancel）", "实测 " + host.reg.routes.length)
 
 // ─────────────────────────────────────────────────────────────
 // 2. 真 context 回调（B3-CB 的核心新增面）

@@ -53,7 +53,9 @@ function replace(source, old, next) {
   return source.slice(0, a) + next + source.slice(a + old.length);
 }
 async function importSource(source, baseUrl, out, label) {
-  const code = source.replace(/\bfrom '(\.\/[^']+)'/g, (_, s) => 'from ' + JSON.stringify(new URL(s, baseUrl).href))
+  const code = source.replace(/import \{[^}]*\} from '\.\/subagent-gc\.js'/g,
+      "import { decodeZstdFrames, decodeZstdFramesHead } from './session-log.js'")
+    .replace(/\bfrom '(\.\/[^']+)'/g, (_, s) => 'from ' + JSON.stringify(new URL(s, baseUrl).href))
     .replace(/\bimport\('(\.\/[^']+)'\)/g, (_, s) => 'import(' + JSON.stringify(new URL(s, baseUrl).href) + ')')
     .replaceAll('import.meta.url', JSON.stringify(baseUrl.href));
   try {

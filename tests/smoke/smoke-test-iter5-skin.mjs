@@ -712,7 +712,13 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 // 2026-12-08 #581 workbench permission/manual-focus contract and #500 classic CalendarTab scope/undo controls change the handwritten classic surface; the lock remains the full LF-normalized snapshot. Actual from this suite: 1,588,439 chars / e65710e2a67254ccfdd540f02fc3034f4abb1f4e27c1e9de27140ea39079dca6.
 // 2026-12-08 #581/#500 frozen legacy L3 copy + accessible stat/filter cards changed the handwritten classic surface. Suite actual: 1,588,487 LF chars / a9f7bea14eb0c48eb45f7e19d5deadd149dbd5be05b3e519e127ca3e5c258730.
 // 2026-12-08 3.4.9 candidate fingerprint and release-note entry update only the hand-written header/settings surface. Suite actual: 1,589,179 LF chars / b014407df9f3d975f1a5252a508d63a3673bd7279d61dbbd76d98260b0294823.
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "b014407df9f3d975f1a5252a508d63a3673bd7279d61dbbd76d98260b0294823",   'Reviewed native-reference entry (LF-normalized) baseline')
+// 2026-12-13 #605 adds the default-off quiet-workbench checkbox to canonical SettingsPage; build-iter5-skin regenerates all display copies. Suite actual: 1,589,751 LF chars / 9741447d3d5e121cfeaad59a0ea16bb8b9d8bf3e065e4c52afe91491039e9756.
+// 2026-12-13 round two removes retired subagent-GC controls from canonical SettingsPage and frozen legacy source; build-iter5-skin regenerated all copies. Suite actual: 1e9a66650f0ed170b9bff703a48d65a18d09e66f3e36a936000314ea842254a4.
+// ★R203 重钉（2026-12-13 · 3.4.10 发布候选）：classicLF sha256 1e9a6665… → 1a420427…。
+//   归因（可复算，用本套件自身剥离管道取值，非手算）：生成区由 #605 静默工作台与 GC 死键删除后由
+//   build-iter5-skin 重生成（--check --strict = SYNC-OK 证明生成区与源一致），经典手写区零改动。
+//   判据意图不变（经典区不得无痕漂移）。
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "1a4204271cafb17abb3828169ae7337bdca0f8d8e0929960ea9260deefe9f49e",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。

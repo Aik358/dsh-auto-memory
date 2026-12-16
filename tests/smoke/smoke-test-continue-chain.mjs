@@ -112,7 +112,7 @@ ok(HSRC.includes("t === 'request/header'") && HSRC.includes("t === 'request/cont
   'G8 host reads request/header first, request/context only as fallback (source guard)')
 ok(HSRC.includes('data.header.config') || HSRC.includes('ev.data && ev.data.header && ev.data.header.config'),
   'G8 host reads data.header.config (source guard)')
-ok(HSRC.includes('msgs.slice(-20)') && HSRC.includes('m.text.slice(0, 700)'),
+ok(HSRC.includes('msgs.slice(-20)') && HSRC.includes('displayText.slice(0, 700)'),
   'G8 第2层加量:最近 20 条 × 700 字(改进④)')
 
 // —— G9(修A):workspaceId 归属解析 ——

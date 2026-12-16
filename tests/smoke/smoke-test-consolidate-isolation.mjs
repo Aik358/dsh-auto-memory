@@ -42,7 +42,7 @@ const subagents = {
     await new Promise((resolve) => setTimeout(resolve, 15))
     return {
       childId: 'child-' + parentCalls.length,
-      result: Promise.resolve({ output: [{ type: 'text', text: '[TOPIC] isolated\n[LOG]\n- session-specific consolidation' }] }),
+      result: Promise.resolve({ output: [{ type: 'text', text: '[TOPIC] isolated\n[LOG]\n- session-specific consolidation' }], stopReason: 'completed' }),
       dispose() {},
     }
   },
@@ -51,7 +51,7 @@ const subagents = {
     pathHits.push('start')
     parentCalls.push({ provider, parent: options.parent, model: options.agentOptions ? options.agentOptions.model : undefined, via: 'start' })
     await new Promise((resolve) => setTimeout(resolve, 15))
-    return { result: Promise.resolve({ output: [{ type: 'text', text: '[TOPIC] isolated\n[LOG]\n- session-specific consolidation' }] }) }
+    return { result: Promise.resolve({ output: [{ type: 'text', text: '[TOPIC] isolated\n[LOG]\n- session-specific consolidation' }], stopReason: 'completed' }) }
   },
 }
 const registeredTools = []

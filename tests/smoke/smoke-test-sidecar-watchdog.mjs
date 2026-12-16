@@ -20,6 +20,9 @@ import { randomBytes } from 'node:crypto'
 const SRC = resolve('lib/python-sidecar-client.js')
 if (!existsSync(SRC)) { console.error('请从仓库根运行(cwd=' + process.cwd() + ')'); process.exit(2) }
 const CLIENT = await import(new URL('file://' + SRC).href)
+// ★#602 卡 B：慢启动用真实编排入口验证「长预算索引同步走到 commit + 向量验收」。
+const HOSTMOD = await import(new URL('file://' + resolve('lib/m7-index-sync-host.js')).href)
+const createIndexSyncHostPre = HOSTMOD.createIndexSyncHostPre
 
 let pass = 0, fail = 0
 const ok = (c, name, extra) => {
@@ -65,6 +68,71 @@ writeFileSync(OKW, [
   '',
 ].join('\n'), 'utf8')
 
+/**
+ * ★#602 卡 B 夹具：假 worker 只在**本进程**回答第一帧（证明通信就绪），之后静默常驻。
+ * markerPath 非空时：首个进程回答后写 marker，后续进程从启动起完全静默（用于「击杀后重生代仍挂死」）；
+ * delayMs > 0 时延迟挂上 stdin 监听（模拟「先加载模型、后读 stdin」的慢启动）。
+ */
+function mkAnswerOnceWorker(file, markerPath, delayMs) {
+  writeFileSync(file, [
+    'import { existsSync, writeFileSync } from "node:fs"',
+    'const MARK = ' + JSON.stringify(String(markerPath || '')),
+    'let buf = ""',
+    'let answered = MARK ? existsSync(MARK) : false',
+    'const boot = () => {',
+    '  process.stdin.setEncoding("utf8")',
+    '  process.stdin.on("data", (d) => {',
+    '    buf += d',
+    '    let i',
+    '    while ((i = buf.indexOf(String.fromCharCode(10))) !== -1) {',
+    '      const line = buf.slice(0, i); buf = buf.slice(i + 1)',
+    '      if (answered) continue',
+    '      let req',
+    '      try { req = JSON.parse(line) } catch (_) { continue }',
+    '      if (!req || !req.requestId) continue',
+    '      answered = true',
+    '      if (MARK) { try { writeFileSync(MARK, "1") } catch (_) {} }',
+    '      const t = req.type',
+    '      const respType = t === "health" ? "health_result" : (t === "context_push" ? "context_ack" : "index_ack")',
+    '      process.stdout.write(JSON.stringify({ protocolVersion: "m7_wire_pre_v1", frameId: "f-" + req.requestId, requestId: req.requestId, workerEpoch: req.workerEpoch, type: respType, payload: {}, sentAt: Date.now() }) + String.fromCharCode(10))',
+    '    }',
+    '  })',
+    '}',
+    'if (' + Number(delayMs || 0) + ' > 0) setTimeout(boot, ' + Number(delayMs || 0) + '); else boot()',
+    '',
+  ].join('\n'), 'utf8')
+  return file
+}
+
+/** ★#602 卡 B 夹具：慢启动 worker —— 延迟 delayMs 后才读 stdin，之后回答**所有**帧（commit 带合法 vectors）。 */
+function mkSlowStartWorker(file, delayMs) {
+  writeFileSync(file, [
+    'const boot = () => {',
+    '  let buf = ""',
+    '  process.stdin.setEncoding("utf8")',
+    '  process.stdin.on("data", (d) => {',
+    '    buf += d',
+    '    let i',
+    '    while ((i = buf.indexOf(String.fromCharCode(10))) !== -1) {',
+    '      const line = buf.slice(0, i); buf = buf.slice(i + 1)',
+    '      let req',
+    '      try { req = JSON.parse(line) } catch (_) { continue }',
+    '      if (!req || !req.requestId) continue',
+    '      const t = req.type',
+    '      const respType = t === "health" ? "health_result" : (t === "context_push" ? "context_ack" : "index_ack")',
+    '      let payload = {}',
+    '      if (t === "index_sync_begin" || t === "index_sync_page") payload = { accepted: true }',
+    '      else if (t === "index_sync_commit") payload = { accepted: true, vectors: { "wsr_x|Workspace": {} } }',
+    '      process.stdout.write(JSON.stringify({ protocolVersion: "m7_wire_pre_v1", frameId: "f-" + req.requestId, requestId: req.requestId, workerEpoch: req.workerEpoch, type: respType, payload, sentAt: Date.now() }) + String.fromCharCode(10))',
+    '    }',
+    '  })',
+    '}',
+    'setTimeout(boot, ' + Number(delayMs || 0) + ')',
+    '',
+  ].join('\n'), 'utf8')
+  return file
+}
+
 /** 假 worker:往 stderr 写带唯一标记的 traceback 后非零退出(#108 的核心场景)。 */
 function mkCrashWorker(marker, lines) {
   const p = join(DIR, 'fake-crash-' + marker + '.mjs')
@@ -94,6 +162,8 @@ function mkClient(over = {}) {
     breakerCooldownMs: over.breakerCooldownMs === undefined ? 600 : over.breakerCooldownMs,
     breakerFailureThreshold: over.breakerFailureThreshold || 3,
     watchdogStallThreshold: over.watchdogStallThreshold === undefined ? 3 : over.watchdogStallThreshold,
+    // ★#602 卡 B：可在测试中缩短的独立启动时限（缺省走 180s）。
+    startupDeadlineMs: over.startupDeadlineMs,
   })
 }
 
@@ -161,7 +231,10 @@ console.log('\n[G2] 熔断口径:段内进度帧成功不清零 / 终态成功�
 {
   // 场景 A:超时与「begin ack 成功」交替 ⇒ 累计失败必须继续累加,第 3 次真失败即开闸。
   //   旧实现在每次 begin 成功时就清零 ⇒ consecutiveFailures 峰值恒 1、阈值不可达。
-  const c = mkClient({ scriptPath: () => HANG, watchdogStallThreshold: 99, requestTimeoutMs: 120 })
+  //   ★#602 卡 B：冷启动期超时不累计熔断 ⇒ 旧常态断言移到**已就绪阶段**（先取得一次健康回包）。
+  const A1W = mkAnswerOnceWorker(join(DIR, 'fake-g2-answers-once.mjs'), '', 0)
+  const c = mkClient({ scriptPath: () => A1W, watchdogStallThreshold: 99, requestTimeoutMs: 120 })
+  eq((await c.request('health', {}, { timeoutMs: 2000 })).ok, true, 'G2 A0 先取得通信就绪证据（首帧健康回包）')
   const r1 = await c.request('health')
   eq(r1.code, 'timeout', 'G2 A1 无响应 worker → 结构化 timeout')
   const f1 = c.debugView().breaker.consecutiveFailures
@@ -203,7 +276,8 @@ console.log('\n[G3] #108 stderr 尾部必须可见(内容有读者,不再只有�
   ok(dv.stderrTailBytes > 0, 'G3 5 stderrTailBytes 仍保留(>0)')
   eq(dv.lastStderrTailTruncated, false, 'G3 6 短输出不触发截断')
   eq(dv.stats.exits, 1, 'G3 7 exits 计 1')
-  eq(c._diagRingForTest.filter((d) => d.message.includes(marker)).length, 1, 'G3 8 ★ 同一次退出只落一条 diag(不刷屏)')
+  const exitDiags = c._diagRingForTest.filter((d) => d.message.includes(marker) && d.message.includes('—— stderr 原文 ——'))
+  eq(exitDiags.length, 1, 'G3 8 ★ 同一次退出只落一条退出诊断')
   const note = String(dv.stats.lastExitNote || '')
   ok(note.includes('第 1 代') && note.includes('code=3') && note.includes('崩溃退出'), 'G3 9 lastExitNote 是人话(代次/退出码/归因)', note)
   ok((dv.stats.exitKinds.crash || 0) >= 1, 'G3 10 exitKinds.crash 计入')
@@ -235,7 +309,10 @@ console.log('\n[G3] #108 stderr 尾部必须可见(内容有读者,不再只有�
 }
 console.log('\n[G4] #107 看门狗:连续心跳缺失达阈值 ⇒ kill + 下次请求重生(真进程实测)')
 {
-  const c = mkClient({ scriptPath: () => HANG, requestTimeoutMs: 250, watchdogStallThreshold: 3, breakerFailureThreshold: 50 })
+  // ★#602 卡 B：旧常态断言移到**已就绪阶段**；首个进程回答一帧后静默，被击杀后的重生代从启动起静默。
+  const G4W = mkAnswerOnceWorker(join(DIR, 'fake-g4-ready-then-hang.mjs'), join(DIR, 'g4-ready.marker'), 0)
+  const c = mkClient({ scriptPath: () => G4W, requestTimeoutMs: 250, watchdogStallThreshold: 3, breakerFailureThreshold: 50 })
+  eq((await c.request('health', {}, { timeoutMs: 2000 })).ok, true, 'G4 0 先取得通信就绪证据（首帧健康回包）')
   eq((await c.request('health')).code, 'timeout', 'G4 1 第 1 次心跳缺失 → timeout')
   const oldChild = c.processForTest()
   const oldPid = oldChild.pid
@@ -282,6 +359,174 @@ console.log('\n[G6] 模型友好:Python 档未启用时零进程零 IO,不作为
   ok(readFileSync(SRC, 'utf8').includes('JS 语义默认 / Python 发烧友可选'), 'G6 4 文件头写明两条线互不联动')
   await c.dispose('G6')
   eq(c.debugView().stats.starts, 0, 'G6 5 空 dispose 同样零进程')
+}
+
+// =====================================================================
+console.log('\n[G7] #602 卡 B：慢启动不误杀 + 长预算索引同步走到 commit（向量验收通过）')
+// =====================================================================
+{
+  function mkSyncSnapshot() {
+    const d = (ch) => ch.repeat(64)
+    return {
+      memoryIndexVersion: 'idx_pre_' + '1'.repeat(32),
+      sources: [{ scope: 'Workspace', sourceRef: 'workspace:a.md', sourceEpoch: 'ep-1', sourceVersion: 1, fileDigest: d('d') }],
+      records: [{ memoryId: 'mem_' + 'a'.repeat(32), anchorId: 'anchor_' + 'a'.repeat(24), scope: 'Workspace', sourceRef: 'workspace:a.md', sourceEpoch: 'ep-1', sourceVersion: 1, fileDigest: d('d'), recordDigest: d('e'), heading: null, text: 'hello world workspace record', bytes: 27 }],
+      counts: { sources: 1, records: 1, legacyConflicts: 0, rawHits: 0, kept: 0, dropped: 0 },
+      dropped: [],
+    }
+  }
+  const slow = mkSlowStartWorker(join(DIR, 'fake-slow-start.mjs'), 350)
+  const c = mkClient({ scriptPath: () => slow, requestTimeoutMs: 80, startupDeadlineMs: 5000, breakerFailureThreshold: 3, watchdogStallThreshold: 3 })
+  const shortCodes = []
+  const shortDurations = []
+  for (let i = 0; i < 3; i++) {
+    const s = Date.now()
+    const r = await c.request('health')
+    shortDurations.push(Date.now() - s)
+    shortCodes.push(r.code)
+  }
+  ok(shortCodes.every((x) => x === 'timeout'), 'G7 1 三个短请求按原截止返回 timeout', JSON.stringify(shortCodes))
+  ok(shortDurations.every((ms) => ms >= 40 && ms < 900), 'G7 2 短请求实测耗时贴近原预算(≈80ms)', JSON.stringify(shortDurations))
+  ok(c.isStarted() && !!c.processForTest(), 'G7 3 ★ 冷启动短超时后 worker 仍存活（未被看门狗击杀）')
+  eq(c.debugView().stats.watchdog.kills, 0, 'G7 4 冷启动期看门狗击杀增量 0')
+  eq(c.debugView().breaker.consecutiveFailures, 0, 'G7 5 冷启动期熔断失败增量 0')
+  eq(c.debugView().consecutiveTimeouts, 0, 'G7 6 冷启动期心跳缺失累计 0')
+  ok(c.debugView().stats.startup.coldTimeouts >= 3, 'G7 7 冷超时已单独记账（不累计熔断）', JSON.stringify(c.debugView().stats.startup))
+  const host = createIndexSyncHostPre({ engine: { config: { associativeMemoryEnabled: true, contextBridgeEnabled: true, pythonBackendEnabled: true, contextSinkMode: 'python' }, _pythonSidecar: c }, now: () => 1000 })
+  const results = await host.ensureWorkspaceIndexReady(mkSyncSnapshot(), { workspaceKey: 'D:\\proj' }, { runtimeKey: '(G7)' })
+  ok(results.length === 1 && results[0] && results[0].ready === true, 'G7 8 ★ 长预算索引同步随后走到 commit 且向量验收通过', JSON.stringify(results))
+  ok(c.debugView().stats.succeeded >= 3, 'G7 9 index_sync_begin/page/commit 均获真实应答', String(c.debugView().stats.succeeded))
+  ok(c.debugView().startup.ready === true, 'G7 10 当前代已取得通信就绪证据')
+  ok(c.debugView().startup.readyMs >= 300, 'G7 11 就绪耗时覆盖慢启动(≈350ms)', String(c.debugView().startup.readyMs))
+  eq(c.debugView().stats.watchdog.kills, 0, 'G7 12 全程零看门狗击杀')
+  eq(c.debugView().breaker.consecutiveFailures, 0, 'G7 13 全程熔断失败 0')
+  await c.dispose('G7')
+}
+
+// =====================================================================
+console.log('\n[G8] #602 卡 B：独立启动时限回收（单请求挂死、此后无新请求）')
+// =====================================================================
+{
+  const c = mkClient({ scriptPath: () => HANG, requestTimeoutMs: 80, startupDeadlineMs: 600 })
+  const t0 = Date.now()
+  eq((await c.request('health')).code, 'timeout', 'G8 1 单请求按原预算 timeout')
+  ok(Date.now() - t0 < 600, 'G8 2 返回时刻仍在启动时限内')
+  ok(await until(() => c.debugView().startup.reclaims === 1, 2500), 'G8 3 ★ 即使此后没有新请求，独立启动时限仍回收该进程一次', JSON.stringify(c.debugView().startup))
+  ok(await until(() => c.processForTest() === null, 500), 'G8 4 回收后不再持有挂死进程')
+  eq(c.debugView().stats.watchdog.kills, 0, 'G8 5 启动回收不计入看门狗击杀')
+  eq(c.debugView().breaker.consecutiveFailures, 1, 'G8 6 无挂起请求时，整代启动到期仍计一次熔断失败')
+  ok(await until(() => c.debugView().stats.exitKinds.startup >= 1, 1500), 'G8 7 退出归因记 startup（与 watchdog 分离）')
+  const n = c.debugView().startup.reclaims
+  await sleep(400)
+  eq(c.debugView().startup.reclaims, n, 'G8 8 只回收一次（不重复击杀）')
+  await c.dispose('G8')
+}
+
+// =====================================================================
+console.log('\n[G9] #602 卡 B：迟到就绪证据 / 就绪后真挂死回收 / 代际隔离')
+// =====================================================================
+{
+  // A. 短请求先超时，健康 worker 随后给出当代就绪证据 ⇒ 业务结果保持 timeout，启动回收取消
+  const slowOne = mkAnswerOnceWorker(join(DIR, 'fake-g9-slow-one.mjs'), join(DIR, 'g9-ready.marker'), 300)
+  const c = mkClient({ scriptPath: () => slowOne, requestTimeoutMs: 80, startupDeadlineMs: 2000 })
+  eq((await c.request('health')).code, 'timeout', 'G9 A1 短请求按原预算 timeout（迟到回包不改变已结算结果）')
+  ok(await until(() => c.debugView().startup.ready === true, 1500), 'G9 A2 ★ 迟到回包证明当代可通信 ⇒ 通信就绪')
+  ok(String(c.debugView().startup.readyEvidence).indexOf('frame:health_result') !== -1, 'G9 A3 就绪证据来自经协议校验的健康回包', String(c.debugView().startup.readyEvidence))
+  const pidA = c.processForTest() && c.processForTest().pid
+  await sleep(2400)
+  eq(c.debugView().startup.reclaims, 0, 'G9 A4 就绪后启动回收已取消（超过原启动时限仍不回收）')
+  eq(c.processForTest() && c.processForTest().pid, pidA, 'G9 A5 进程未被回收')
+  // B. 就绪后真挂死：按原常规阈值（3 次超时）回收
+  const codes = []
+  for (let i = 0; i < 3; i++) codes.push((await c.request('health')).code)
+  eq(codes.join(','), 'timeout,timeout,timeout', 'G9 B1 就绪后短超时仍按原预算返回')
+  ok(await until(() => c.debugView().stats.exitKinds.watchdog >= 1, 1500), 'G9 B2 ★ 就绪后真挂死按原看门狗阈值回收')
+  eq(c.debugView().stats.watchdog.kills, 1, 'G9 B3 看门狗击杀计 1')
+  eq(c.debugView().stats.watchdog.lastReason, '连续超时', 'G9 B4 击杀归因仍是连续超时')
+  eq(c.debugView().stats.startup.reclaims, 0, 'G9 B5 常规挂死不走启动回收')
+  await c.dispose('G9A')
+
+  // C. 代际隔离：每代各有独立启动时限；旧代定时器不得回收新代
+  let deadline = 1200
+  const c2 = mkClient({ scriptPath: () => HANG, requestTimeoutMs: 80, startupDeadlineMs: () => deadline })
+  eq((await c2.request('health')).code, 'timeout', 'G9 C1 第 1 代冷启动短超时按原预算返回')
+  eq(c2.debugView().startup.armed, true, 'G9 C2 第 1 代已装独立启动时限')
+  c2.restart('generation-isolation')
+  deadline = 400
+  eq((await c2.request('health')).code, 'timeout', 'G9 C3 第 2 代冷启动短超时按原预算返回')
+  const gen2 = c2.debugView().generation
+  eq(c2.debugView().startup.generation, gen2, 'G9 C4 启动时限归属当前代')
+  ok(await until(() => c2.debugView().startup.reclaims === 1, 2000), 'G9 C5 第 2 代按自己的较短时限被回收一次')
+  await sleep(1500)
+  eq(c2.debugView().startup.reclaims, 1, 'G9 C6 ★ 旧代定时器未额外回收新代（代际隔离）')
+  eq(c2.debugView().stats.watchdog.kills, 0, 'G9 C7 启动回收不计入看门狗击杀')
+  eq(c2.debugView().stats.exitKinds.startup >= 1, true, 'G9 C8 退出归因记 startup')
+  await c2.dispose('G9C')
+}
+
+console.log('\n[G10] #602 连续启动到期只按进程计数，并恢复熔断限流')
+{
+  let worker = HANG
+  const c = mkClient({ scriptPath: () => worker, requestTimeoutMs: 2000, startupDeadlineMs: 200, breakerCooldownMs: 1200 })
+  try {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const acks = await Promise.all([c.request('health'), c.request('health')])
+      eq(acks.map((r) => r.code).join(','), 'startup-reclaim,startup-reclaim', 'G10 两个挂起请求收到启动回收回执')
+      eq(c.debugView().startup.reclaims, attempt, 'G10 该代只回收一次')
+      eq(c.debugView().breaker.consecutiveFailures, attempt, 'G10 该代只计一次熔断失败')
+    }
+    const after = c.debugView()
+    eq(after.stats.failed.startupReclaim, 6, 'G10 请求级启动回收用专属统计桶')
+    eq(after.stats.failed.protocol, 0, 'G10 启动回收不写协议错误桶')
+    eq(after.watchdog.kills, 0, 'G10 启动回收归因与常态看门狗分离')
+    eq((await c.request('health')).code, 'circuit-open', 'G10 第四个请求被熔断限制')
+    eq(c.debugView().stats.starts, 3, 'G10 熔断期间不重开进程')
+    worker = OKW
+    ok(await until(() => !c.breakerOpenForTest()), 'G10 熔断冷却结束')
+    eq((await c.request('health', {}, { timeoutMs: 1500 })).ok, true, 'G10 冷却后健康 worker 可恢复服务')
+    eq(c.debugView().breaker.consecutiveFailures, 0, 'G10 健康终态重置累计失败')
+  } finally { await c.dispose('G10') }
+}
+
+console.log('\n[G11] #602 异常回包不解除启动回收')
+{
+  const c = mkClient({ scriptPath: () => HANG, requestTimeoutMs: 120, startupDeadlineMs: 600 })
+  try {
+    const pending = c.request('health')
+    const f = c._lastFrameForTest()
+    const reply = { ...f, frameId: 'g11-reply', type: 'health_result', payload: {} }
+    c._feedForTest(JSON.stringify({ ...reply, requestId: 'unsolicited' }) + '\n')
+    c._feedForTest(JSON.stringify({ ...reply, workerEpoch: 'previous-worker' }) + '\n')
+    c._feedForTest(JSON.stringify({ ...reply, type: 'index_ack' }) + '\n')
+    eq(c.debugView().stats.dropped.typeMismatch, 1, 'G11 已收到并丢弃错类型回包')
+    eq(c.debugView().startup.ready, false, 'G11 待处理请求无有效匹配，仍未就绪')
+    eq((await pending).code, 'timeout', 'G11 无匹配响应，业务请求仍按期超时')
+    c._feedForTest(JSON.stringify({ ...reply, type: 'index_ack' }) + '\n')
+    eq(c.debugView().startup.armed, true, 'G11 错类型的迟到回包不撤销启动时限')
+    ok(await until(() => c.debugView().startup.reclaims === 1, 1500), 'G11 无有效应答仍会回收该进程')
+  } finally { await c.dispose('G11') }
+}
+
+console.log('\n[G12] #602 运行中 stderr 诊断保留当次异常细节')
+{
+  const worker = join(DIR, 'fake-live-stderr.mjs')
+  const detail = 'ValueError: isolated model fixture rejected a tensor'
+  const output = ['Traceback (most recent call last):', '  /fixture/load.py', detail, ''].join('\n')
+  writeFileSync(worker, [
+    'const report = ' + JSON.stringify(output),
+    'process.stderr.write(report)',
+    'setTimeout(() => process.stderr.write(report), 80)',
+    readFileSync(OKW, 'utf8'),
+  ].join('\n'), 'utf8')
+  const c = mkClient({ scriptPath: () => worker, requestTimeoutMs: 1500 })
+  try {
+    eq((await c.request('health')).ok, true, 'G12 worker 仍能应答')
+    ok(await until(() => c.debugView().stderrTailBytes >= 2 * output.length), 'G12 已收到重复 stderr 块')
+    eq(c.debugView().stats.exits, 0, 'G12 进程退出前即可读取诊断')
+    const alerts = c.debugView().recentDiag.filter(d => d.message.includes('活着但残废'))
+    eq(alerts.length, 1, 'G12 重复的 stderr 告警在当前代去重')
+    ok(alerts.some(d => d.message.includes(detail)), 'G12 即时告警包含同一块的实际异常')
+  } finally { await c.dispose('G12') }
 }
 
 try { rmSync(DIR, { recursive: true, force: true }) } catch (_) {}

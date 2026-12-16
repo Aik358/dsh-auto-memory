@@ -21,7 +21,7 @@ function engine(dir = root) {
   const fixture = Object.create(MemoryEngine.prototype)
   Object.defineProperty(fixture, 'state', { value: {} })
   return Object.assign(fixture, {
-    config: { subagentGcEnabled: false, subagentTimeoutSeconds: 240 }, configLoaded: true,
+    config: { subagentTimeoutSeconds: 240 }, configLoaded: true,
     _inflightUpgradeJobs: new Map(), _subagentInflight: 0, _ownSubagents: new WeakSet(),
     _workbenchReady: true, _workbenchParent: user, _workbenchEpoch: () => '',
     _readWorkbench: async () => ({}), wbOwnerOf: () => 'current', _wbTokenOf: () => '',
