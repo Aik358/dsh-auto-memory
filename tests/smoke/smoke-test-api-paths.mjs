@@ -57,6 +57,10 @@ const HOST_ONLY_WHITELIST = [
   //   历史：task-36 曾把 upgrade-status/upgrade-snooze 加进来 —— 那是**误判**，
   //   它当时能绿是因为前端 API 表还没加这两个键；本轮前端接上后 A2 立刻暴露出方向反了。
   //   判据：加白名单前先问「前端到底调不调它」；调 ⇒ 不列白名单（A1 会自动覆盖）。
+  // ★#606（3.4.10）：/upgrade-cancel —— 取消**在飞**整理的独立通路（与终态结算共用 upgrade-state 锁）。
+  //   前端 API 表暂无此键（client.js 0 命中），当前消费者是宿主侧直接 POST（loopback 限定，
+  //   jobId 必填）；待前端接上「取消整理」按钮后按上述判据移出本白名单。
+  '/api/dsh-auto-memory/upgrade-cancel',
 ]
 
 function parseHostTable(src) {

@@ -172,6 +172,54 @@ function rankingToEventDedup(ranked) {
   return out
 }
 
+// 真实 BGE-M3（route B）。优先用本地 ONNX q8（transformers.js）做事件级 dense 召回；
+// 不可用时回退到 e5-small dense-only 代理并在结果里显式标注。
+async function tryLoadBgeM3() {
+  try {
+    const { createRequire } = await import('node:module')
+    const searchRoots = [ROOT, path.join(os.homedir(), '.dsh', 'profiles', 'web', 'node_modules')]
+    let req = null
+    for (const root of searchRoots) {
+      try {
+        const r = createRequire(path.join(root, 'package.json'))
+        r.resolve('@huggingface/transformers')
+        req = r
+        break
+      } catch (_) { /* next root */ }
+    }
+    if (!req) return { error: '@huggingface/transformers not resolvable from repo or web profile' }
+    const tf = req('@huggingface/transformers')
+    tf.env.cacheDir = process.env.DAM_HF_CACHE || path.join(os.homedir(), '.cache', 'dsh-bge-m3')
+    const modelId = process.env.DAM_BGE_M3_MODEL || 'onnx-community/bge-m3-ONNX'
+    const tLoad = Date.now()
+    const tokenizer = await tf.AutoTokenizer.from_pretrained(modelId)
+    const model = await tf.AutoModel.from_pretrained(modelId, { dtype: 'q8' })
+    const loadMs = Date.now() - tLoad
+    // BGE-M3 dense 表示 = CLS token（官方 FlagEmbedding 口径）+ L2 归一
+    const embed = async (texts) => {
+      const out = []
+      for (let i = 0; i < texts.length; i += 4) {
+        const batch = texts.slice(i, i + 4)
+        const inputs = tokenizer(batch, { padding: true, truncation: true, max_length: 1024 })
+        const o = await model(inputs)
+        const d = o.last_hidden_state.dims, data = o.last_hidden_state.data
+        for (let b = 0; b < d[0]; b++) {
+          const v = new Float32Array(d[2])
+          let n = 0
+          for (let k = 0; k < d[2]; k++) { v[k] = data[b * d[1] * d[2] + k]; n += v[k] * v[k] }
+          const norm = Math.sqrt(n) || 1
+          for (let k = 0; k < d[2]; k++) v[k] /= norm
+          out.push(Array.from(v))
+        }
+      }
+      return out
+    }
+    return { embed, loadMs, dim: 1024, model: modelId + ' (q8, CLS pooling)' }
+  } catch (e) {
+    return { error: String((e && e.message) || e).slice(0, 240) }
+  }
+}
+
 async function main() {
   const { events, stores } = loadRealEvents()
   if (!events.length) throw new Error('no real event-store found')
@@ -222,13 +270,31 @@ async function main() {
   for (const p of PROBES) qVecs.push(Array.from(await eng.embedQuery(p.q)))
   const queryEmbedMs = Date.now() - t
 
+  // route B：真实 BGE-M3 事件级 dense 召回（加载失败时回退 e5-small dense-only 代理）
+  const bge = await tryLoadBgeM3()
+  const bgeReady = !!bge.embed
+  let bgeEventEmbedMs = null, bgeQueryEmbedMs = null
+  let bEventVecs = eventVecs, bqVecs = qVecs
+  if (bgeReady) {
+    tEmbed = Date.now()
+    const bEventEmbed = await bge.embed(eventUnits.map((u) => u.text))
+    bgeEventEmbedMs = Date.now() - tEmbed
+    bEventVecs = {}
+    eventUnits.forEach((u, i) => { bEventVecs[u.eventId] = bEventEmbed[i] })
+    tEmbed = Date.now()
+    bqVecs = []
+    for (const p of PROBES) bqVecs.push((await bge.embed([p.q]))[0])
+    bgeQueryEmbedMs = Date.now() - tEmbed
+  }
+  const bgeQueryAvgMs = bgeReady ? +(bgeQueryEmbedMs / PROBES.length).toFixed(1) : null
+
   const routeA = [], routeB = [], routeC = [], routeCFallback = []
   for (let i = 0; i < PROBES.length; i++) {
-    const p = PROBES[i], qv = qVecs[i]
+    const p = PROBES[i], qv = qVecs[i], qvB = bqVecs[i]
     const qLex = lexQueryVec(p.q, lex)
     const aRank = baseUnits.map((u) => ({ unitId: u.id, eventId: u.eventId, title: u.title, score: cosSparse(qLex, lex.vectors.get(u.id)), shared: sharedKeywordList(qLex, lex, u.id) })).sort((x, y) => (y.score - x.score) || (x.unitId < y.unitId ? -1 : 1))
     routeA.push(rankingToEventDedup(aRank))
-    const bRank = eventUnits.map((u) => ({ unitId: u.id, eventId: u.eventId, title: u.title, score: cos(qv, eventVecs[u.eventId]), shared: null })).sort((x, y) => (y.score - x.score) || (x.unitId < y.unitId ? -1 : 1))
+    const bRank = eventUnits.map((u) => ({ unitId: u.id, eventId: u.eventId, title: u.title, score: cos(qvB, bEventVecs[u.eventId]), shared: null })).sort((x, y) => (y.score - x.score) || (x.unitId < y.unitId ? -1 : 1))
     routeB.push(bRank)
     const cRank = baseUnits.map((u) => {
       const dense = cos(qv, unitVecs[u.id]), lexical = cosSparse(qLex, lex.vectors.get(u.id))
@@ -239,7 +305,7 @@ async function main() {
   }
 
   const resA = evalRoute('A 规则/词法基线 (TF-IDF)', routeA, PROBES, lex)
-  const resB = evalRoute('B 现有语义召回代理 (事件级 dense-only e5-small)', routeB, PROBES, null)
+  const resB = evalRoute(bgeReady ? 'B 现有语义召回 (事件级 dense-only BGE-M3 q8)' : 'B 现有语义召回代理 (事件级 dense-only e5-small)', routeB, PROBES, null)
   const resC = evalRoute('C 新事件级表示 (事件+阶段 融合 0.7/0.3)', routeC, PROBES, lex)
 
   // 稳定性：重复查询嵌入与排序是否逐项一致；输入事件顺序打乱后的排序重合度
@@ -283,7 +349,9 @@ async function main() {
     environment: {
       node: process.version, platform: process.platform,
       model: modelName, modelSource: 'transformers.js e5-small q8 (真实本地模型)',
-      bgeM3: 'unavailable (Python BGE-M3 int8 sidecar not installed; route B uses existing event-level dense e5-small as proxy)',
+      bgeM3: bgeReady
+        ? { status: 'real (transformers.js ONNX q8, CLS pooling)', model: bge.model, dim: bge.dim, loadMs: bge.loadMs, eventEmbedMs: bgeEventEmbedMs, queryEmbedTotalMs: bgeQueryEmbedMs }
+        : { status: 'unavailable; route B uses event-level dense e5-small as proxy', error: bge.error },
     },
     corpus: {
       stores: stores.length, events: events.length, checkpoints: events.reduce((n, e) => n + (Array.isArray(e.checkpoints) ? e.checkpoints.length : 0), 0),
@@ -294,6 +362,7 @@ async function main() {
     latencyMs: {
       embedFirstCallAllUnits: embedPassagesMs, embedEventUnits: eventEmbedMs, queryEmbedAvg: +(queryEmbedMs / PROBES.length).toFixed(1),
       payloadCold: payloadColdMs, payloadWarmCacheHit: payloadWarmMs, payloadNoModelFallback: payloadNoModelMs,
+      bgeM3: { load: bgeReady ? bge.loadMs : null, eventEmbed: bgeEventEmbedMs, queryEmbedAvg: bgeQueryAvgMs },
       routeAQueryAvg: null, routeCQueryAvg: null,
     },
     memory: { rssBeforeBuildMB: +(rss0 / 1048576).toFixed(1), rssAfterPayloadMB: +(rss1 / 1048576).toFixed(1), rssDeltaMB: +((rss1 - rss0) / 1048576).toFixed(1), heapUsedMB: +(process.memoryUsage().heapUsed / 1048576).toFixed(1) },
@@ -333,8 +402,8 @@ async function main() {
       .sort((x, y) => (y.score - x.score) || (x.unitId < y.unitId ? -1 : 1))
   }
   const scoreB = (i) => {
-    const qv = qVecs[i]
-    return eventUnits.map((u) => ({ unitId: u.id, eventId: u.eventId, title: u.title, score: cos(qv, eventVecs[u.eventId]), shared: null }))
+    const qv = bqVecs[i]
+    return eventUnits.map((u) => ({ unitId: u.id, eventId: u.eventId, title: u.title, score: cos(qv, bEventVecs[u.eventId]), shared: null }))
       .sort((x, y) => (y.score - x.score) || (x.unitId < y.unitId ? -1 : 1))
   }
   const scoreC = (i) => {
@@ -360,7 +429,9 @@ async function main() {
   }
   summary.stability.rankingDeterministicOnRepeat = repeatStable
   summary.notes = [
-    'BGE-M3 语义召回在本机未部署（无 Python sidecar/模型），route B 以现有 JS 语义链的事件级 dense-only e5-small 作代理；BGE-M3 数值待部署后补测。',
+    bgeReady
+      ? 'route B 为真实 BGE-M3（onnx-community/bge-m3-ONNX，int8 q8，CLS pooling + L2 归一，transformers.js 本地推理）；词法路线 A 与新表示 C 仍用 e5-small 融合口径，与页面实现一致。'
+      : 'BGE-M3 加载失败（' + String(bge.error || '').slice(0, 160) + '），route B 以现有 JS 语义链的事件级 dense-only e5-small 作代理。',
     '探针为真实事件库内容手写的 17 条跨表述/阶段细节查询，相关事件集合为弱标注（含同主题多事件），route 间同口径比较。',
     'route C 统计为单元排序后按事件去重（事件层与 A/B 对齐）；页面候选卡是单元↔单元候选，口径不同，单列于 pageCandidates。',
   ]
