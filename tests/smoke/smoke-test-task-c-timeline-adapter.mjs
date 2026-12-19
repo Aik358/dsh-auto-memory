@@ -210,7 +210,7 @@ try {
     assert.equal(TIMELINE_ADAPTER_SCHEMA, 'dsh_timeline_adapter_pre_v1')
     assert.equal(TIMELINE_ADAPTER_VERSION, 'pre_v1')
     assert.equal(TIMELINE_KNOWN_BASELINE.projectionStateVersion, 9)
-    assert.ok(TIMELINE_CAPABILITY_MATRIX.length >= 12)
+    assert.ok(TIMELINE_CAPABILITY_MATRIX.length >= 15)
     const dispositions = new Set(TIMELINE_CAPABILITY_MATRIX.map((item) => item.disposition))
     assert.ok(dispositions.has('reuse') && dispositions.has('coexist') && dispositions.has('unsupported'))
     for (const item of TIMELINE_CAPABILITY_MATRIX) {
