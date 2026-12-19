@@ -1,6 +1,6 @@
 # 官方 Timeline 与 Auto Memory 的只读契约
 
-适用范围为 DSH `0.3.0-rc.1` 至 `0.3.0-rc.4` 的官方实验包，以及 Auto Memory 的 `v4_event_store_v2`。本阶段只交付[适配内核](../lib/timeline-adapter.js)和[行为测试](../tests/smoke/smoke-test-timeline-adapter.mjs)。生产界面尚未接线。白板、事件管理、语义分析始终从 Auto Memory 取数，关闭伴随卡无需迁移或恢复数据。
+适用范围为 DSH `0.3.0-rc.1` 至 `0.3.0-rc.4` 的官方实验包，以及 Auto Memory 的 `v4_event_store_v2`。当前分支已交付[适配内核](../lib/timeline-adapter.js)、[内核测试](../tests/smoke/smoke-test-timeline-adapter.mjs)以及默认关闭的[客户端只读伴随卡接线](../lib/client.js)与[接线回归测试](../tests/smoke/smoke-test-timeline-client-bridge.mjs)。白板、事件管理、语义分析始终从 Auto Memory 取数，关闭伴随卡无需迁移或恢复数据。
 
 ## 1. 官方能力与核对范围
 
@@ -60,7 +60,7 @@ Auto Memory 一侧依据 [event-store](../lib/event-store.js) 的 `EVENT_STORE_S
 
 ## 7. 只读伴随卡契约
 
-独立开关默认关闭。调用方只在明确启用时读取宿主引用，按当前会话生成卡片。以下为二期接线示例，当前版本未挂载 UI。
+独立开关（`localStorage['dam.timelineAdapter.enabled']`）默认关闭。`EventView` 只在明确启用时读取宿主 `sessions` 引用，按当前会话生成只读伴随卡，切换会话或关闭时立即退订并清空旧快照：
 
 ```js
 const result = enabled === true
@@ -108,6 +108,7 @@ const result = enabled === true
 ```sh
 node --check lib/timeline-adapter.js
 node tests/smoke/smoke-test-timeline-adapter.mjs
+node tests/smoke/smoke-test-timeline-client-bridge.mjs
 ```
 
-测试通过抛错 Proxy、属性访问计数、冻结 face 和合成 wire 数据验证禁用零接触、快照隔离、异常回退与便携文件边界。阶段一未修改客户端、生成器和事件存储入口。上述证据仅覆盖内核，尚未验证真实宿主开关、切换订阅和白板视觉交互。回退时保持禁用即可，无需数据回滚。
+测试通过抛错 Proxy、属性访问计数、冻结 face、合成 wire 数据与 VM 真渲染 `EventView` 验证了禁用零接触、默认关闭零探测、七态降级、订阅推送与切会话退订清理，以及内联块与 [lib/timeline-adapter.js](../lib/timeline-adapter.js) 逐字节一致。尚未验证在真实升级至 DSH `0.3.0-rc.1+` 的线上桌面宿主中开启实验包后的端到端联调（隔离靶场与 VM 已模拟全态）。回退时保持默认关闭即可，无需数据回滚。

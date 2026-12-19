@@ -28,7 +28,7 @@ import {
   estimateUpgradeTotalsPre, estimateUpgradeSecondsPre, opencodeUsableCharsPre,
 } from "../../lib/upgrade-estimate.js"
 
-const SRC = readFileSync(new URL("../../lib/client.js", import.meta.url), "utf8")
+const SRC = readFileSync(new URL("../../lib/client.js", import.meta.url), "utf8").replace(/\r\n/g, "\n")
 let pass = 0, fail = 0
 const ok = (cond, msg) => { if (cond) { pass++; console.log("  ok   - " + msg) } else { fail++; console.log("  FAIL - " + msg) } }
 const eq = (a, b, msg) => { const good = String(a) === String(b); ok(good, msg + (good ? "" : "（实测 " + String(a) + " ≠ 期望 " + String(b) + "）")) }
