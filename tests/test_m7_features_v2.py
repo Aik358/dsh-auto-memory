@@ -168,6 +168,27 @@ class TestRuleSemantics(unittest.TestCase):
             v2.infer_recall_intent = old_infer
         return out
 
+    def test_snapshot_carries_dense_and_containment_raw_values(self):
+        # 2026-12-19: the returned feature snapshot is what worker_semantic_v1's fv2
+        # activation builder reads to compose the emit reason (dense=%.2f). It used to
+        # carry only derived fields, so the reason reported dense=0.00 even when the dense
+        # arm scored 0.68. The snapshot must now report the raw inputs it decided on.
+        # Reporting contract only: decisions are unchanged (covered by the rule tests).
+        out = self.decide(intent=0.90, containment=0.20, dense_top=0.6839, margin=0.0461)
+        snap = out['features']
+        self.assertIn('denseTop', snap)
+        self.assertAlmostEqual(snap['denseTop'], 0.6839, places=6)
+        self.assertIn('containment', snap)
+        self.assertAlmostEqual(snap['containment'], 0.20, places=6)
+        self.assertIn('margin', snap)
+        self.assertAlmostEqual(snap['margin'], 0.0461, places=6)
+
+    def test_snapshot_reports_zero_dense_honestly(self):
+        # Negative direction: a genuinely empty dense arm must still read 0.00 -- the fix
+        # must not fabricate a score where none was computed.
+        out = self.decide(intent=0.90, containment=0.0, dense_top=0.0, margin=0.0, hit=False)
+        self.assertEqual(out['features']['denseTop'], 0.0)
+
     def test_explicit_restatement_with_question_is_not_echo_vetoed(self):
         # high containment + statement-ish would be echo in proactive lane,
         # but explicit lane must not veto on echoRisk alone

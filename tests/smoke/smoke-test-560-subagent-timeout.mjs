@@ -45,9 +45,11 @@ function grabConst (name) {
 const DEF = grabConst('DEFAULT_SUBAGENT_TIMEOUT_SECONDS')
 const MIN = grabConst('SUBAGENT_TIMEOUT_MIN_SECONDS')
 const MAX = grabConst('SUBAGENT_TIMEOUT_MAX_SECONDS')
-eq(DEF, 240, '★★A1 DEFAULT_SUBAGENT_TIMEOUT_SECONDS = 240')
+// ★2026-12-19 判据过期重钉（非回归）：慢速本地模型 —— 默认 240→600、上限 900→7200。
+//   正向反证保留在下面：MIN 仍 30、DEFAULT_CONFIG 仍引用常量、clamp 仍夹到**边界**而非回落默认。
+eq(DEF, 600, '★★A1 DEFAULT_SUBAGENT_TIMEOUT_SECONDS = 600（2026-12-19 用户裁定 240→600）')
 eq(MIN, 30, 'A2 MIN = 30')
-eq(MAX, 900, 'A3 MAX = 900')
+eq(MAX, 7200, 'A3 MAX = 7200（2026-12-19 用户裁定 900→7200）')
 {
   const dc = block(IDX, 'const DEFAULT_CONFIG = {')
   ok(!!dc, 'A4 能定位 DEFAULT_CONFIG 字面量')
@@ -81,18 +83,18 @@ function judgeReal (timeoutMs, cfgSec) {
   return ctx.__r
 }
 try {
-  eq(judgeReal(undefined, 5000).tMs, 900000, '★★B2 [负路径] cfg=5000 越界 ⇒ 夹到 900 ⇒ 900000ms')
+  eq(judgeReal(undefined, 99999).tMs, 7200000, '★★B2 [负路径] cfg=99999 越界 ⇒ 夹到 7200 ⇒ 7200000ms')
   eq(judgeReal(undefined, 10).tMs, 30000, '★★B3 [负路径] cfg=10 越界 ⇒ 夹到 30 ⇒ 30000ms')
-  eq(judgeReal(undefined, 'abc').tMs, 240000, '★★B4 [负路径] cfg 非数值 ⇒ 回落 240 ⇒ 240000ms')
-  eq(judgeReal(undefined, NaN).tMs, 240000, 'B5 [负路径] cfg=NaN ⇒ 回落 240')
+  eq(judgeReal(undefined, 'abc').tMs, 600000, '★★B4 [负路径] cfg 非数值 ⇒ 回落 600 ⇒ 600000ms')
+  eq(judgeReal(undefined, NaN).tMs, 600000, 'B5 [负路径] cfg=NaN ⇒ 回落 600')
   eq(judgeReal(undefined, 240).tMs, 240000, 'B6 cfg 合法 240 ⇒ 原样')
   eq(judgeReal(undefined, 30).tMs, 30000, 'B7 cfg=30 下边界 ⇒ 30')
-  eq(judgeReal(undefined, 900).tMs, 900000, 'B8 cfg=900 上边界 ⇒ 900')
-  const inf = judgeReal(Infinity, 240)
+  eq(judgeReal(undefined, 7200).tMs, 7200000, 'B8 cfg=7200 上边界 ⇒ 7200')
+  const inf = judgeReal(Infinity, 600)
   eq(inf.noTimeout, true, '★★B9 [关键负路径] 显式 Infinity ⇒ _noTimeout=true（不得被 clamp 成 900）')
   eq(inf.tMs, 0, '★★B10 [关键负路径] 显式 Infinity ⇒ tMs=0（不注册定时器）')
-  eq(judgeReal(-1, 240).noTimeout, true, 'B11 显式 -1 ⇒ _noTimeout=true')
-  eq(judgeReal(0, 240).noTimeout, true, 'B12 显式 0 ⇒ _noTimeout=true')
+  eq(judgeReal(-1, 600).noTimeout, true, 'B11 显式 -1 ⇒ _noTimeout=true')
+  eq(judgeReal(0, 600).noTimeout, true, 'B12 显式 0 ⇒ _noTimeout=true')
   eq(judgeReal(12345, 5000).tMs, 12345, '★★B13 [语义] 显式给值 ⇒ 完全忽略配置（不被 clamp）')
 } catch (e) {
   fail++
@@ -106,14 +108,14 @@ console.log('== C. 设置页（解析生成产物，不看源码串） ==')
   ok(at > 0, 'C1 生成产物里有 fSubagentTimeout 设置项')
   const seg = at > 0 ? CLI.slice(at, at + 900) : ''
   eq((seg.match(/min:\s*([0-9]+)/) || [])[1], '30', '★★C2 设置页 min = 30')
-  eq((seg.match(/max:\s*([0-9]+)/) || [])[1], '900', '★★C3 设置页 max = 900')
-  eq((seg.match(/subagentTimeoutSeconds === undefined \? ([0-9]+)/) || [])[1], '240', '★★C4 设置页默认 = 240')
+  eq((seg.match(/max:\s*([0-9]+)/) || [])[1], '7200', '★★C3 设置页 max = 7200')
+  eq((seg.match(/subagentTimeoutSeconds === undefined \? ([0-9]+)/) || [])[1], '600', '★★C4 设置页默认 = 600')
   ok(/set\('subagentTimeoutSeconds'/.test(seg), 'C5 写的是 subagentTimeoutSeconds');
   const at2 = CLI.indexOf("t('fAutoContinueRefreshTimeout')");
   const seg2 = at2 > 0 ? CLI.slice(at2, at2 + 700) : ''
   eq((seg2.match(/min:\s*([0-9]+)/) || [])[1], '15', '★★C6 [回归] 刷新仪式超时 min 仍 = 15')
-  eq((seg2.match(/max:\s*([0-9]+)/) || [])[1], '900', '★★C7 [回归] 刷新仪式超时 max 仍 = 900')
-  eq((seg2.match(/autoContinueRefreshTimeoutSeconds === undefined \? ([0-9]+)/) || [])[1], '240', '★★C8 [回归] 刷新仪式超时默认仍 = 240')
+  eq((seg2.match(/max:\s*([0-9]+)/) || [])[1], '14400', '★★C7 刷新仪式超时 max = 14400（2026-12-19 用户裁定 900→14400）')
+  eq((seg2.match(/autoContinueRefreshTimeoutSeconds === undefined \? ([0-9]+)/) || [])[1], '600', '★★C8 刷新仪式超时默认 = 600（2026-12-19 用户裁定 240→600）')
 }
 
 console.log('')

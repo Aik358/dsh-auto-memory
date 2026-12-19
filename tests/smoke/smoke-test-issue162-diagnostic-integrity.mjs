@@ -464,7 +464,9 @@ test('real memory_note callback confirms the completed note write and safely rep
   host.resolvePaths = async () => ({ notesPath: notes })
   host.ensureBudget = async () => ({ ok: true })
   host.applyNoteStatusPre = async () => { throw secretError() }
-  const result = await callback({ content: 'New conclusion', action: 'replace', retract: [memoryId] }, {}, undefined, host,
+  // ★2026-12-19：kind 现在是必填参数（且工具内有第二道闸）——本夹具直接调回调体绕过 schema，
+  //   故必须显式传 kind，否则会被守卫拒绝、测不到「状态异常时回执仍如实」这条真判据。
+  const result = await callback({ kind: 'note', content: 'New conclusion', action: 'replace', retract: [memoryId] }, {}, undefined, host,
     (content) => ({ ok: true, clean: content }), () => false, () => '', recordDiagnosticErrorPre)
   assert.equal(await fsp.readFile(notes, 'utf8'), 'New conclusion')
   assert.match(result, /笔记写入已完成，但状态变更未确认/)

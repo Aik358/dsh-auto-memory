@@ -275,7 +275,7 @@
 
 ## 9 · 已定事项（原「待确认」已全部由作者裁定）
 
-1. 中转站：`https://api.dshapi.icu/register?aff=HJU27P7JL39N`
+1. 中转站：`https://api1.dshapi.icu/register?aff=HJU27P7JL39N`
 2. 交流群：`https://qm.qq.com/q/EZbLCv7tEA`（第 3 页「加群私信我，申请迁移专项额度」按钮）
 3. 默认思考强度：**中**；低档保留但标「不推荐（可能不遵守格式约束）」；高档可选
 4. 只检测不整理模式：**做**（第 1 页入口 + §3.8）

@@ -718,7 +718,13 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 //   归因（可复算，用本套件自身剥离管道取值，非手算）：生成区由 #605 静默工作台与 GC 死键删除后由
 //   build-iter5-skin 重生成（--check --strict = SYNC-OK 证明生成区与源一致），经典手写区零改动。
 //   判据意图不变（经典区不得无痕漂移）。
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "1a4204271cafb17abb3828169ae7337bdca0f8d8e0929960ea9260deefe9f49e",   'Reviewed native-reference entry (LF-normalized) baseline')
+// ★★2026-12-19 慢速本地模型超时设置重钉（有意演进，值取本套件自身剥离管道 actual）：
+//   sha256 1a420427… → 49ca8ca1…。归因（可复算）：经典设置页三行数字输入框的区间/默认/夹取上调 ——
+//   ① refresh 15–900/240 → 15–14400/600；② subagent 30–900/240 → 30–7200/600；
+//   ③ probe 10–300/60 → 10–3600/120；④ 三处 zh/en 提示文案同步改写（含慢模型建议与「可适当调大」措辞）。
+//   全部落在**生成源** `skins/legacy/iter5-325.js.frozen` 与手写区文案，生成区由 build-iter5-skin 重生成；
+//   `--check` = SYNC-OK 证明生成区与源一致 ⇒ 有意演进，非意外污染。判据意图不变（经典区不得无痕漂移）。
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "49ca8ca19b497515e0d68e636c5dd6cf5744a8247d87c22372780ac9eaabd896",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。

@@ -94,7 +94,7 @@ const extractMarkerIds = (text) => (String(text).match(/mem_[0-9a-f]{32}/g) || [
   if (text.includes('<!-- memory:')) throw new Error('disabled mode must not write markers')
   if (!/- \d{2}:\d{2} M3B3 关闭态回归条目/.test(text)) throw new Error('disabled log format drifted: ' + JSON.stringify(text))
   globalThis.__logPath = logPath
-  const rn = await tool('memory_note').execute({ content: 'M3B3 关闭态笔记', action: 'append' }, { agent })
+  const rn = await tool('memory_note').execute({ kind: 'note', content: 'M3B3 关闭态笔记', action: 'append' }, { agent })
   const notesPath = extractPath(rn, '已更新项目笔记:')
   if (readFileSync(notesPath, 'utf8').includes('<!-- memory:')) throw new Error('disabled notes must not have markers')
   globalThis.__notesPath = notesPath
@@ -141,10 +141,10 @@ const extractMarkerIds = (text) => (String(text).match(/mem_[0-9a-f]{32}/g) || [
 {
   const notesPath = globalThis.__notesPath
   // E2 的笔记写于关闭态(无 marker);先在开启态追加一次,使文档进入 anchored 世界
-  await tool('memory_note').execute({ content: 'M3B3 开启态笔记前置条目', action: 'append' }, { agent })
+  await tool('memory_note').execute({ kind: 'note', content: 'M3B3 开启态笔记前置条目', action: 'append' }, { agent })
   const beforeIds = extractMarkerIds(readFileSync(notesPath, 'utf8'))
   if (!beforeIds.length) throw new Error('notes must be anchored before replace')
-  await tool('memory_note').execute({ content: 'M3B3 整篇替换后的全新内容', action: 'replace' }, { agent })
+  await tool('memory_note').execute({ kind: 'note', content: 'M3B3 整篇替换后的全新内容', action: 'replace' }, { agent })
   const after = readFileSync(notesPath, 'utf8')
   for (const oldId of beforeIds) {
     if (after.includes(oldId)) throw new Error('omitted id must be removed: ' + oldId)
