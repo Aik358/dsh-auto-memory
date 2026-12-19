@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DSH Timeline × Auto Memory · 只读并置原型</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1c2430; --muted: #5d6a7a; --line: #dde3ea;
+    --accent: #2f6fed; --ok-bg: #e8f5ec; --ok-ink: #1c6b35; --warn-bg: #fff4df; --warn-ink: #8a5a00;
+    --bad-bg: #fdeaea; --bad-ink: #9b2222; --chip: #eef2f8; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 14px rgba(16,24,40,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11161d; --panel: #1a212b; --ink: #e6edf6; --muted: #9aa8b8; --line: #2c3644;
+      --accent: #6ea0ff; --ok-bg: #12301f; --ok-ink: #8fe0aa; --warn-bg: #3a2c10; --warn-ink: #ffd27a;
+      --bad-bg: #3b1a1a; --bad-ink: #ff9c9c; --chip: #232c38; --shadow: 0 1px 2px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; }
+  header.top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge { padding: 2px 9px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+  .badge.readonly { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .badge.ok { background: var(--ok-bg); color: var(--ok-ink); border-color: transparent; }
+  .badge.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: transparent; }
+  .badge.bad { background: var(--bad-bg); color: var(--bad-ink); border-color: transparent; }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin-bottom: 16px; }
+  .meta .cell { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; box-shadow: var(--shadow); }
+  .meta .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  .meta .v { font-size: 13px; margin-top: 2px; word-break: break-all; }
+  .columns { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); gap: 16px; align-items: start; }
+  @media (max-width: 920px) { .columns { grid-template-columns: 1fr; } }
+  section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); overflow: hidden; margin-bottom: 16px; }
+  .panel-head { padding: 11px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .panel-head h2 { font-size: 14px; margin: 0; font-weight: 650; }
+  .panel-body { padding: 12px 14px; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .tree { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .tree-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .tree-title { font-weight: 620; font-size: 14px; }
+  .tree-id { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--muted); }
+  .bar { height: 7px; border-radius: 99px; background: var(--chip); overflow: hidden; margin: 8px 0 10px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+  .task { border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; margin-top: 6px; cursor: pointer; }
+  .task:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .task-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .task-title { font-weight: 560; }
+  .task-meta { color: var(--muted); font-size: 12px; margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .task-detail { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13px; }
+  .task.open .task-detail { display: block; }
+  .kv { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 4px 10px; }
+  .kv dt { color: var(--muted); font-size: 12px; }
+  .kv dd { margin: 0; word-break: break-word; }
+  .status { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+  .status.done { background: var(--ok-bg); color: var(--ok-ink); }
+  .status.active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  .status.paused, .status.blocked { background: var(--warn-bg); color: var(--warn-ink); }
+  .status.retired { opacity: .7; }
+  .event { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .event-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .event-name { font-weight: 620; }
+  .event-id { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--muted); }
+  .quad { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+  .quad .q { background: var(--chip); border-radius: 6px; padding: 5px 8px; font-size: 12px; }
+  .quad .q b { display: block; font-weight: 600; color: var(--muted); font-size: 11px; margin-bottom: 1px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  table.matrix { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.matrix th, table.matrix td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  table.matrix th { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  table.matrix tr:last-child td { border-bottom: none; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; }
+  .evidence { display: block; color: var(--muted); margin-top: 2px; word-break: break-all; }
+  .fallbacks { margin: 0; padding-left: 18px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 8px; line-height: 1.7; }
+  details.matrix-wrap summary { cursor: pointer; padding: 11px 14px; font-weight: 650; font-size: 14px; }
+  details.matrix-wrap[open] summary { border-bottom: 1px solid var(--line); }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .toolbar input[type="search"] { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; width: 190px; }
+  .toolbar label { color: var(--muted); font-size: 12px; display: flex; gap: 4px; align-items: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>DSH 官方 Timeline × Auto Memory · 只读并置原型</h1>
+      <div class="sub">Phase 1 最小只读适配视图（离线单页原型，不替换生产界面，不写入任何数据）</div>
+    </div>
+    <div class="badges" id="badges"></div>
+  </header>
+
+  <div class="meta" id="meta"></div>
+
+  <div class="columns">
+    <div>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>官方 Timeline 只读投影</h2>
+          <span class="sub" id="official-sub"></span>
+        </div>
+        <div class="panel-body" id="official-body"></div>
+      </section>
+    </div>
+    <div>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Auto Memory 事件库只读摘要</h2>
+          <span class="sub" id="events-sub"></span>
+        </div>
+        <div class="panel-body" id="events-body"></div>
+      </section>
+      <section class="panel" id="fallback-panel">
+        <div class="panel-head"><h2>回退与告警</h2><span class="sub" id="warn-sub"></span></div>
+        <div class="panel-body" id="fallback-body"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="panel">
+    <details class="matrix-wrap" open>
+      <summary>Auto Memory 能力映射矩阵（可复用 / 可并置 / 无法适配）</summary>
+      <table class="matrix">
+        <thead><tr><th style="width:112px">分类</th><th style="width:26%">Auto Memory 能力</th><th>适配结论与原因</th><th style="width:28%">源码 / 接口证据</th></tr></thead>
+        <tbody id="matrix-body"></tbody>
+      </table>
+    </details>
+  </section>
+
+  <footer>
+    本页由 <code>docs/timeline-adapter/prototype-ui/build-prototype.mjs</code> 从真实宿主 Timeline 插件 + 真实 live Session + 真实 Auto Memory 事件库联调快照生成；
+    数据只读，不新增路由、不改生产客户端、不改写事件/检查点/来源数据。开关：<code>timelineAdapterEnabled</code>（默认 false）；
+    服务端只读入口：<code>GET /api/dsh-auto-memory/state?timelineAdapter=1&amp;sessionId=&lt;sid&gt;</code>。
+  </footer>
+</div>
+
+<script id="snapshot" type="application/json">/*__SNAPSHOT_JSON__*/</script>
+<script>
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("snapshot").textContent);
+  var adapter = DATA.adapter;
+  var view = adapter.officialTimeline && adapter.officialTimeline.view;
+  var events = adapter.autoMemoryEvents;
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+  function badge(text, cls) { return el("span", "badge" + (cls ? " " + cls : ""), text); }
+  function fmtTime(ms) {
+    if (typeof ms !== "number" || !isFinite(ms) || ms <= 0) return "—";
+    try { return new Date(ms).toLocaleString("zh-CN", { hour12: false }); } catch (e) { return String(ms); }
+  }
+  var DISP = { reuse: ["可复用", "ok"], coexist: ["可并置", "warn"], unsupported: ["无法适配", "bad"] };
+
+  // badges
+  var badges = document.getElementById("badges");
+  badges.appendChild(badge("只读 readOnly=true", "readonly"));
+  badges.appendChild(badge("开关 enabled=" + adapter.enabled, adapter.enabled ? "ok" : "warn"));
+  badges.appendChild(badge("官方 Timeline：" + adapter.status.officialTimeline, adapter.status.officialTimeline === "ready" ? "ok" : "warn"));
+  badges.appendChild(badge("事件库：" + adapter.status.autoMemoryEvents, adapter.status.autoMemoryEvents === "ready" ? "ok" : (adapter.status.autoMemoryEvents === "empty" ? "warn" : "bad")));
+
+  // meta
+  var meta = document.getElementById("meta");
+  [
+    ["schema", adapter.schema + " · " + adapter.adapterVersion],
+    ["sessionId", adapter.sessionId || "—"],
+    ["generatedAt", fmtTime(adapter.generatedAt)],
+    ["capturedAt", fmtTime(DATA.capturedAt)],
+    ["官方投影", adapter.coexistence.timelineTreeCount + " 树 · " + adapter.coexistence.timelineTaskCount + " 任务 · " + adapter.coexistence.timelineReportCount + " 报告 · " + adapter.coexistence.timelineAnnotationCount + " 批注"],
+    ["事件库", adapter.coexistence.eventCount + " 事件（readOnly，writes=" + adapter.writes + "）"]
+  ].forEach(function (pair) {
+    var cell = el("div", "cell");
+    cell.appendChild(el("div", "k", pair[0]));
+    cell.appendChild(el("div", "v", pair[1]));
+    meta.appendChild(cell);
+  });
+
+  // official
+  var officialBody = document.getElementById("official-body");
+  var officialSub = document.getElementById("official-sub");
+  if (!view) {
+    officialSub.textContent = adapter.officialTimeline.reason || "不可用";
+    officialBody.appendChild(el("div", "empty", adapter.officialTimeline.message || "官方 Timeline 投影不可用，Auto Memory 事件摘要仍独立展示。"));
+  } else {
+    officialSub.textContent = "activeTreeId=" + (view.activeTreeId || "—");
+    if (!view.trees.length) officialBody.appendChild(el("div", "empty", "官方 Timeline 暂无任务树（空数据）。"));
+    view.trees.forEach(function (tree) {
+      var box = el("div", "tree");
+      var head = el("div", "tree-head");
+      head.appendChild(el("div", "tree-title", tree.title || "(无标题任务树)"));
+      head.appendChild(el("div", "tree-id", tree.id));
+      box.appendChild(head);
+      if (tree.description) box.appendChild(el("div", "sub", tree.description));
+
+      var total = 0, done = 0;
+      tree.tasks.forEach(function (t) {
+        if (t.done && t.done.length === 2) { done += Math.max(0, t.done[0]); total += Math.max(1, t.done[1]); }
+        else if (t.status === "done") { done += 1; total += 1; } else { total += 1; }
+      });
+      var pct = total > 0 ? Math.round(done / total * 100) : 0;
+      var bar = el("div", "bar"); var fill = el("i"); fill.style.width = pct + "%"; bar.appendChild(fill); box.appendChild(bar);
+      box.appendChild(el("div", "sub", "任务 " + tree.tasks.length + " · 进度近似 " + pct + "%（仅展示计算，不回写） · createdAt " + fmtTime(tree.createdAt)));
+
+      tree.tasks.forEach(function (task) {
+        var card = el("div", "task");
+        var row = el("div", "task-head");
+        row.appendChild(el("span", "status " + task.status, task.status));
+        row.appendChild(el("span", "task-title", task.title || task.id));
+        var metaRow = el("span", "task-meta");
+        if (task.priority) metaRow.appendChild(el("span", null, "优先级 " + task.priority));
+        if (task.done) metaRow.appendChild(el("span", null, "完成 " + task.done[0] + "/" + task.done[1]));
+        metaRow.appendChild(el("span", null, "id=" + task.id));
+        row.appendChild(metaRow);
+        card.appendChild(row);
+        if (task.note) card.appendChild(el("div", "sub", task.note));
+        var detail = el("div", "task-detail");
+        var dl = el("dl", "kv");
+        [
+          ["status", task.status + (task.statusHint ? "（提示 " + task.statusHint + "）" : "")],
+          ["mode", task.mode || "—"],
+          ["done", task.done ? "[" + task.done[0] + ", " + task.done[1] + "]" : "—"],
+          ["timeShare", task.timeShare === null ? "—" : String(task.timeShare)],
+          ["remaining", task.remaining === null ? "—" : String(task.remaining)],
+          ["parent", task.parent || "—"],
+          ["updatedAt", fmtTime(task.updatedAt)],
+          ["details", task.details || "—"],
+          ["history", task.historyCount + " 条修订（展示 " + task.history.length + " 条）"]
+        ].forEach(function (p) { dl.appendChild(el("dt", null, p[0])); dl.appendChild(el("dd", null, p[1])); });
+        detail.appendChild(dl);
+        card.appendChild(detail);
+        card.addEventListener("click", function () { card.classList.toggle("open"); });
+        box.appendChild(card);
+      });
+      officialBody.appendChild(box);
+    });
+
+    if (view.reports.length) {
+      var repTitle = el("div", "sub", "周期报告（" + view.reports.length + "）");
+      repTitle.style.margin = "10px 0 4px";
+      officialBody.appendChild(repTitle);
+      view.reports.forEach(function (r) {
+        var card = el("div", "event");
+        var h = el("div", "event-head");
+        h.appendChild(el("span", "status " + (r.source === "model" ? "done" : "paused"), r.source));
+        h.appendChild(el("span", "event-name", "report level " + (r.level === null ? "—" : r.level)));
+        h.appendChild(el("span", "event-id", r.id));
+        card.appendChild(h);
+        card.appendChild(el("div", "sub", "区间 " + fmtTime(r.start) + " → " + fmtTime(r.end) + " · policy " + (r.policy || "—") + " · toolCount " + (r.toolCount === null ? "—" : r.toolCount) + " · covered " + (r.covered === null ? "—" : r.covered)));
+        if (r.summary) {
+          var q = el("div", "quad");
+          [["progress", r.summary.progress], ["uncertainties", r.summary.uncertainties], ["userActions", r.summary.userActions]].forEach(function (pair) {
+            var cell = el("div", "q");
+            cell.appendChild(el("b", null, pair[0]));
+            cell.appendChild(document.createTextNode(pair[1].length ? pair[1].join("；") : "—"));
+            q.appendChild(cell);
+          });
+          card.appendChild(q);
+        }
+        officialBody.appendChild(card);
+      });
+    }
+    if (view.annotations.length) {
+      var annTitle = el("div", "sub", "批注 / 讨论（" + view.annotations.length + "）");
+      annTitle.style.margin = "10px 0 4px";
+      officialBody.appendChild(annTitle);
+      view.annotations.forEach(function (a) {
+        var card = el("div", "event");
+        var h = el("div", "event-head");
+        h.appendChild(el("span", "event-name", "批注"));
+        h.appendChild(el("span", "event-id", a.id));
+        h.appendChild(el("span", "sub", "目标 " + a.target.kind + (a.target.task ? " / " + a.target.task : (a.target.tree ? " / " + a.target.tree : ""))));
+        card.appendChild(h);
+        card.appendChild(el("div", null, a.text || ""));
+        card.appendChild(el("div", "sub", fmtTime(a.createdAt)));
+        officialBody.appendChild(card);
+      });
+    }
+    if (view.error) {
+      var errBox = el("div", "badge bad", "Timeline view.error: " + view.error);
+      errBox.style.marginTop = "8px";
+      officialBody.appendChild(errBox);
+    }
+  }
+
+  // events
+  var eventsBody = document.getElementById("events-body");
+  var eventsSub = document.getElementById("events-sub");
+  eventsSub.textContent = events.ok
+    ? ("total " + events.total + " · returned " + events.returned + (events.truncated ? " · truncated" : "") + " · skipped " + events.skipped)
+    : (events.reason || "unavailable");
+  if (!events.ok) {
+    eventsBody.appendChild(el("div", "empty", events.message || "事件库不可用。"));
+  } else if (!events.events.length) {
+    eventsBody.appendChild(el("div", "empty", events.message || "暂无事件（空数据）。"));
+  } else {
+    var toolbar = el("div", "toolbar");
+    var search = el("input");
+    search.type = "search"; search.placeholder = "筛选事件名称 / 内容";
+    var check = el("input"); check.type = "checkbox";
+    var label = el("label"); label.appendChild(check); label.appendChild(document.createTextNode("只看 active"));
+    toolbar.appendChild(search); toolbar.appendChild(label);
+    eventsBody.appendChild(toolbar);
+    var list = el("div");
+    eventsBody.appendChild(list);
+    function renderEvents() {
+      list.textContent = "";
+      var q = search.value.trim().toLowerCase();
+      var onlyActive = check.checked;
+      var shown = 0;
+      events.events.forEach(function (ev) {
+        if (onlyActive && ev.status !== "active") return;
+        var blob = (ev.name + " " + ev.summary + " " + ev.sections.goal + " " + ev.sections.next).toLowerCase();
+        if (q && blob.indexOf(q) < 0) return;
+        shown++;
+        var card = el("div", "event");
+        var h = el("div", "event-head");
+        h.appendChild(el("span", "status " + (ev.status === "closed" ? "done" : ev.status), ev.status));
+        h.appendChild(el("span", "event-name", ev.name || "(未命名事件)"));
+        h.appendChild(el("span", "event-id", ev.id));
+        card.appendChild(h);
+        card.appendChild(el("div", "sub", "kind " + ev.kind + " · confidence " + ev.confidence + " · 检查点 " + ev.checkpointCount + " · 成员 " + ev.membersCount + " · 产出 " + ev.outcomesCount));
+        if (ev.summary) card.appendChild(el("div", null, ev.summary));
+        var quad = el("div", "quad");
+        [["goal", ev.sections.goal], ["doing", ev.sections.doing], ["deadend", ev.sections.deadend], ["next", ev.sections.next]].forEach(function (pair) {
+          var cell = el("div", "q");
+          cell.appendChild(el("b", null, pair[0]));
+          cell.appendChild(document.createTextNode(pair[1] || "—"));
+          quad.appendChild(cell);
+        });
+        card.appendChild(quad);
+        if (ev.latestCheckpoint) {
+          card.appendChild(el("div", "sub", "最新检查点 " + fmtTime(ev.latestCheckpoint.at) + " · kind " + (ev.latestCheckpoint.kind || "—")));
+          var d = el("dl", "kv");
+          [["goal", ev.latestCheckpoint.goal], ["state", ev.latestCheckpoint.state], ["dead", ev.latestCheckpoint.dead], ["next", ev.latestCheckpoint.next], ["text", ev.latestCheckpoint.text]].forEach(function (p) {
+            dl.appendChild(el("dt", null, p[0])); dl.appendChild(el("dd", null, p[1] || "—"));
+          });
+          card.appendChild(dl);
+        }
+        card.appendChild(el("div", "sub", "mappingHint：timelineStatusHint=" + ev.mappingHint.timelineStatusHint + " · equivalentToTimelineTask=false（只读提示，不写回 Timeline）"));
+        list.appendChild(card);
+      });
+      if (!shown) list.appendChild(el("div", "empty", "筛选后无匹配事件。"));
+    }
+    search.addEventListener("input", renderEvents);
+    check.addEventListener("change", renderEvents);
+    renderEvents();
+  }
+
+  // fallback
+  var fallbackBody = document.getElementById("fallback-body");
+  var fallbacks = adapter.fallbacks || [];
+  var warnings = adapter.warnings || [];
+  document.getElementById("warn-sub").textContent = "fallbacks " + fallbacks.length + " · warnings " + warnings.length;
+  if (!fallbacks.length && !warnings.length) {
+    fallbackBody.appendChild(el("div", "empty", "无回退与告警：官方 Timeline 与 Auto Memory 事件库均就绪。"));
+  } else {
+    var ul = el("ul", "fallbacks");
+    fallbacks.forEach(function (f) {
+      ul.appendChild(el("li", null, "[" + f.scope + "/" + f.code + "] " + (f.message || "")));
+    });
+    warnings.slice(0, 50).forEach(function (w) {
+      ul.appendChild(el("li", null, "warning: " + w));
+    });
+    fallbackBody.appendChild(ul);
+  }
+
+  // matrix
+  var matrixBody = document.getElementById("matrix-body");
+  (adapter.capabilityMatrix || []).forEach(function (row) {
+    var tr = el("tr");
+    var t0 = el("td");
+    var meta = DISP[row.disposition] || [row.disposition, ""];
+    t0.appendChild(badge(meta[0], meta[1]));
+    tr.appendChild(t0);
+    tr.appendChild(el("td", null, row.capability));
+    tr.appendChild(el("td", null, row.reason));
+    var tdE = el("td");
+    (row.evidence || []).forEach(function (e) {
+      var c = el("code", "evidence", e);
+      tdE.appendChild(c);
+    });
+    tr.appendChild(tdE);
+    matrixBody.appendChild(tr);
+  });
+})();
+</script>
+</body>
+</html>
