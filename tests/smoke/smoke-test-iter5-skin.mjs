@@ -724,7 +724,12 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 //   ③ probe 10–300/60 → 10–3600/120；④ 三处 zh/en 提示文案同步改写（含慢模型建议与「可适当调大」措辞）。
 //   全部落在**生成源** `skins/legacy/iter5-325.js.frozen` 与手写区文案，生成区由 build-iter5-skin 重生成；
 //   `--check` = SYNC-OK 证明生成区与源一致 ⇒ 有意演进，非意外污染。判据意图不变（经典区不得无痕漂移）。
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "49ca8ca19b497515e0d68e636c5dd6cf5744a8247d87c22372780ac9eaabd896",   'Reviewed native-reference entry (LF-normalized) baseline')
+// ★★2026-12-20 任务 B（3.5 第一阶段 · 事件语义分析独立页签）重钉（有意演进，值取本套件自身剥离管道 actual）：
+//   sha256 49ca8ca1… → c6e5be27…。归因（可复算）：手写区新增 `EventSemanticView` 独立组件区
+//   （位于 ITER5-GENERATED:END / dam-skin:end 之后、MemoryPageView 之前）与 `conversation.view` 的
+//   `auto-memory-pre-semantic` 页签注册；未改生成区（build-iter5-skin --check = SYNC-OK 证明生成区与源一致），
+//   未触碰 EventView / EV4 生成区（gen-ev4-blocks --check 通过）。判据意图不变（经典区不得无痕漂移）。
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c6e5be27294c9f984e8a7af943d8fc20316283c10baed907acedc29dae73a842",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。
