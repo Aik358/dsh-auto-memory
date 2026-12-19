@@ -1,0 +1,556 @@
+{
+  "capturedAt": 1797694464979,
+  "adapter": {
+    "schema": "dsh_timeline_adapter_pre_v1",
+    "adapterVersion": "pre_v1",
+    "readOnly": true,
+    "writes": 0,
+    "generatedAt": 1797694464961,
+    "sessionId": "timeline-0.9575421729736395",
+    "capabilityMatrix": [
+      {
+        "id": "official-view-readonly",
+        "capability": "官方 Timeline 任务树/进度/报告/讨论只读投影",
+        "disposition": "reuse",
+        "reason": "宿主 ctx.timeline.stateOf(session).view 是现成的只读投影视图；适配器直接读取并归一化，不重算官方进度、不修改原始状态。",
+        "evidence": [
+          "deepseek-harness/packages/experimental/timeline/src/storage.ts#TimelineStorage.stateOf",
+          "deepseek-harness/packages/experimental/timeline/src/projection.ts#createProjection/viewSchema"
+        ]
+      },
+      {
+        "id": "event-readonly-side-by-side",
+        "capability": "事件库只读摘要（事件/检查点/四段/来源计数）",
+        "disposition": "coexist",
+        "reason": "事件头、checkpoints 四段与 events 列表可只读并置到适配视图；不写入官方 Timeline，也不把 Timeline 数据写回 Auto Memory。",
+        "evidence": [
+          "dsh-auto-memory/lib/event-store.js#EVENT_TOP_FIELDS/validateEventPre",
+          "dsh-auto-memory/lib/event-write.js#appendCheckpointPre",
+          "dsh-auto-memory/lib/timeline-adapter.js#readAutoMemoryEventsPre"
+        ]
+      },
+      {
+        "id": "event-to-timeline-task-ids-status",
+        "capability": "事件 ID/状态机/生命周期迁移为 Timeline 任务树",
+        "disposition": "unsupported",
+        "reason": "ID 体系不同（evt_<8hex> vs host 分配 tree-/report-/note- 与 agent 指定 task id）；状态机不同（active/paused/closed vs pending/active/paused/blocked/done/retired）；且官方 Timeline 写入需 live Session + durable persistence 并会追加 plugin:timeline/* 到 Session log，违反只读优先。",
+        "evidence": [
+          "dsh-auto-memory/lib/event-store.js#newEventIdPre/EVENT_STATUSES/validateEventPre",
+          "deepseek-harness/packages/experimental/timeline/src/records.ts#newId/taskStateSchema.statuses",
+          "deepseek-harness/packages/experimental/timeline/src/storage.ts#TimelineStorage.append/available"
+        ]
+      },
+      {
+        "id": "checkpoint-quad-side-by-side",
+        "capability": "检查点四段（goal/state/dead/next）与事件四段（goal/doing/deadend/next）",
+        "disposition": "coexist",
+        "reason": "文案语义相近，可只读并置展示（附 statusHint 提示）；但与 Timeline Task（title/description/note/details/history/done/timeShare/priority）字段不等价，不伪装为官方任务字段。",
+        "evidence": [
+          "dsh-auto-memory/lib/event-store.js#CHECKPOINT_QUAD_FIELDS",
+          "deepseek-harness/packages/experimental/timeline/src/records.ts#taskStateSchema/taskRevisionSchema"
+        ]
+      },
+      {
+        "id": "whiteboard-kanban-side-by-side",
+        "capability": "白板看板（PLAN.md 投影 / 白板画布 / 事件卡片）",
+        "disposition": "coexist",
+        "reason": "保持 Auto Memory 独立页面与投影写路径不变；只读适配视图可与其并置展示官方任务树/报告摘要，不替换、不改写 PLAN.md/卡片锚点。",
+        "evidence": [
+          "dsh-auto-memory/lib/plan-render.js#renderPlan",
+          "dsh-auto-memory/lib/wb-contract.js#parseWhiteboardPre",
+          "dsh-auto-memory/lib/client.js#conversation.view auto-memory-pre-kanban"
+        ]
+      },
+      {
+        "id": "handoff-ledger-vs-interval-reports",
+        "capability": "交接账本/历史交接 → 官方 Timeline 定时报告（IntervalReport）",
+        "disposition": "unsupported",
+        "reason": "Timeline 报告需要 policy/level/children/coverage/contextSeq/summary{progress,uncertainties,userActions}，由独立调度器调用模型生成并写 plugin:timeline/report；与 Auto Memory 交接账本的四段文本/检查点语义及零额外模型调用边界不同，不能直接迁移或互相替代。",
+        "evidence": [
+          "deepseek-harness/packages/experimental/timeline/src/records.ts#reportSchema",
+          "deepseek-harness/packages/experimental/timeline/src/reports.ts#installReports",
+          "dsh-auto-memory/lib/event-write.js#appendHandoffCheckpointPre"
+        ]
+      },
+      {
+        "id": "event-attribution-regroup",
+        "capability": "事件归属建议/异常提醒/语义化事件重整/审计",
+        "disposition": "unsupported",
+        "reason": "官方 Timeline 只有任务修订 history、timeline/priority 事件与 owner RPC；没有事件归属、来源审计或语义重整扩展点，无法在不硬造接口的前提下接入。",
+        "evidence": [
+          "dsh-auto-memory/lib/event-attribution/index.js",
+          "dsh-auto-memory/lib/event-regroup.js",
+          "deepseek-harness/packages/experimental/timeline/src/storage.ts#timeline/priority"
+        ]
+      },
+      {
+        "id": "semantic-analysis-recall",
+        "capability": "语义分析/语义检索/嵌入/召回融合（JS/Python sidecar）",
+        "disposition": "unsupported",
+        "reason": "官方 Timeline 不提供语义检索/嵌入/激活判定扩展点（模型可见工具仅任务/报告/讨论相关）；该能力域保持 Auto Memory 自研，不依赖 Timeline。",
+        "evidence": [
+          "dsh-auto-memory/lib/semantic-js.js#createJsSemanticEnginePre",
+          "dsh-auto-memory/lib/semantic-decide.js#decideActivation",
+          "deepseek-harness/packages/experimental/timeline/src/tools.ts#installTools"
+        ]
+      },
+      {
+        "id": "three-layer-memory-consolidation",
+        "capability": "三层记忆写入/自动沉淀/反思/蒸馏/注入召回",
+        "disposition": "unsupported",
+        "reason": "官方 Timeline 持久化只覆盖 Session log 的 plugin:timeline/* 记录；没有用户级/项目级/日志 Markdown 记忆、反思、蒸馏与上下文注入扩展点。Auto Memory 保留自研链路。",
+        "evidence": [
+          "dsh-auto-memory/lib/index.js#renderMemoryStatic/renderMemoryDynamic",
+          "dsh-auto-memory/lib/memory-writer.js#MemoryDocumentStore",
+          "deepseek-harness/packages/experimental/timeline/src/records.ts#TimelineRecordMap"
+        ]
+      },
+      {
+        "id": "procedural-skills",
+        "capability": "技能库/过程记忆（procedure 生命周期）",
+        "disposition": "unsupported",
+        "reason": "Timeline 任务树不是可复用技能/流程模型（无 procedure 身份、successCriteria、跨会话采用统计）；无法适配，保留 procedure-store。",
+        "evidence": [
+          "dsh-auto-memory/lib/procedure-store.js#ProceduralStore",
+          "deepseek-harness/packages/experimental/timeline/src/records.ts#TimelineView"
+        ]
+      },
+      {
+        "id": "team-external-migration",
+        "capability": "团队协作、外部记忆继承、迁移/升级导入导出",
+        "disposition": "unsupported",
+        "reason": "Timeline 的 checkpoint 只覆盖 dsh-timeline-tree v1（title/description/tasks/discussions/metadata），不含团队元数据/外部工具会话/迁移包，也没有团队同步扩展点。",
+        "evidence": [
+          "dsh-auto-memory/lib/team-sync.js",
+          "dsh-auto-memory/lib/upgrade-apply.js",
+          "deepseek-harness/packages/experimental/timeline/src/checkpoint.ts#Checkpoint.fromString/toJson"
+        ]
+      },
+      {
+        "id": "timeline-external-injection",
+        "capability": "把 Auto Memory 事件作为官方 Timeline 任务/报告的外部数据源写入",
+        "disposition": "unsupported",
+        "reason": "官方 Timeline 未提供第三方事件源注入/适配扩展点：写入只通过 timeline_* agent 工具（timeline_tasks 等）、owner-only RPC /timeline(edit) 或内部 ctx.timeline.append；timeline/installation 是安装归属判定事件、timeline/priority 是通知事件，均非数据注入扩展点；且写入会改 Session log，违反「只读优先」。",
+        "evidence": [
+          "deepseek-harness/packages/experimental/timeline/src/tools.ts#installTools",
+          "deepseek-harness/packages/experimental/timeline/src/storage.ts#TimelineStorage.edit",
+          "deepseek-harness/packages/experimental/timeline/src/delegation.ts#planningOwner/installDelegation"
+        ]
+      },
+      {
+        "id": "official-checkpoint-import-export",
+        "capability": "官方 Timeline checkpoint 导入导出（/timeline @file）承接 Auto Memory 数据",
+        "disposition": "unsupported",
+        "reason": "dsh-timeline-tree v1 只含 title/description/elapsedMs/tasks/discussions/metadata，无事件/检查点四段/percept/来源/语义/团队字段；导入会在当前 Session 写入 plugin:timeline/import + import-ready 并可能触发 continuation，违反只读优先。",
+        "evidence": [
+          "deepseek-harness/packages/experimental/timeline/src/checkpoint.ts#Checkpoint.fromString/toJson",
+          "deepseek-harness/packages/experimental/timeline/src/command.ts#installCommand",
+          "deepseek-harness/packages/experimental/timeline/src/storage.ts#TimelineStorage.transfer"
+        ]
+      },
+      {
+        "id": "timeline-discussion-control",
+        "capability": "官方讨论/暂停继续控制/优先级 ↔ Auto Memory 事件状态",
+        "disposition": "unsupported",
+        "reason": "Actor 与入口不同：Timeline 讨论/control/priority 由 owner RPC 或 agent 工具写入，target 是 tree/task/report；Auto Memory 事件状态由事件库写路径维护；无双向映射扩展点，只读视图可显示 annotations 但不等价。",
+        "evidence": [
+          "deepseek-harness/packages/experimental/timeline/src/storage.ts#TimelineStorage.edit/control",
+          "deepseek-harness/packages/experimental/timeline/src/protocol.ts#editRequestSchema",
+          "dsh-auto-memory/lib/event-store.js#eventStorePre.set/append"
+        ]
+      },
+      {
+        "id": "guidance-reminders-delegation",
+        "capability": "官方系统提示词规划指引/提醒/委派工具屏蔽",
+        "disposition": "unsupported",
+        "reason": "Timeline guidance/reminders/delegation 注入规划指引、迭代提醒与 worker 工具屏蔽，会改变模型上下文/前缀缓存并与 Auto Memory 自有注入/委派流程独立；不能互相替代，仅在只读视图中读取结果。",
+        "evidence": [
+          "deepseek-harness/packages/experimental/timeline/src/guidance.ts#installGuidance",
+          "deepseek-harness/packages/experimental/timeline/src/reminders.ts#installReminders",
+          "deepseek-harness/packages/experimental/timeline/src/delegation.ts#installDelegation"
+        ]
+      }
+    ],
+    "ok": true,
+    "enabled": true,
+    "status": {
+      "officialTimeline": "ready",
+      "autoMemoryEvents": "ready"
+    },
+    "reason": null,
+    "message": null,
+    "officialTimeline": {
+      "available": true,
+      "compatible": true,
+      "reason": null,
+      "message": null,
+      "sessionId": "timeline-0.9575421729736395",
+      "baseline": {
+        "packageVersion": "0.3.0-rc.4",
+        "projectionStateVersion": 9,
+        "recordVersion": 1,
+        "checkpointFormat": "dsh-timeline-tree",
+        "checkpointVersion": 1
+      },
+      "view": {
+        "trees": [
+          {
+            "id": "tree-130a017e38c506d3",
+            "title": "任务 C 真实宿主验证",
+            "description": "",
+            "createdAt": 1797694464690,
+            "lastTaskUpdate": 1797694464752,
+            "taskCount": 3,
+            "tasks": [
+              {
+                "id": "survey",
+                "parent": null,
+                "title": "契约测绘",
+                "description": "",
+                "status": "done",
+                "done": [
+                  1,
+                  1
+                ],
+                "timeShare": 1,
+                "remaining": 0,
+                "mode": "serial",
+                "note": "已确认契约",
+                "details": "",
+                "priority": null,
+                "createdAt": 1797694464752,
+                "updatedAt": 1797694464752,
+                "historyCount": 1,
+                "history": [
+                  {
+                    "at": 1797694464752,
+                    "title": "契约测绘",
+                    "status": "done",
+                    "note": "已确认契约",
+                    "progress": 1,
+                    "previousProgress": null
+                  }
+                ]
+              },
+              {
+                "id": "proto",
+                "parent": null,
+                "title": "只读原型",
+                "description": "",
+                "status": "active",
+                "done": [
+                  0,
+                  2
+                ],
+                "timeShare": 1,
+                "remaining": null,
+                "mode": "serial",
+                "note": "联调中",
+                "details": "",
+                "priority": "P0",
+                "createdAt": 1797694464752,
+                "updatedAt": 1797694464818,
+                "historyCount": 2,
+                "history": [
+                  {
+                    "at": 1797694464752,
+                    "title": "只读原型",
+                    "status": "active",
+                    "note": "联调中",
+                    "progress": 0,
+                    "previousProgress": null
+                  },
+                  {
+                    "at": 1797694464818,
+                    "title": "只读原型",
+                    "status": "active",
+                    "note": "联调中",
+                    "progress": 0,
+                    "previousProgress": 0
+                  }
+                ]
+              },
+              {
+                "id": "verify",
+                "parent": null,
+                "title": "真实宿主验证",
+                "description": "",
+                "status": "pending",
+                "done": [
+                  0,
+                  1
+                ],
+                "timeShare": 1,
+                "remaining": null,
+                "mode": "serial",
+                "note": "待开始",
+                "details": "",
+                "priority": null,
+                "createdAt": 1797694464752,
+                "updatedAt": 1797694464752,
+                "historyCount": 1,
+                "history": [
+                  {
+                    "at": 1797694464752,
+                    "title": "真实宿主验证",
+                    "status": "pending",
+                    "note": "待开始",
+                    "progress": 0,
+                    "previousProgress": null
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "reports": [],
+        "annotations": [
+          {
+            "id": "note-0123456789abcdef",
+            "target": {
+              "kind": "task",
+              "tree": "tree-130a017e38c506d3",
+              "task": "proto"
+            },
+            "text": "只读适配验证批注",
+            "createdAt": 1797694464790,
+            "reply": null
+          }
+        ],
+        "activeTreeId": "tree-130a017e38c506d3",
+        "error": null
+      },
+      "warnings": [],
+      "dropped": {
+        "trees": 0,
+        "tasks": 0,
+        "reports": 0,
+        "annotations": 0
+      },
+      "fallback": null
+    },
+    "autoMemoryEvents": {
+      "ok": true,
+      "exists": true,
+      "source": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\task-c-real-store-I3dodp\\event-store.json",
+      "schema": "v4_event_store_v2",
+      "total": 2,
+      "storedTotal": 2,
+      "returned": 2,
+      "truncated": false,
+      "skipped": 0,
+      "events": [
+        {
+          "id": "evt_7fee8209",
+          "name": "任务 C 真实宿主联调事件",
+          "summary": "真实事件库数据",
+          "status": "active",
+          "outcome": null,
+          "pausedReason": null,
+          "kind": "ledger",
+          "confidence": "unknown",
+          "createdAt": 1797694464867,
+          "updatedAt": 1797694464900,
+          "startMs": 1797600000000,
+          "endMs": 1797603600000,
+          "sections": {
+            "goal": "联调只读适配",
+            "doing": "调用真实 Timeline 插件",
+            "deadend": "",
+            "next": "核对只读不变量"
+          },
+          "checkpointCount": 1,
+          "latestCheckpoint": {
+            "at": 1797601800000,
+            "kind": "log",
+            "text": "真实宿主联调检查点",
+            "goal": "G1",
+            "state": "S1",
+            "dead": "",
+            "next": "N1"
+          },
+          "membersCount": 1,
+          "outcomesCount": 0,
+          "mappingHint": {
+            "readOnly": true,
+            "timelineStatusHint": "active",
+            "equivalentToTimelineTask": false
+          }
+        },
+        {
+          "id": "evt_9deabeca",
+          "name": "第二个事件（暂停）",
+          "summary": "保持并置独立",
+          "status": "active",
+          "outcome": null,
+          "pausedReason": null,
+          "kind": "project",
+          "confidence": "unknown",
+          "createdAt": 1797694464928,
+          "updatedAt": 1797694464928,
+          "startMs": 1797601000000,
+          "endMs": 0,
+          "sections": {
+            "goal": "独立可用",
+            "doing": "未改写",
+            "deadend": "",
+            "next": "验证"
+          },
+          "checkpointCount": 0,
+          "latestCheckpoint": null,
+          "membersCount": 0,
+          "outcomesCount": 0,
+          "mappingHint": {
+            "readOnly": true,
+            "timelineStatusHint": "active",
+            "equivalentToTimelineTask": false
+          }
+        }
+      ],
+      "warnings": [],
+      "reason": null,
+      "message": null,
+      "fallback": null
+    },
+    "coexistence": {
+      "mode": "side-by-side-readonly",
+      "ready": true,
+      "timelineTreeCount": 1,
+      "timelineTaskCount": 3,
+      "timelineReportCount": 0,
+      "timelineAnnotationCount": 1,
+      "eventCount": 2,
+      "note": "只读并置：官方 Timeline 数据与 Auto Memory 事件摘要并列展示；不建立写入映射，不改写双方任何源数据。"
+    },
+    "fallbacks": [],
+    "warnings": []
+  },
+  "officialView": {
+    "trees": [
+      {
+        "id": "tree-130a017e38c506d3",
+        "title": "任务 C 真实宿主验证",
+        "description": "",
+        "createdAt": 1797694464690,
+        "lastTaskUpdate": 1797694464752,
+        "taskCount": 3,
+        "tasks": [
+          {
+            "id": "survey",
+            "parent": null,
+            "title": "契约测绘",
+            "description": "",
+            "status": "done",
+            "done": [
+              1,
+              1
+            ],
+            "timeShare": 1,
+            "remaining": 0,
+            "mode": "serial",
+            "note": "已确认契约",
+            "details": "",
+            "priority": null,
+            "createdAt": 1797694464752,
+            "updatedAt": 1797694464752,
+            "historyCount": 1,
+            "history": [
+              {
+                "at": 1797694464752,
+                "title": "契约测绘",
+                "status": "done",
+                "note": "已确认契约",
+                "progress": 1,
+                "previousProgress": null
+              }
+            ]
+          },
+          {
+            "id": "proto",
+            "parent": null,
+            "title": "只读原型",
+            "description": "",
+            "status": "active",
+            "done": [
+              0,
+              2
+            ],
+            "timeShare": 1,
+            "remaining": null,
+            "mode": "serial",
+            "note": "联调中",
+            "details": "",
+            "priority": "P0",
+            "createdAt": 1797694464752,
+            "updatedAt": 1797694464818,
+            "historyCount": 2,
+            "history": [
+              {
+                "at": 1797694464752,
+                "title": "只读原型",
+                "status": "active",
+                "note": "联调中",
+                "progress": 0,
+                "previousProgress": null
+              },
+              {
+                "at": 1797694464818,
+                "title": "只读原型",
+                "status": "active",
+                "note": "联调中",
+                "progress": 0,
+                "previousProgress": 0
+              }
+            ]
+          },
+          {
+            "id": "verify",
+            "parent": null,
+            "title": "真实宿主验证",
+            "description": "",
+            "status": "pending",
+            "done": [
+              0,
+              1
+            ],
+            "timeShare": 1,
+            "remaining": null,
+            "mode": "serial",
+            "note": "待开始",
+            "details": "",
+            "priority": null,
+            "createdAt": 1797694464752,
+            "updatedAt": 1797694464752,
+            "historyCount": 1,
+            "history": [
+              {
+                "at": 1797694464752,
+                "title": "真实宿主验证",
+                "status": "pending",
+                "note": "待开始",
+                "progress": 0,
+                "previousProgress": null
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "reports": [],
+    "annotations": [
+      {
+        "id": "note-0123456789abcdef",
+        "target": {
+          "kind": "task",
+          "tree": "tree-130a017e38c506d3",
+          "task": "proto"
+        },
+        "text": "只读适配验证批注",
+        "createdAt": 1797694464790,
+        "reply": null
+      }
+    ],
+    "activeTreeId": "tree-130a017e38c506d3",
+    "error": null
+  }
+}

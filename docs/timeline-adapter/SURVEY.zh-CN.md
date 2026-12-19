@@ -13,8 +13,9 @@
 - **可直接复用的只有一件事**：宿主 `ctx.timeline.stateOf(session).view` 的只读投影（`TimelineView`）。它足够稳定、只读、不改数据。
 - **可并置展示的有 3 类**：Auto Memory 事件库只读摘要、事件四段/检查点四段的只读近似展示、白板看板（PLAN/白板画布/事件卡片）独立页面并列。
 - **其余能力均无法适配**：事件/状态生命周期迁移、交接账本映射为 IntervalReport、事件归属/语义重整/审计、语义分析/检索/嵌入/激活判定、三层记忆/自动沉淀/反思/蒸馏/注入、技能库、团队协作/外部记忆/迁移、把 Auto Memory 当官方 Timeline 的外部数据源写入、官方 checkpoint 导入导出、官方讨论/控制/提醒链路。原因主要是：数据模型/ID/状态机不同、写入需 live Session + durable persistence 且会改 Session log、官方没有第三方事件源注入/扩展点、语义/成本/需求域不同。证据见 §4、§6。
-- **第一阶段原型**：纯只读模块 `lib/timeline-adapter.js` + 默认关闭配置项 `timelineAdapterEnabled`（`false`）+ 复用既有 `/state` 路由的显式只读入口 `GET /api/dsh-auto-memory/state?timelineAdapter=1&sessionId=<sid>`（或 `&ws=<ws>` 仅事件侧）。不新增路由/工具/客户端 UI，未带参数时 `/state` 响应与基线逐字节一致；开关关闭时零读取、零写盘；所有不可用/版本变化/数据不匹配都有显式 reason/fallbacks，不崩溃不静默。
-- **未验证项**：本机未启动真实 DSH Desktop GUI 同时加载两插件做端到端 UI 验证；宿主 0.2.x/未来版本、真实多安装 Timeline 作用域、真实模型定时报告未验证；详见 §9。
+- **第一阶段原型**：纯只读模块 `lib/timeline-adapter.js` + 默认关闭配置项 `timelineAdapterEnabled`（`false`）+ 复用既有 `/state` 路由的显式只读入口 `GET /api/dsh-auto-memory/state?timelineAdapter=1&sessionId=<sid>`（或 `&ws=<ws>` 仅事件侧）。不新增路由/工具、不改生产客户端/`lib/client.js`，未带参数时 `/state` 响应与基线逐字节一致；开关关闭时零读取、零写盘；所有不可用/版本变化/数据不匹配都有显式 reason/fallbacks，不崩溃不静默。另提供离线只读并置原型页 `docs/timeline-adapter/prototype-ui/index.html`（由真实宿主联调快照生成，不接入生产界面）。
+- **已完成的真实宿主验证**：真实 Timeline 插件 + 真实 live Session 联调 4/4 PASS（真实工具/批注/优先级、真实 `/timeline` 导入、委派隔离、真实模型周期报告、真实事件库并置、只读不变量）；宿主服务端 Timeline 既有单测 19 文件/240 测试 PASS；0.2.2-rc.5 及更早无 Timeline 包（显式回退），0.2.3-alpha.1→0.3.0-rc.4 服务端契约 `stateVersion=9` 未变；5000 事件库/50,000 任务视图压测通过并修复 warnings 无界增长（上限 200 + `warningsOmitted`）；全量 smoke 689 套与干净基线对照，失败集合为基线子集、无新增回归。详见 `docs/timeline-adapter/VERIFICATION.md` 与 `host-integration/README.md`。
+- **仍未验证项**：真实 DSH Desktop GUI 同时加载两插件的完整进程 UI 联调（真实插件 + live Session 已由测试夹具验证）；0.3.0-rc.4 之后的未来宿主版本；生产环境超大数据量内存 profile。详见 §9。
 
 ---
 
@@ -203,9 +204,10 @@
   - `probeTimelineServicePre(ctx)`：软探测 `ctx.get('timeline')`（不加入插件 `inject`，Timeline 未启用不阻塞加载）。
   - `readTimelineSnapshotPre(opts)`：`await service.stateOf(session)`（兼容未来异步变化）→ 取 `view`（若直接返回 view 则加 warning 兼容）→ `normalizeTimelineViewPre` 结构校验与字段白名单归一化。
   - `normalizeTimelineViewPre(rawView)`：检查 `trees/annotations/reports/activeTreeId/error` 必需形状；逐条归一化树/任务/报告/讨论；坏条目计入 `dropped.*` 并写入 `warnings`，不崩溃不静默。
-  - `readAutoMemoryEventsPre(storePath, {limit=200})`：只读 `handoff/event-store.json`；文件缺失按空数据；损坏 JSON/结构不匹配显式失败；坏事件跳过并 warnings；截断显式 `truncated`；不写盘。
-  - `buildTimelineAdapterViewPre(opts)`：组合官方只读视图 + Auto Memory 事件只读摘要 + `coexistence` 并置摘要 + `fallbacks/warnings`；`enabled=false` 时立即返回 disabled、零读取。
+  - `readAutoMemoryEventsPre(storePath, {limit=200})`：只读 `handoff/event-store.json`；文件缺失按空数据；损坏 JSON/结构不匹配显式失败；坏事件跳过并 warnings；截断显式 `truncated`；不写盘；单次 warnings 上限 `MAX_ADAPTER_WARNINGS=200`，超出计数进 `warningsOmitted`（不静默丢告警）。
+  - `buildTimelineAdapterViewPre(opts)`：组合官方只读视图 + Auto Memory 事件只读摘要 + `coexistence` 并置摘要 + `fallbacks/warnings/warningsOmitted`；`enabled=false` 时立即返回 disabled、零读取。
   - `TIMELINE_CAPABILITY_MATRIX`/`describeTimelineAdapterPre(ctx)`：在响应中提供能力分类矩阵摘要（与本文档 §4 同源）。
+- `docs/timeline-adapter/prototype-ui/`：离线只读并置原型页（`template.html` + `build-prototype.mjs` + 生成的 `index.html`）；快照来自真实宿主联调（真实插件 + live Session + 真实事件库），`file://` 可直接打开，不改 `lib/client.js`、不新增路由。
 - `lib/index.js`（最小接线）：
   - `DEFAULT_CONFIG` 新增 `timelineAdapterEnabled: false`（默认关闭；`POST /config` 白名单自动覆盖）。
   - `/state` handler：只有显式 `?timelineAdapter=1` 时才计算并附加 `timelineAdapter` 字段；未带参数时响应对象键/内容与基线逐字节一致。开启时按 `sessionId`（优先，走 `engine.resolvePathsForRequestPre`，`wsBound===false` 不拿全局冒充）或显式 `ws` 解析工作区 `handoff/event-store.json`；官方 Timeline 侧从 `engine._sessionsSvc` 绑定 live session 读取。
@@ -227,9 +229,9 @@
 - `enabled` / `ok` / `readOnly:true` / `writes:0` / `schema` / `adapterVersion` / `generatedAt` / `sessionId` / `capabilityMatrix`。
 - `status: { officialTimeline: 'ready'|'unavailable'|'incompatible'|'disabled', autoMemoryEvents: 'ready'|'empty'|'error'|'disabled' }`。
 - `officialTimeline`: `{available, compatible, reason?, message?, sessionId, baseline, view?, issues?, observedKeys?, warnings, dropped, fallback}`；`view = {trees, reports, annotations, activeTreeId, error}`（只读字段子集，未知字段不带入）。
-- `autoMemoryEvents`: `{ok, exists, source, schema, total, storedTotal, returned, truncated, skipped, events[], warnings, reason?, message?, fallback?}`；每个事件摘要含 `id/name/summary/status/outcome/pausedReason/kind/confidence/createdAt/updatedAt/startMs/endMs/sections{goal,doing,deadend,next}/checkpointCount/latestCheckpoint{...}/membersCount/outcomesCount/mappingHint{readOnly,timelineStatusHint,equivalentToTimelineTask:false}`。
+- `autoMemoryEvents`: `{ok, exists, source, schema, total, storedTotal, returned, truncated, skipped, events[], warnings, warningsOmitted, reason?, message?, fallback?}`；每个事件摘要含 `id/name/summary/status/outcome/pausedReason/kind/confidence/createdAt/updatedAt/startMs/endMs/sections{goal,doing,deadend,next}/checkpointCount/latestCheckpoint{...}/membersCount/outcomesCount/mappingHint{readOnly,timelineStatusHint,equivalentToTimelineTask:false}`。
 - `coexistence`: `{mode:'side-by-side-readonly', ready, timelineTreeCount, timelineTaskCount, timelineReportCount, timelineAnnotationCount, eventCount, note}`。
-- `fallbacks[]` / `warnings[]`：每个降级/跳过/不匹配都显式列出 `code/level/scope/message` 或字符串，不静默吞错。
+- `fallbacks[]` / `warnings[]` / `warningsOmitted`：每个降级/跳过/不匹配都显式列出 `code/level/scope/message` 或字符串；`warnings` 上限 200，超出的条数计入 `warningsOmitted`，不静默吞错。
 
 ### 6.4 选择依据与放弃的替代方案
 
@@ -237,7 +239,7 @@
 
 **放弃的替代方案**：
 1. **新增独立 HTTP 路由**（如 `/api/dsh-auto-memory/timeline-adapter`）：需要同时改宿主 API 表、客户端 API 表/白名单及多处精确路由计数锁（本仓有 `routes.length===88`、`API` 键数 88 等多套回归锁），改动面与风险更大；因此复用既有 `/state` 的显式只读查询参数（未带参数零变化），后续如评审要求再升级为独立路由。
-2. **在客户端增加 `conversation.view` 只读页签/与白板看板并置**：需改 3MB `lib/client.js` 手写/生成混合 bundle，会触碰皮肤/生成区字节锁及 UI 回归；任务书明确“第一阶段不替换生产界面，不改变默认行为”，因此把 UI 并置留到后续阶段（当前只读 API 已可供未来 UI 消费）。
+2. **在生产客户端 `lib/client.js` 增加 `conversation.view` 只读页签/与白板看板并置**：需改 3MB `lib/client.js` 手写/生成混合 bundle，会触碰皮肤/生成区字节锁及 UI 回归；任务书明确“第一阶段不替换生产界面，不改变默认行为”，因此**替代为独立离线只读原型页** `docs/timeline-adapter/prototype-ui/index.html`（由真实联调快照生成，零生产客户端改动；只读 API 已可供未来 UI 接入）。
 3. **把 Auto Memory 事件/检查点/白板写入官方 Timeline 任务树/报告**：违反只读红线且没有稳定外部数据源扩展点；会改 Session log、引入 ID/状态机转换歧义、增加模型调用成本。
 4. **复用官方 Timeline 报告调度替代 Auto Memory 交接账本/总结**：报告 schema/调度/模型调用边界不同（`level/policy/contextSeq/summary` 等），无法承载 Auto Memory 四段账本与事件投影语义，且改变上下文/成本。
 5. **把事件库迁到 `plugin:timeline/*`**：不可逆改写来源数据，违反“不对事件/检查点/来源数据做改写；只读优先”。
@@ -260,6 +262,7 @@
 | 事件库损坏/结构不匹配 | 非法 JSON / 缺 `events` 数组 | `ok:false, reason:'event-store-corrupt'` / `'event-store-shape-mismatch'` + `message` + `fallback`；原文件不改写；Auto Memory 原入口照旧 | 显式报错，不崩溃；文件逐字节不变 |
 | 事件部分条目坏/字段缺失 | events 含 null/缺 id/checkpoints 非数组/缺 sections | 跳过坏条目计数 `skipped`/`warnings`；部分合法时 `ok:true, reason:'event-records-partially-invalid'`；不写回 | 不静默丢数据：`storedTotal/total/skipped/warnings` 全量回报 |
 | 事件量大 | 超过 `limit`（默认 200） | 返回前 `limit` 条：`returned/truncated:true` 显式标注，`storedTotal/total` 为全量 | 不静默截断 |
+| 坏记录/坏条目极多 | 1000 条坏事件或坏任务 | `warnings` 上限 200 条，超出计入 `warningsOmitted`（如 1000 坏记录 → `warnings.length=200, warningsOmitted=800`）；`skipped/dropped` 仍为全量 | 不无限增长、不静默丢告警，专项测试断言 |
 | `/state` 请求错误路径 | POST → 405；非 loopback → 403；开关非布尔 → 400 + `fields.timelineAdapterEnabled`；未知会话 → 200 但 `ok:false` + 明确 `fallbacks` | 不抛未捕获异常、不改配置/事件库；开关保持原值 | 测试 F3/F4 覆盖 |
 
 **整体回退/卸载**：把 `timelineAdapterEnabled` 设回 `false`（或删除该配置键回落默认 false）即停止适配入口数据读取；彻底回滚只需 revert 本任务提交（不改事件/检查点/PLAN/Timeline log，无需数据迁移或备份回滚）。Timeline 关闭/卸载后 Auto Memory 原有白板看板、事件管理、语义分析、检索/注入链路全部不依赖它（H1 实测 event-list 真读 2 条事件成功；默认 `/state` 成功）。
@@ -275,6 +278,8 @@
 - 新增 `tests/smoke/smoke-test-task-c-timeline-adapter.mjs`
 - 更新 `tests/smoke/smoke-test-r26-cross-layer.mjs`（`lib/index.js` 长度/sha 锁按实测重钉 + `timelineAdapter` 服务端专用参数豁免与说明；原 `BOARD_ONLY_PARAMS` 语义保持不变）
 - 新增 `docs/timeline-adapter/SURVEY.zh-CN.md`、`docs/timeline-adapter/VERIFICATION.md`
+- 新增 `docs/timeline-adapter/host-integration/`（`task-c-real-host.spec.ts` 真实宿主联调 spec、`stress-test.mjs` 压测脚本、`README.md` 结果记录）
+- 新增 `docs/timeline-adapter/prototype-ui/`（`template.html`、`build-prototype.mjs`、生成的只读原型 `index.html`）
 
 **未修改**：`lib/client.js` 及皮肤/生成区、白板看板（`plan-*`/`wb-*`/`kanban-*`）、事件存储/写入/重整/归属（`event-*`）、语义分析（`semantic-*`/`recall-*`/Python sidecar）、检索/注入/自动沉淀/反思/蒸馏链路、领域/团队/外部记忆/迁移模块、`package.json`、`cordis.patch.yml`、API 路由表与路由数、模型工具数。
 
@@ -284,17 +289,22 @@
 
 **偏差记录（相对任务书原文）**：
 - 任务书提到目标分支由 `teamwork/auto-memory-3410-recall-timeout-20261219` 重命名；实测 GitHub 远端 `origin/developer-preview` 的基线正是 `64de09b0b8f6ddac88646bd4e92ea54ea931a6d1`（与任务书给出的基线 SHA 一致），本任务从该分支拉出个人分支 `feat/task-c-timeline-adapter-20261219`，基线无偏差。
-- 任务书标注宿主测试不要替代本地 dsh；本机源码 `D:\Projects\clonefile\deepseek-harness` 已 `git fetch/pull --ff-only` 到 `master@9e7a095561`（`0.3.0-rc.4`），未安装/未运行真实 DSH Desktop GUI 与本插件同时加载的端到端场景，宿主侧仅做源码级契约测绘 + 真实插件测试夹具；见下未验证项。
-- 第一阶段原型选择复用 `/state` 显式参数而不是新增路由/客户端 UI，原因见 §6.4。
+- 任务书标注宿主测试不要替代本地 dsh；本机源码 `D:\Projects\clonefile\deepseek-harness` 已 `git fetch/pull --ff-only` 到 `master@9e7a095561`（`0.3.0-rc.4`），除源码级契约测绘外，还以**临时复制 spec 进宿主测试目录**的方式运行了真实 Timeline 插件 + 真实 live Session 联调（4/4 PASS）与宿主服务端 Timeline 全套单测（19 文件/240 测试 PASS）；宿主仓库跑完即删临时 spec、工作树保持干净。仍未启动真实 DSH Desktop GUI 完整进程 UI 联调。
+- 第一阶段原型选择复用 `/state` 显式参数而不是新增路由；UI 并置采用独立离线只读原型页而不是改生产客户端，原因见 §6.4。
 
-**尚未验证（如实列出）**：
-1. 真实 DSH Desktop/Web 进程同时启用 `@deepseek-ai/dsh-timeline` 与本插件后，在真实 `ctx.timeline` 服务上执行 `GET /state?timelineAdapter=1&sessionId=…` 的端到端运行（本机测试使用按真实 `TimelineView`/`TimelineState` schema 构造的注入服务；真实 `ctx.get('timeline')` 服务解析未在完整宿主进程验证）。
-2. 真实 live Session + durable persistence 下 `ctx.timeline.stateOf(session)` 返回的完整真实投影（尤其 `activity`/`covered` 内部字段与并发更新场景）。
-3. 宿主 DSH 0.2.x / 更早版本（Timeline 可能不存在或模型不同）及未来版本的兼容性（仅实测源码基线 `0.3.0-rc.4`，并对比 `0.3.0-rc.1` 无 Timeline 源码契约变化）。
-4. 多 Timeline 安装作用域（`timeline/installation` 归属）、真实子代理委派、真实 `/timeline` checkpoint 导入导出、真实模型定时报告生成链路。
-5. 客户端 UI 并置（本阶段未改客户端，无 UI 截图/交互验证）。
-6. 其他工作区/中文路径等真实用户数据体量的性能压测（仅测小样本与截断逻辑）。
-7. 完整全量 smoke 回归（约数百套件）未在本轮全部跑完；已跑关键相关套件见 `VERIFICATION.md`，其中两条基线既有失败与本任务无关（记录在案）。
+**已完成验证（对照早期版本已补齐）**：
+1. 真实 `ctx.timeline`（真实 `@deepseek-ai/dsh-timeline` 插件）与真实 live Session 的端到端读取、真实工具任务树/批注/优先级、真实 `/timeline` checkpoint 导入、真实模型周期报告、委派 worker 隔离、真实 Auto Memory 事件库并置：`host-integration/task-c-real-host.spec.ts` 4/4 PASS；只读不变量（session log / plugin:timeline 记录 / view JSON / 事件库 sha256）逐项断言。
+2. 宿主服务端 Timeline 既有单测 19 文件 / 240 测试 PASS（含真实多安装作用域 `timeline/installation`、报告 rollup/并发/失败、导出导入等）。
+3. 版本兼容：0.2.2-rc.5 及更早无 Timeline 包（适配器显式回退 `timeline-service-unavailable`）；0.2.3-alpha.1 起有 Timeline，`stateVersion=9` 全程未变；alpha.1→HEAD 服务端差异仅 delegation/guidance 实现与两处 import 路径迁移；`0.2.3-alpha.4..HEAD` 服务端 src diff 为空；未来版本结构探测/异步/wrapper 缺失分支有测试覆盖。
+4. UI 并置：独立离线只读原型页 `docs/timeline-adapter/prototype-ui/index.html` 已由真实联调快照生成并通过嵌入校验（不修改生产客户端）。
+5. 压测：5000 事件库（3.42MB）默认 limit 39ms / 全量 47ms；50,000 任务视图（21.72MB）归一化 60ms；1000 坏记录触发 warning 上限修复（200 + `warningsOmitted=800`）。
+6. 全量 smoke：当前分支 689 套件 `PASS 623 / FAIL 64 / TIMEOUT 2`；干净基线 688 套件 `PASS 620 / FAIL 65 / TIMEOUT 2 / FLAKY 1`；**当前失败集合 ⊂ 基线失败集合（无新增回归）**；失败归因于沙箱 safe-delete shim ≥50 次批量删除拦截、并行共享固定路径锁竞争及基线既有失败（`api-paths` 白名单 10 项、`delivery-settings-backend` 43 vs 41）；`la5-302-request-preservation` 在基线同样于 M2 后挂起（`exit=124`），两次全量统一 `--exclude` 并单独记录。
+
+**仍未验证（如实列出）**：
+1. 真实 DSH Desktop/Web GUI 完整进程同时加载 `@deepseek-ai/dsh-timeline` 与本插件后的界面级联调（真实插件 + live Session 后端链路已验证；GUI 渲染/交互未验证，UI 原型为离线单页）。
+2. 0.3.0-rc.4 之后的未来宿主版本（结构探测/异步/wrapper 分支已测，但无真实未来版本运行实测）。
+3. 生产环境超大数据量内存 profile（本地压测覆盖 5000 事件 / 50,000 任务，未做长时内存曲线与极端并发）。
+4. 真实多用户的 `/timeline` 文件选择器交互与生产工作区中文路径/超大工作区数据（命令导入路径已实测，文件选择器 UI 未测）。
 
 **需要其他任务配合的接口/写域边界**：
 - 写域边界：本任务只写 `lib/timeline-adapter.js`、`lib/index.js` 的开关与 `/state` 分支、`lib/settings-safety.js` 的新键校验、任务 C 测试与文档；**不触碰**白板看板/事件管理/语义分析/检索写入链/客户端 bundle。

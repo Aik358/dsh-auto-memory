@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DSH Timeline × Auto Memory · 只读并置原型</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1c2430; --muted: #5d6a7a; --line: #dde3ea;
+    --accent: #2f6fed; --ok-bg: #e8f5ec; --ok-ink: #1c6b35; --warn-bg: #fff4df; --warn-ink: #8a5a00;
+    --bad-bg: #fdeaea; --bad-ink: #9b2222; --chip: #eef2f8; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 14px rgba(16,24,40,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11161d; --panel: #1a212b; --ink: #e6edf6; --muted: #9aa8b8; --line: #2c3644;
+      --accent: #6ea0ff; --ok-bg: #12301f; --ok-ink: #8fe0aa; --warn-bg: #3a2c10; --warn-ink: #ffd27a;
+      --bad-bg: #3b1a1a; --bad-ink: #ff9c9c; --chip: #232c38; --shadow: 0 1px 2px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; }
+  header.top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge { padding: 2px 9px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+  .badge.readonly { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .badge.ok { background: var(--ok-bg); color: var(--ok-ink); border-color: transparent; }
+  .badge.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: transparent; }
+  .badge.bad { background: var(--bad-bg); color: var(--bad-ink); border-color: transparent; }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin-bottom: 16px; }
+  .meta .cell { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; box-shadow: var(--shadow); }
+  .meta .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  .meta .v { font-size: 13px; margin-top: 2px; word-break: break-all; }
+  .columns { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); gap: 16px; align-items: start; }
+  @media (max-width: 920px) { .columns { grid-template-columns: 1fr; } }
+  section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); overflow: hidden; margin-bottom: 16px; }
+  .panel-head { padding: 11px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .panel-head h2 { font-size: 14px; margin: 0; font-weight: 650; }
+  .panel-body { padding: 12px 14px; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .tree { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .tree-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .tree-title { font-weight: 620; font-size: 14px; }
+  .tree-id { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--muted); }
+  .bar { height: 7px; border-radius: 99px; background: var(--chip); overflow: hidden; margin: 8px 0 10px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+  .task { border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; margin-top: 6px; cursor: pointer; }
+  .task:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .task-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .task-title { font-weight: 560; }
+  .task-meta { color: var(--muted); font-size: 12px; margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .task-detail { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13px; }
+  .task.open .task-detail { display: block; }
+  .kv { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 4px 10px; }
+  .kv dt { color: var(--muted); font-size: 12px; }
+  .kv dd { margin: 0; word-break: break-word; }
+  .status { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+  .status.done { background: var(--ok-bg); color: var(--ok-ink); }
+  .status.active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  .status.paused, .status.blocked { background: var(--warn-bg); color: var(--warn-ink); }
+  .status.retired { opacity: .7; }
+  .event { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .event-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .event-name { font-weight: 620; }
+  .event-id { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--muted); }
+  .quad { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+  .quad .q { background: var(--chip); border-radius: 6px; padding: 5px 8px; font-size: 12px; }
+  .quad .q b { display: block; font-weight: 600; color: var(--muted); font-size: 11px; margin-bottom: 1px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  table.matrix { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.matrix th, table.matrix td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  table.matrix th { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  table.matrix tr:last-child td { border-bottom: none; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; }
+  .evidence { display: block; color: var(--muted); margin-top: 2px; word-break: break-all; }
+  .fallbacks { margin: 0; padding-left: 18px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 8px; line-height: 1.7; }
+  details.matrix-wrap summary { cursor: pointer; padding: 11px 14px; font-weight: 650; font-size: 14px; }
+  details.matrix-wrap[open] summary { border-bottom: 1px solid var(--line); }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .toolbar input[type="search"] { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; width: 190px; }
+  .toolbar label { color: var(--muted); font-size: 12px; display: flex; gap: 4px; align-items: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>DSH 官方 Timeline × Auto Memory · 只读并置原型</h1>
+      <div class="sub">Phase 1 最小只读适配视图（离线单页原型，不替换生产界面，不写入任何数据）</div>
+    </div>
+    <div class="badges" id="badges"></div>
+  </header>
+
+  <div class="meta" id="meta"></div>
+
+  <div class="columns">
+    <div>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>官方 Timeline 只读投影</h2>
+          <span class="sub" id="official-sub"></span>
+        </div>
+        <div class="panel-body" id="official-body"></div>
+      </section>
+    </div>
+    <div>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Auto Memory 事件库只读摘要</h2>
+          <span class="sub" id="events-sub"></span>
+        </div>
+        <div class="panel-body" id="events-body"></div>
+      </section>
+      <section class="panel" id="fallback-panel">
+        <div class="panel-head"><h2>回退与告警</h2><span class="sub" id="warn-sub"></span></div>
+        <div class="panel-body" id="fallback-body"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="panel">
+    <details class="matrix-wrap" open>
+      <summary>Auto Memory 能力映射矩阵（可复用 / 可并置 / 无法适配）</summary>
+      <table class="matrix">
+        <thead><tr><th style="width:112px">分类</th><th style="width:26%">Auto Memory 能力</th><th>适配结论与原因</th><th style="width:28%">源码 / 接口证据</th></tr></thead>
+        <tbody id="matrix-body"></tbody>
+      </table>
+    </details>
+  </section>
+
+  <footer>
+    本页由 <code>docs/timeline-adapter/prototype-ui/build-prototype.mjs</code> 从真实宿主 Timeline 插件 + 真实 live Session + 真实 Auto Memory 事件库联调快照生成；
+    数据只读，不新增路由、不改生产客户端、不改写事件/检查点/来源数据。开关：<code>timelineAdapterEnabled</code>（默认 false）；
+    服务端只读入口：<code>GET /api/dsh-auto-memory/state?timelineAdapter=1&amp;sessionId=&lt;sid&gt;</code>。
+  </footer>
+</div>
+
+<script id="snapshot" type="application/json">{"capturedAt":1797694464979,"adapter":{"schema":"dsh_timeline_adapter_pre_v1","adapterVersion":"pre_v1","readOnly":true,"writes":0,"generatedAt":1797694464961,"sessionId":"timeline-0.9575421729736395","capabilityMatrix":[{"id":"official-view-readonly","capability":"官方 Timeline 任务树/进度/报告/讨论只读投影","disposition":"reuse","reason":"宿主 ctx.timeline.stateOf(session).view 是现成的只读投影视图；适配器直接读取并归一化，不重算官方进度、不修改原始状态。","evidence":["deepseek-harness/packages/experimental/timeline/src/storage.ts#TimelineStorage.stateOf","deepseek-harness/packages/experimental/timeline/src/projection.ts#createProjection/viewSchema"]},{"id":"event-readonly-side-by-side","capability":"事件库只读摘要（事件/检查点/四段/来源计数）","disposition":"coexist","reason":"事件头、checkpoints 四段与 events 列表可只读并置到适配视图；不写入官方 Timeline，也不把 Timeline 数据写回 Auto Memory。","evidence":["dsh-auto-memory/lib/event-store.js#EVENT_TOP_FIELDS/validateEventPre","dsh-auto-memory/lib/event-write.js#appendCheckpointPre","dsh-auto-memory/lib/timeline-adapter.js#readAutoMemoryEventsPre"]},{"id":"event-to-timeline-task-ids-status","capability":"事件 ID/状态机/生命周期迁移为 Timeline 任务树","disposition":"unsupported","reason":"ID 体系不同（evt_\u003c8hex> vs host 分配 tree-/report-/note- 与 agent 指定 task id）；状态机不同（active/paused/closed vs pending/active/paused/blocked/done/retired）；且官方 Timeline 写入需 live Session + durable persistence 并会追加 plugin:timeline/* 到 Session log，违反只读优先。","evidence":["dsh-auto-memory/lib/event-store.js#newEventIdPre/EVENT_STATUSES/validateEventPre","deepseek-harness/packages/experimental/timeline/src/records.ts#newId/taskStateSchema.statuses","deepseek-harness/packages/experimental/timeline/src/storage.ts#TimelineStorage.append/available"]},{"id":"checkpoint-quad-side-by-side","capability":"检查点四段（goal/state/dead/next）与事件四段（goal/doing/deadend/next）","disposition":"coexist","reason":"文案语义相近，可只读并置展示（附 statusHint 提示）；但与 Timeline Task（title/description/note/details/history/done/timeShare/priority）字段不等价，不伪装为官方任务字段。","evidence":["dsh-auto-memory/lib/event-store.js#CHECKPOINT_QUAD_FIELDS","deepseek-harness/packages/experimental/timeline/src/records.ts#taskStateSchema/taskRevisionSchema"]},{"id":"whiteboard-kanban-side-by-side","capability":"白板看板（PLAN.md 投影 / 白板画布 / 事件卡片）","disposition":"coexist","reason":"保持 Auto Memory 独立页面与投影写路径不变；只读适配视图可与其并置展示官方任务树/报告摘要，不替换、不改写 PLAN.md/卡片锚点。","evidence":["dsh-auto-memory/lib/plan-render.js#renderPlan","dsh-auto-memory/lib/wb-contract.js#parseWhiteboardPre","dsh-auto-memory/lib/client.js#conversation.view auto-memory-pre-kanban"]},{"id":"handoff-ledger-vs-interval-reports","capability":"交接账本/历史交接 → 官方 Timeline 定时报告（IntervalReport）","disposition":"unsupported","reason":"Timeline 报告需要 policy/level/children/coverage/contextSeq/summary{progress,uncertainties,userActions}，由独立调度器调用模型生成并写 plugin:timeline/report；与 Auto Memory 交接账本的四段文本/检查点语义及零额外模型调用边界不同，不能直接迁移或互相替代。","evidence":["deepseek-harness/packages/experimental/timeline/src/records.ts#reportSchema","deepseek-harness/packages/experimental/timeline/src/reports.ts#installReports","dsh-auto-memory/lib/event-write.js#appendHandoffCheckpointPre"]},{"id":"event-attribution-regroup","capability":"事件归属建议/异常提醒/语义化事件重整/审计","disposition":"unsupported","reason":"官方 Timeline 只有任务修订 history、timeline/priority 事件与 owner RPC；没有事件归属、来源审计或语义重整扩展点，无法在不硬造接口的前提下接入。","evidence":["dsh-auto-memory/lib/event-attribution/index.js","dsh-auto-memory/lib/event-regroup.js","deepseek-harness/packages/experimental/timeline/src/storage.ts#timeline/priority"]},{"id":"semantic-analysis-recall","capability":"语义分析/语义检索/嵌入/召回融合（JS/Python sidecar）","disposition":"unsupported","reason":"官方 Timeline 不提供语义检索/嵌入/激活判定扩展点（模型可见工具仅任务/报告/讨论相关）；该能力域保持 Auto Memory 自研，不依赖 Timeline。","evidence":["dsh-auto-memory/lib/semantic-js.js#createJsSemanticEnginePre","dsh-auto-memory/lib/semantic-decide.js#decideActivation","deepseek-harness/packages/experimental/timeline/src/tools.ts#installTools"]},{"id":"three-layer-memory-consolidation","capability":"三层记忆写入/自动沉淀/反思/蒸馏/注入召回","disposition":"unsupported","reason":"官方 Timeline 持久化只覆盖 Session log 的 plugin:timeline/* 记录；没有用户级/项目级/日志 Markdown 记忆、反思、蒸馏与上下文注入扩展点。Auto Memory 保留自研链路。","evidence":["dsh-auto-memory/lib/index.js#renderMemoryStatic/renderMemoryDynamic","dsh-auto-memory/lib/memory-writer.js#MemoryDocumentStore","deepseek-harness/packages/experimental/timeline/src/records.ts#TimelineRecordMap"]},{"id":"procedural-skills","capability":"技能库/过程记忆（procedure 生命周期）","disposition":"unsupported","reason":"Timeline 任务树不是可复用技能/流程模型（无 procedure 身份、successCriteria、跨会话采用统计）；无法适配，保留 procedure-store。","evidence":["dsh-auto-memory/lib/procedure-store.js#ProceduralStore","deepseek-harness/packages/experimental/timeline/src/records.ts#TimelineView"]},{"id":"team-external-migration","capability":"团队协作、外部记忆继承、迁移/升级导入导出","disposition":"unsupported","reason":"Timeline 的 checkpoint 只覆盖 dsh-timeline-tree v1（title/description/tasks/discussions/metadata），不含团队元数据/外部工具会话/迁移包，也没有团队同步扩展点。","evidence":["dsh-auto-memory/lib/team-sync.js","dsh-auto-memory/lib/upgrade-apply.js","deepseek-harness/packages/experimental/timeline/src/checkpoint.ts#Checkpoint.fromString/toJson"]},{"id":"timeline-external-injection","capability":"把 Auto Memory 事件作为官方 Timeline 任务/报告的外部数据源写入","disposition":"unsupported","reason":"官方 Timeline 未提供第三方事件源注入/适配扩展点：写入只通过 timeline_* agent 工具（timeline_tasks 等）、owner-only RPC /timeline(edit) 或内部 ctx.timeline.append；timeline/installation 是安装归属判定事件、timeline/priority 是通知事件，均非数据注入扩展点；且写入会改 Session log，违反「只读优先」。","evidence":["deepseek-harness/packages/experimental/timeline/src/tools.ts#installTools","deepseek-harness/packages/experimental/timeline/src/storage.ts#TimelineStorage.edit","deepseek-harness/packages/experimental/timeline/src/delegation.ts#planningOwner/installDelegation"]},{"id":"official-checkpoint-import-export","capability":"官方 Timeline checkpoint 导入导出（/timeline @file）承接 Auto Memory 数据","disposition":"unsupported","reason":"dsh-timeline-tree v1 只含 title/description/elapsedMs/tasks/discussions/metadata，无事件/检查点四段/percept/来源/语义/团队字段；导入会在当前 Session 写入 plugin:timeline/import + import-ready 并可能触发 continuation，违反只读优先。","evidence":["deepseek-harness/packages/experimental/timeline/src/checkpoint.ts#Checkpoint.fromString/toJson","deepseek-harness/packages/experimental/timeline/src/command.ts#installCommand","deepseek-harness/packages/experimental/timeline/src/storage.ts#TimelineStorage.transfer"]},{"id":"timeline-discussion-control","capability":"官方讨论/暂停继续控制/优先级 ↔ Auto Memory 事件状态","disposition":"unsupported","reason":"Actor 与入口不同：Timeline 讨论/control/priority 由 owner RPC 或 agent 工具写入，target 是 tree/task/report；Auto Memory 事件状态由事件库写路径维护；无双向映射扩展点，只读视图可显示 annotations 但不等价。","evidence":["deepseek-harness/packages/experimental/timeline/src/storage.ts#TimelineStorage.edit/control","deepseek-harness/packages/experimental/timeline/src/protocol.ts#editRequestSchema","dsh-auto-memory/lib/event-store.js#eventStorePre.set/append"]},{"id":"guidance-reminders-delegation","capability":"官方系统提示词规划指引/提醒/委派工具屏蔽","disposition":"unsupported","reason":"Timeline guidance/reminders/delegation 注入规划指引、迭代提醒与 worker 工具屏蔽，会改变模型上下文/前缀缓存并与 Auto Memory 自有注入/委派流程独立；不能互相替代，仅在只读视图中读取结果。","evidence":["deepseek-harness/packages/experimental/timeline/src/guidance.ts#installGuidance","deepseek-harness/packages/experimental/timeline/src/reminders.ts#installReminders","deepseek-harness/packages/experimental/timeline/src/delegation.ts#installDelegation"]}],"ok":true,"enabled":true,"status":{"officialTimeline":"ready","autoMemoryEvents":"ready"},"reason":null,"message":null,"officialTimeline":{"available":true,"compatible":true,"reason":null,"message":null,"sessionId":"timeline-0.9575421729736395","baseline":{"packageVersion":"0.3.0-rc.4","projectionStateVersion":9,"recordVersion":1,"checkpointFormat":"dsh-timeline-tree","checkpointVersion":1},"view":{"trees":[{"id":"tree-130a017e38c506d3","title":"任务 C 真实宿主验证","description":"","createdAt":1797694464690,"lastTaskUpdate":1797694464752,"taskCount":3,"tasks":[{"id":"survey","parent":null,"title":"契约测绘","description":"","status":"done","done":[1,1],"timeShare":1,"remaining":0,"mode":"serial","note":"已确认契约","details":"","priority":null,"createdAt":1797694464752,"updatedAt":1797694464752,"historyCount":1,"history":[{"at":1797694464752,"title":"契约测绘","status":"done","note":"已确认契约","progress":1,"previousProgress":null}]},{"id":"proto","parent":null,"title":"只读原型","description":"","status":"active","done":[0,2],"timeShare":1,"remaining":null,"mode":"serial","note":"联调中","details":"","priority":"P0","createdAt":1797694464752,"updatedAt":1797694464818,"historyCount":2,"history":[{"at":1797694464752,"title":"只读原型","status":"active","note":"联调中","progress":0,"previousProgress":null},{"at":1797694464818,"title":"只读原型","status":"active","note":"联调中","progress":0,"previousProgress":0}]},{"id":"verify","parent":null,"title":"真实宿主验证","description":"","status":"pending","done":[0,1],"timeShare":1,"remaining":null,"mode":"serial","note":"待开始","details":"","priority":null,"createdAt":1797694464752,"updatedAt":1797694464752,"historyCount":1,"history":[{"at":1797694464752,"title":"真实宿主验证","status":"pending","note":"待开始","progress":0,"previousProgress":null}]}]}],"reports":[],"annotations":[{"id":"note-0123456789abcdef","target":{"kind":"task","tree":"tree-130a017e38c506d3","task":"proto"},"text":"只读适配验证批注","createdAt":1797694464790,"reply":null}],"activeTreeId":"tree-130a017e38c506d3","error":null},"warnings":[],"dropped":{"trees":0,"tasks":0,"reports":0,"annotations":0},"fallback":null},"autoMemoryEvents":{"ok":true,"exists":true,"source":"C:\\Users\\Administrator\\AppData\\Local\\Temp\\task-c-real-store-I3dodp\\event-store.json","schema":"v4_event_store_v2","total":2,"storedTotal":2,"returned":2,"truncated":false,"skipped":0,"events":[{"id":"evt_7fee8209","name":"任务 C 真实宿主联调事件","summary":"真实事件库数据","status":"active","outcome":null,"pausedReason":null,"kind":"ledger","confidence":"unknown","createdAt":1797694464867,"updatedAt":1797694464900,"startMs":1797600000000,"endMs":1797603600000,"sections":{"goal":"联调只读适配","doing":"调用真实 Timeline 插件","deadend":"","next":"核对只读不变量"},"checkpointCount":1,"latestCheckpoint":{"at":1797601800000,"kind":"log","text":"真实宿主联调检查点","goal":"G1","state":"S1","dead":"","next":"N1"},"membersCount":1,"outcomesCount":0,"mappingHint":{"readOnly":true,"timelineStatusHint":"active","equivalentToTimelineTask":false}},{"id":"evt_9deabeca","name":"第二个事件（暂停）","summary":"保持并置独立","status":"active","outcome":null,"pausedReason":null,"kind":"project","confidence":"unknown","createdAt":1797694464928,"updatedAt":1797694464928,"startMs":1797601000000,"endMs":0,"sections":{"goal":"独立可用","doing":"未改写","deadend":"","next":"验证"},"checkpointCount":0,"latestCheckpoint":null,"membersCount":0,"outcomesCount":0,"mappingHint":{"readOnly":true,"timelineStatusHint":"active","equivalentToTimelineTask":false}}],"warnings":[],"reason":null,"message":null,"fallback":null},"coexistence":{"mode":"side-by-side-readonly","ready":true,"timelineTreeCount":1,"timelineTaskCount":3,"timelineReportCount":0,"timelineAnnotationCount":1,"eventCount":2,"note":"只读并置：官方 Timeline 数据与 Auto Memory 事件摘要并列展示；不建立写入映射，不改写双方任何源数据。"},"fallbacks":[],"warnings":[]},"officialView":{"trees":[{"id":"tree-130a017e38c506d3","title":"任务 C 真实宿主验证","description":"","createdAt":1797694464690,"lastTaskUpdate":1797694464752,"taskCount":3,"tasks":[{"id":"survey","parent":null,"title":"契约测绘","description":"","status":"done","done":[1,1],"timeShare":1,"remaining":0,"mode":"serial","note":"已确认契约","details":"","priority":null,"createdAt":1797694464752,"updatedAt":1797694464752,"historyCount":1,"history":[{"at":1797694464752,"title":"契约测绘","status":"done","note":"已确认契约","progress":1,"previousProgress":null}]},{"id":"proto","parent":null,"title":"只读原型","description":"","status":"active","done":[0,2],"timeShare":1,"remaining":null,"mode":"serial","note":"联调中","details":"","priority":"P0","createdAt":1797694464752,"updatedAt":1797694464818,"historyCount":2,"history":[{"at":1797694464752,"title":"只读原型","status":"active","note":"联调中","progress":0,"previousProgress":null},{"at":1797694464818,"title":"只读原型","status":"active","note":"联调中","progress":0,"previousProgress":0}]},{"id":"verify","parent":null,"title":"真实宿主验证","description":"","status":"pending","done":[0,1],"timeShare":1,"remaining":null,"mode":"serial","note":"待开始","details":"","priority":null,"createdAt":1797694464752,"updatedAt":1797694464752,"historyCount":1,"history":[{"at":1797694464752,"title":"真实宿主验证","status":"pending","note":"待开始","progress":0,"previousProgress":null}]}]}],"reports":[],"annotations":[{"id":"note-0123456789abcdef","target":{"kind":"task","tree":"tree-130a017e38c506d3","task":"proto"},"text":"只读适配验证批注","createdAt":1797694464790,"reply":null}],"activeTreeId":"tree-130a017e38c506d3","error":null}}</script>
+<script>
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("snapshot").textContent);
+  var adapter = DATA.adapter;
+  var view = adapter.officialTimeline && adapter.officialTimeline.view;
+  var events = adapter.autoMemoryEvents;
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+  function badge(text, cls) { return el("span", "badge" + (cls ? " " + cls : ""), text); }
+  function fmtTime(ms) {
+    if (typeof ms !== "number" || !isFinite(ms) || ms <= 0) return "—";
+    try { return new Date(ms).toLocaleString("zh-CN", { hour12: false }); } catch (e) { return String(ms); }
+  }
+  var DISP = { reuse: ["可复用", "ok"], coexist: ["可并置", "warn"], unsupported: ["无法适配", "bad"] };
+
+  // badges
+  var badges = document.getElementById("badges");
+  badges.appendChild(badge("只读 readOnly=true", "readonly"));
+  badges.appendChild(badge("开关 enabled=" + adapter.enabled, adapter.enabled ? "ok" : "warn"));
+  badges.appendChild(badge("官方 Timeline：" + adapter.status.officialTimeline, adapter.status.officialTimeline === "ready" ? "ok" : "warn"));
+  badges.appendChild(badge("事件库：" + adapter.status.autoMemoryEvents, adapter.status.autoMemoryEvents === "ready" ? "ok" : (adapter.status.autoMemoryEvents === "empty" ? "warn" : "bad")));
+
+  // meta
+  var meta = document.getElementById("meta");
+  [
+    ["schema", adapter.schema + " · " + adapter.adapterVersion],
+    ["sessionId", adapter.sessionId || "—"],
+    ["generatedAt", fmtTime(adapter.generatedAt)],
+    ["capturedAt", fmtTime(DATA.capturedAt)],
+    ["官方投影", adapter.coexistence.timelineTreeCount + " 树 · " + adapter.coexistence.timelineTaskCount + " 任务 · " + adapter.coexistence.timelineReportCount + " 报告 · " + adapter.coexistence.timelineAnnotationCount + " 批注"],
+    ["事件库", adapter.coexistence.eventCount + " 事件（readOnly，writes=" + adapter.writes + "）"]
+  ].forEach(function (pair) {
+    var cell = el("div", "cell");
+    cell.appendChild(el("div", "k", pair[0]));
+    cell.appendChild(el("div", "v", pair[1]));
+    meta.appendChild(cell);
+  });
+
+  // official
+  var officialBody = document.getElementById("official-body");
+  var officialSub = document.getElementById("official-sub");
+  if (!view) {
+    officialSub.textContent = adapter.officialTimeline.reason || "不可用";
+    officialBody.appendChild(el("div", "empty", adapter.officialTimeline.message || "官方 Timeline 投影不可用，Auto Memory 事件摘要仍独立展示。"));
+  } else {
+    officialSub.textContent = "activeTreeId=" + (view.activeTreeId || "—");
+    if (!view.trees.length) officialBody.appendChild(el("div", "empty", "官方 Timeline 暂无任务树（空数据）。"));
+    view.trees.forEach(function (tree) {
+      var box = el("div", "tree");
+      var head = el("div", "tree-head");
+      head.appendChild(el("div", "tree-title", tree.title || "(无标题任务树)"));
+      head.appendChild(el("div", "tree-id", tree.id));
+      box.appendChild(head);
+      if (tree.description) box.appendChild(el("div", "sub", tree.description));
+
+      var total = 0, done = 0;
+      tree.tasks.forEach(function (t) {
+        if (t.done && t.done.length === 2) { done += Math.max(0, t.done[0]); total += Math.max(1, t.done[1]); }
+        else if (t.status === "done") { done += 1; total += 1; } else { total += 1; }
+      });
+      var pct = total > 0 ? Math.round(done / total * 100) : 0;
+      var bar = el("div", "bar"); var fill = el("i"); fill.style.width = pct + "%"; bar.appendChild(fill); box.appendChild(bar);
+      box.appendChild(el("div", "sub", "任务 " + tree.tasks.length + " · 进度近似 " + pct + "%（仅展示计算，不回写） · createdAt " + fmtTime(tree.createdAt)));
+
+      tree.tasks.forEach(function (task) {
+        var card = el("div", "task");
+        var row = el("div", "task-head");
+        row.appendChild(el("span", "status " + task.status, task.status));
+        row.appendChild(el("span", "task-title", task.title || task.id));
+        var metaRow = el("span", "task-meta");
+        if (task.priority) metaRow.appendChild(el("span", null, "优先级 " + task.priority));
+        if (task.done) metaRow.appendChild(el("span", null, "完成 " + task.done[0] + "/" + task.done[1]));
+        metaRow.appendChild(el("span", null, "id=" + task.id));
+        row.appendChild(metaRow);
+        card.appendChild(row);
+        if (task.note) card.appendChild(el("div", "sub", task.note));
+        var detail = el("div", "task-detail");
+        var dl = el("dl", "kv");
+        [
+          ["status", task.status + (task.statusHint ? "（提示 " + task.statusHint + "）" : "")],
+          ["mode", task.mode || "—"],
+          ["done", task.done ? "[" + task.done[0] + ", " + task.done[1] + "]" : "—"],
+          ["timeShare", task.timeShare === null ? "—" : String(task.timeShare)],
+          ["remaining", task.remaining === null ? "—" : String(task.remaining)],
+          ["parent", task.parent || "—"],
+          ["updatedAt", fmtTime(task.updatedAt)],
+          ["details", task.details || "—"],
+          ["history", task.historyCount + " 条修订（展示 " + task.history.length + " 条）"]
+        ].forEach(function (p) { dl.appendChild(el("dt", null, p[0])); dl.appendChild(el("dd", null, p[1])); });
+        detail.appendChild(dl);
+        card.appendChild(detail);
+        card.addEventListener("click", function () { card.classList.toggle("open"); });
+        box.appendChild(card);
+      });
+      officialBody.appendChild(box);
+    });
+
+    if (view.reports.length) {
+      var repTitle = el("div", "sub", "周期报告（" + view.reports.length + "）");
+      repTitle.style.margin = "10px 0 4px";
+      officialBody.appendChild(repTitle);
+      view.reports.forEach(function (r) {
+        var card = el("div", "event");
+        var h = el("div", "event-head");
+        h.appendChild(el("span", "status " + (r.source === "model" ? "done" : "paused"), r.source));
+        h.appendChild(el("span", "event-name", "report level " + (r.level === null ? "—" : r.level)));
+        h.appendChild(el("span", "event-id", r.id));
+        card.appendChild(h);
+        card.appendChild(el("div", "sub", "区间 " + fmtTime(r.start) + " → " + fmtTime(r.end) + " · policy " + (r.policy || "—") + " · toolCount " + (r.toolCount === null ? "—" : r.toolCount) + " · covered " + (r.covered === null ? "—" : r.covered)));
+        if (r.summary) {
+          var q = el("div", "quad");
+          [["progress", r.summary.progress], ["uncertainties", r.summary.uncertainties], ["userActions", r.summary.userActions]].forEach(function (pair) {
+            var cell = el("div", "q");
+            cell.appendChild(el("b", null, pair[0]));
+            cell.appendChild(document.createTextNode(pair[1].length ? pair[1].join("；") : "—"));
+            q.appendChild(cell);
+          });
+          card.appendChild(q);
+        }
+        officialBody.appendChild(card);
+      });
+    }
+    if (view.annotations.length) {
+      var annTitle = el("div", "sub", "批注 / 讨论（" + view.annotations.length + "）");
+      annTitle.style.margin = "10px 0 4px";
+      officialBody.appendChild(annTitle);
+      view.annotations.forEach(function (a) {
+        var card = el("div", "event");
+        var h = el("div", "event-head");
+        h.appendChild(el("span", "event-name", "批注"));
+        h.appendChild(el("span", "event-id", a.id));
+        h.appendChild(el("span", "sub", "目标 " + a.target.kind + (a.target.task ? " / " + a.target.task : (a.target.tree ? " / " + a.target.tree : ""))));
+        card.appendChild(h);
+        card.appendChild(el("div", null, a.text || ""));
+        card.appendChild(el("div", "sub", fmtTime(a.createdAt)));
+        officialBody.appendChild(card);
+      });
+    }
+    if (view.error) {
+      var errBox = el("div", "badge bad", "Timeline view.error: " + view.error);
+      errBox.style.marginTop = "8px";
+      officialBody.appendChild(errBox);
+    }
+  }
+
+  // events
+  var eventsBody = document.getElementById("events-body");
+  var eventsSub = document.getElementById("events-sub");
+  eventsSub.textContent = events.ok
+    ? ("total " + events.total + " · returned " + events.returned + (events.truncated ? " · truncated" : "") + " · skipped " + events.skipped)
+    : (events.reason || "unavailable");
+  if (!events.ok) {
+    eventsBody.appendChild(el("div", "empty", events.message || "事件库不可用。"));
+  } else if (!events.events.length) {
+    eventsBody.appendChild(el("div", "empty", events.message || "暂无事件（空数据）。"));
+  } else {
+    var toolbar = el("div", "toolbar");
+    var search = el("input");
+    search.type = "search"; search.placeholder = "筛选事件名称 / 内容";
+    var check = el("input"); check.type = "checkbox";
+    var label = el("label"); label.appendChild(check); label.appendChild(document.createTextNode("只看 active"));
+    toolbar.appendChild(search); toolbar.appendChild(label);
+    eventsBody.appendChild(toolbar);
+    var list = el("div");
+    eventsBody.appendChild(list);
+    function renderEvents() {
+      list.textContent = "";
+      var q = search.value.trim().toLowerCase();
+      var onlyActive = check.checked;
+      var shown = 0;
+      events.events.forEach(function (ev) {
+        if (onlyActive && ev.status !== "active") return;
+        var blob = (ev.name + " " + ev.summary + " " + ev.sections.goal + " " + ev.sections.next).toLowerCase();
+        if (q && blob.indexOf(q) < 0) return;
+        shown++;
+        var card = el("div", "event");
+        var h = el("div", "event-head");
+        h.appendChild(el("span", "status " + (ev.status === "closed" ? "done" : ev.status), ev.status));
+        h.appendChild(el("span", "event-name", ev.name || "(未命名事件)"));
+        h.appendChild(el("span", "event-id", ev.id));
+        card.appendChild(h);
+        card.appendChild(el("div", "sub", "kind " + ev.kind + " · confidence " + ev.confidence + " · 检查点 " + ev.checkpointCount + " · 成员 " + ev.membersCount + " · 产出 " + ev.outcomesCount));
+        if (ev.summary) card.appendChild(el("div", null, ev.summary));
+        var quad = el("div", "quad");
+        [["goal", ev.sections.goal], ["doing", ev.sections.doing], ["deadend", ev.sections.deadend], ["next", ev.sections.next]].forEach(function (pair) {
+          var cell = el("div", "q");
+          cell.appendChild(el("b", null, pair[0]));
+          cell.appendChild(document.createTextNode(pair[1] || "—"));
+          quad.appendChild(cell);
+        });
+        card.appendChild(quad);
+        if (ev.latestCheckpoint) {
+          card.appendChild(el("div", "sub", "最新检查点 " + fmtTime(ev.latestCheckpoint.at) + " · kind " + (ev.latestCheckpoint.kind || "—")));
+          var d = el("dl", "kv");
+          [["goal", ev.latestCheckpoint.goal], ["state", ev.latestCheckpoint.state], ["dead", ev.latestCheckpoint.dead], ["next", ev.latestCheckpoint.next], ["text", ev.latestCheckpoint.text]].forEach(function (p) {
+            dl.appendChild(el("dt", null, p[0])); dl.appendChild(el("dd", null, p[1] || "—"));
+          });
+          card.appendChild(dl);
+        }
+        card.appendChild(el("div", "sub", "mappingHint：timelineStatusHint=" + ev.mappingHint.timelineStatusHint + " · equivalentToTimelineTask=false（只读提示，不写回 Timeline）"));
+        list.appendChild(card);
+      });
+      if (!shown) list.appendChild(el("div", "empty", "筛选后无匹配事件。"));
+    }
+    search.addEventListener("input", renderEvents);
+    check.addEventListener("change", renderEvents);
+    renderEvents();
+  }
+
+  // fallback
+  var fallbackBody = document.getElementById("fallback-body");
+  var fallbacks = adapter.fallbacks || [];
+  var warnings = adapter.warnings || [];
+  document.getElementById("warn-sub").textContent = "fallbacks " + fallbacks.length + " · warnings " + warnings.length;
+  if (!fallbacks.length && !warnings.length) {
+    fallbackBody.appendChild(el("div", "empty", "无回退与告警：官方 Timeline 与 Auto Memory 事件库均就绪。"));
+  } else {
+    var ul = el("ul", "fallbacks");
+    fallbacks.forEach(function (f) {
+      ul.appendChild(el("li", null, "[" + f.scope + "/" + f.code + "] " + (f.message || "")));
+    });
+    warnings.slice(0, 50).forEach(function (w) {
+      ul.appendChild(el("li", null, "warning: " + w));
+    });
+    fallbackBody.appendChild(ul);
+  }
+
+  // matrix
+  var matrixBody = document.getElementById("matrix-body");
+  (adapter.capabilityMatrix || []).forEach(function (row) {
+    var tr = el("tr");
+    var t0 = el("td");
+    var meta = DISP[row.disposition] || [row.disposition, ""];
+    t0.appendChild(badge(meta[0], meta[1]));
+    tr.appendChild(t0);
+    tr.appendChild(el("td", null, row.capability));
+    tr.appendChild(el("td", null, row.reason));
+    var tdE = el("td");
+    (row.evidence || []).forEach(function (e) {
+      var c = el("code", "evidence", e);
+      tdE.appendChild(c);
+    });
+    tr.appendChild(tdE);
+    matrixBody.appendChild(tr);
+  });
+})();
+</script>
+</body>
+</html>

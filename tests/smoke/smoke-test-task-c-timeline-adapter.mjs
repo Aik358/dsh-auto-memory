@@ -480,6 +480,15 @@ try {
     const bad = normalizeTimelineViewPre(null)
     assert.equal(bad.compatible, false)
     assert.equal(bad.reason, 'timeline-view-not-object')
+    // warnings 上限：大量坏条目时不无限增长，也不静默丢告警（warningsOmitted 计数）
+    const hugeBad = normalizeTimelineViewPre({
+      trees: [{ id: 'tree-big', title: '坏条目压力', tasks: new Array(1000).fill(null) }],
+      annotations: [], reports: [], activeTreeId: 'tree-big', error: null,
+    })
+    assert.equal(hugeBad.compatible, true)
+    assert.equal(hugeBad.dropped.tasks, 1000)
+    assert.equal(hugeBad.warnings.length, 200)
+    assert.equal(hugeBad.warningsOmitted, 800)
   })
 
   // ── F. 空数据 / 损坏 / 缺失 / 错误路径 ─────────────────────────────────
@@ -548,6 +557,7 @@ try {
     assert.ok(partial.warnings.some((w) => w.startsWith('event-missing-id@1')))
     assert.ok(partial.warnings.some((w) => w.startsWith('event-checkpoints-not-array:evt_12345678')))
     assert.equal(partial.events[0].checkpointCount, 0)
+    assert.equal(partial.warningsOmitted, 0)
     // 无路径
     const noPath = await readAutoMemoryEventsPre('')
     assert.equal(noPath.ok, false)
@@ -565,6 +575,16 @@ try {
     assert.equal(limited.returned, 2)
     assert.equal(limited.truncated, true)
     assert.equal(limited.events.length, 2)
+    // warnings 上限：1000 条坏记录不无限增长、不静默吞错（上限 200 + warningsOmitted 800）
+    const overflow = path.join(dir, 'overflow.json')
+    await writeFile(overflow, JSON.stringify({ schema: 'v4_event_store_v2', events: new Array(1000).fill(null) }), 'utf8')
+    const capped = await readAutoMemoryEventsPre(overflow)
+    assert.equal(capped.ok, true)
+    assert.equal(capped.skipped, 1000)
+    assert.equal(capped.returned, 0)
+    assert.equal(capped.reason, 'event-records-partially-invalid')
+    assert.equal(capped.warnings.length, 200)
+    assert.equal(capped.warningsOmitted, 800)
   })
 
   await check('F3 HTTP 错误路径：POST /state→405、非回环→403、无身份→显式原因、未知会话→不冒充工作区', async () => {
