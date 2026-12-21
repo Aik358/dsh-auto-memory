@@ -48,6 +48,38 @@ const { chromium } = require('playwright'),
           file + ' overflow',
         );
       await shot('start');
+      const search = async term => {
+        await p.keyboard.press('/');
+        await p.fill('#find', term);
+      };
+      const undo = () => p.locator('.msg').getByRole('button', {name:'撤销'}).click();
+      for (const [term,key] of [['记忆库','library'],['备份','storage'],['唤起回顾','recall'],['导航排序','orderNav']]) {
+        await search(term);
+        assert.equal(await p.locator('.results button').first().getAttribute('data-a'),key);
+        await p.keyboard.press('Escape');
+      }
+      await search('团队');
+      await shot('discover');
+      await p.keyboard.press('Enter');
+      assert(await p.isVisible('.located [data-a="toggle:team"]'));
+      await a('toggle:team');
+      assert.match(await p.innerText('.located'), /保存后启用/);
+      await a('apply');
+      await shot('feedback');
+      await p.locator('.msg').getByText('打开团队协作').click();
+      assert.equal(await p.innerText('h1'),'团队协作');
+      await a('home');
+      await a('packs');
+      await a('toggle:team');
+      await a('apply');
+      await undo();
+      assert(await p.isVisible('[data-a=team]'));
+      await a('customize');
+      await a('show:calendar');
+      await a('close');
+      await undo();
+      assert(await p.isVisible('#agenda'));
+      await p.reload();
       assert(!(await p.isVisible('aside')));
       const center = async selector => {
         const { x, y, width, height } = await p.locator(selector).boundingBox();
@@ -82,6 +114,10 @@ const { chromium } = require('playwright'),
       await a('saveNav');
       assert.equal(await p.innerText('nav button:first-child'), '记忆管理');
       assert.equal(await p.locator('nav [data-a=recall]').count(), 0);
+      await undo();
+      assert.equal(await p.innerText('nav button:first-child'), '工作总览');
+      assert.equal(await p.locator('nav [data-a=recall]').count(), 1);
+      await a('menu');
       await a('orderNav');
       await a('resetNav');
       await p.keyboard.press('Escape');
@@ -203,7 +239,8 @@ const { chromium } = require('playwright'),
       assert.equal(await p.getAttribute('[data-id=design]', 'aria-pressed'), 'true');
       await p.keyboard.press('/');
       await p.fill('#find', '技能');
-      assert.equal(await p.locator('.results button').count(), 0);
+      assert.equal(await p.locator('.results [data-a=skills]').count(), 0);
+      assert.match(await p.innerText('.results'), /未启用/);
       await p.keyboard.press('Escape');
       await a('packs');
       assert.equal(await p.inputValue('#delivery'), '仅观察');
@@ -255,6 +292,8 @@ const { chromium } = require('playwright'),
       await p.fill('#filter', '最小示例');
       assert.equal(await p.locator('.items button').count(), 1);
       await a('append');
+      await a('save');
+      assert.match(await p.innerText('#noteError'), /标题/);
       await p.fill('#title', '<i>新建</i>');
       await p.fill('#text', '<img onerror=alert(1)>');
       await a('save');

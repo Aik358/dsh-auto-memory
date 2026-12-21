@@ -525,7 +525,20 @@
       .results button span {
         margin-left: auto;
       }
+      .results button span { font-size:12px; text-align:right; max-width:52% }
+      .results button:hover { background:var(--tint) }
+      .hostContent .located { background:var(--tint); box-shadow:inset 3px 0 var(--blue) }
+      #noteError:not(:empty) { color:var(--text); margin-bottom:12px }
+      .msg button { color:inherit; background:transparent; border:1px solid currentColor; padding:5px 9px }
+      .msg button:hover { text-decoration:underline }
       .msg:not(:empty) {
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        gap:10px;
+        flex-wrap:wrap;
+        width:max-content;
+        max-width:min(92vw,680px);
         position: fixed;
         bottom: 24px;
         left: 50%;

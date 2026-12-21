@@ -230,7 +230,7 @@
         const on = !!state.skills.enabled[item.id];
         button.classList.add('setting');
         button.setAttribute('aria-label', item.name);
-        button.textContent = on ? '已启用' : '已关闭';
+        button.textContent = on ? '已启用' : '已停用';
         setPressed(button, on);
       }
       button.addEventListener('click', function () {

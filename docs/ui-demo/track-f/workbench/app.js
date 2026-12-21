@@ -33,17 +33,14 @@
     right: 'M9 6l6 6-6 6',
   };
   const names = {
-    home: '工作台',
-    library: '记忆库',
-    handoff: '接续',
-    calendar: '日程',
-    skills: '技能',
-    recall: '唤起回顾',
-    team: '团队协作',
-
-    storage: '统计与维护',
-
-    graph: '工作区关系',
+    home: '工作总览', library: '记忆管理', handoff: '会话接续', calendar: '日程管理',
+    skills: '技能管理', recall: '记忆回顾', team: '团队协作', storage: '存储维护', graph: '工作区关系',
+  };
+  const aliases = {
+    home: '工作台 首页 概览', library: '记忆库 笔记 正文 全文 记忆浏览',
+    handoff: '交接 计划快照 继续会话', calendar: '日历 待办 任务',
+    skills: '技能包', recall: '唤起回顾 召回 反馈', team: '成员 权限',
+    storage: '统计与维护 统计维护 备份 清理 缓存', graph: '关系图 记忆之间的联系 图谱',
   };
   const packs = {
     graph: '在记忆管理中查看跨工作区的主题联系',
@@ -53,11 +50,6 @@
     team: '查看协作成员与各自权限',
   };
   const defaults = ['graph', 'calendar', 'skills', 'recall'];
-  const original = { ...names };
-  Object.assign(names, {
-    home: '工作总览', library: '记忆管理', handoff: '会话接续', skills: '技能管理',
-    recall: '记忆回顾', storage: '存储维护', calendar: '日程管理',
-  });
   const defaultNav = ['home','library','handoff','recall','skills','storage','graph','calendar','team'];
   const defaultVisible = ['recall','skills'];
   let navVisible = new Set(defaultVisible);
@@ -148,10 +140,27 @@
     timer,
     mainTop = 0;
   const art = `<svg class="art" aria-hidden="true" viewBox="0 0 520 180" preserveAspectRatio="xMaxYMax slice"><defs><linearGradient id="ridge" x2="0" y2="1"><stop stop-color="#8ab9fc"/><stop offset="1" stop-color="#e0eeff"/></linearGradient></defs><circle cx="386" cy="65" r="35" fill="#fff" opacity=".94"/><path fill="#d8e8ff" d="M0 160L110 80 160 99 218 54 234 62 259 49 358 112 455 49 520 82V180H0Z"/><path fill="url(#ridge)" d="M0 150L118 91 186 134 306 58 318 70 328 69 398 121 520 69V180H0Z"/><path fill="#fff" opacity=".8" d="M263 86L306 58 318 70 328 69 355 89 330 78 322 82 302 68 292 79 290 74Z"/><path fill="#75a8f4" opacity=".63" d="M0 162Q126 92 265 145T520 82V180H0Z"/><path fill="#508bea" opacity=".55" d="M142 180Q247 132 325 153T520 113V180Z"/><path fill="#eff7ff" d="M0 172L225 158 360 165 281 170 421 180H0Z"/><path d="M322 31l6 3 6-5m-27 15 4 2 5-4m42-22 4 2 5-4" fill="none" stroke="#668ac8" stroke-width="1.5"/></svg>`;
-  function toast(t) {
+  function clearNotice() {
     clearTimeout(timer);
-    $('.msg').textContent = t;
-    timer = setTimeout(() => ($('.msg').textContent = ''), 1900);
+    $('.msg').replaceChildren();
+  }
+  function toast(text, undo, openKey) {
+    clearNotice();
+    const notice = $('.msg');
+    notice.append(document.createTextNode(text));
+    function action(label, run) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.onclick = () => { clearNotice(); run(); };
+      notice.append(b);
+    }
+    if (openKey) action('打开' + names[openKey], () => go(openKey));
+    if (undo) action('撤销', () => { undo(); toast('已撤销本次更改'); });
+    const expire = () => {
+      if (notice.matches(':hover, :focus-within')) timer = setTimeout(expire, 1000);
+      else clearNotice();
+    };
+    timer = setTimeout(expire, undo ? 9000 : 2600);
   }
   function shell() {
     const pop = !narrow.matches;
@@ -213,7 +222,7 @@
       `<h1 class="grow">${names[page]}</h1>` +
       (page === 'home' ? btn('customize', '自定义显示', 'advanced', 'bare') : '') +
       (lib ? btn('conflict', resolved ? '已处理' : '冲突 1', '', 'issue') : '') +
-      (lib && enabled.has('graph') ? btn('graph', '关系图', 'graph') : '') +
+      (lib && enabled.has('graph') ? btn('graph', names.graph, 'graph') : '') +
       (lib ? btn('append', '追加笔记', 'add', 'primary') : '') +
       (lib || page === 'graph' ? tool('focus', focus ? '退出专注' : '专注查看', 'focus') : '');
     root.innerHTML = '';
@@ -329,7 +338,7 @@
         (resolved ? btn('resolve:', '撤销选择', 'back') : ''),
     );
   }
-  function settings() {
+  function settings(target) {
     const rows = packOrder
       .map((k) =>
         line(
@@ -355,6 +364,12 @@
     );
     $('#delivery').value = policy.delivery;
     updateMoves();
+    if (target) {
+      const toggle = $('[data-a="toggle:' + target + '"]');
+      toggle.closest('.line').classList.add('located');
+      toggle.focus({preventScroll:true});
+      toggle.scrollIntoView({block:'center'});
+    }
   }
   function moves(k) {
     return '<div class="moves">' + ['up','down'].map((dir,i) =>
@@ -375,7 +390,24 @@
       '<div class="hostActions">' + btn('resetNav','恢复默认') + btn('close','取消') + btn('saveNav','保存导航','','primary') + '</div>');
     updateMoves();
   }
+  let previousView;
+  function finishView() {
+    if (!previousView) return;
+    const {hiddenBefore, cyber} = previousView;
+    previousView = null;
+    const theme = document.documentElement.classList;
+    if (cyber === theme.contains('cyber') && hiddenBefore.size === hidden.size &&
+        [...hidden].every(key => hiddenBefore.has(key))) return;
+    toast('已更新工作总览显示', () => {
+      hidden.clear();
+      hiddenBefore.forEach(key => hidden.add(key));
+      theme.toggle('cyber', cyber);
+      if (page === 'home') overview();
+    });
+  }
+  dialog.addEventListener('cancel', finishView);
   function customize() {
+    previousView = {hiddenBefore: new Set(hidden), cyber: document.documentElement.classList.contains('cyber')};
     const options = ['graph', 'calendar', 'recall', 'skills', 'team', 'storage'].filter(
       (k) => !(k in packs) || enabled.has(k),
     );
@@ -524,8 +556,7 @@
     };
   }
   function modal(t, html) {
-    clearTimeout(timer);
-    $('.msg').textContent = '';
+    clearNotice();
     dialog.scrollTop = 0;
     dialog.innerHTML =
       `<div class="row"><h2 class="grow" id="heading">${t}</h2>${tool('close', '关闭', 'close')}</div>` +
@@ -535,27 +566,41 @@
   function find() {
     modal(
       '查找功能',
-      '<input autofocus type="search" id="find" placeholder="输入功能名，如关系图、备份"><div class="results"></div>',
+      '<input autofocus type="search" id="find" aria-label="搜索功能或操作" placeholder="搜索功能或操作，如记忆库、备份、编辑导航"><div class="results"></div>',
     );
-    const map = {
-      graph: '关系图',
-      storage: '存储 备份 清理',
-
-      handoff: '交接 计划快照',
-      library: '笔记 正文 全文',
-    };
+    const commands = [
+      ['orderNav','编辑导航','导航排序 侧栏 入口','menu'],
+      ['customize','自定义显示','首页显示 皮肤 主题 赛博朋克','advanced'],
+      ['packs','DSH 设置','自动记忆 功能包 模型 投递 写入','packs'],
+      ['append','追加笔记','新建笔记 添加笔记','add'],
+      ['jump:日志','日志','每日日志','library'],
+      ['jump:反思','反思','反思记录','library'],
+      ['jump:冲突处置','偏好冲突','冲突处置 纠偏','library'],
+    ];
     const q = $('#find');
-    q.oninput = () =>
-      ($('.results').innerHTML =
-        ['日志', '反思', '冲突处置']
-          .filter((t) => q.value.trim() && t.includes(q.value.trim()))
-          .map((t) => btn('jump:' + t, t, 'library', 'bare'))
-          .join('') +
-          ['home','library','handoff', ...packOrder,'storage']
-            .filter((k) => !(k in packs) || enabled.has(k))
-            .filter((k) => (names[k] + original[k] + (map[k] || '')).includes(q.value.trim()))
-            .map((k) => btn(k, names[k], k, 'bare'))
-            .join('') || '<p class="muted">没有匹配的功能</p>');
+    q.oninput = () => {
+      const query = q.value.trim().toLowerCase();
+      const matches = (...terms) => terms.some(term => term.toLowerCase().includes(query));
+      const pages = ['home','library','handoff', ...packOrder,'storage']
+        .filter(k => matches(names[k], aliases[k]));
+      const hint = t => t ? '<span class="muted">' + t + '</span>' : '';
+      const buttons = pages.filter(available).map(k => {
+        const status = [];
+        if (hidden.has(k)) status.push('首页已隐藏');
+        if (k in packs && !navVisible.has(k)) status.push('未加入导航');
+        return btn(k, names[k] + hint(status.join(' · ')), k, 'bare');
+      });
+      for (const [key,label,terms,glyph] of commands) {
+        if (query && matches(label,terms)) buttons.push(btn(key, label, glyph, 'bare'));
+      }
+      if (query) for (const k of pages.filter(k => !available(k))) {
+        buttons.push(btn('locate:' + k, names[k] + hint('未启用 · 前往设置'), k, 'bare'));
+      }
+      $('.results').innerHTML = buttons.join('') ||
+        '<p class="muted">未找到功能。试试「备份」或「导航」。查笔记正文请打开记忆管理。</p>' +
+        btn('library', names.library, 'library', 'bare');
+      $('.results').scrollTop = 0;
+    };
     q.oninput();
     q.focus();
     q.onkeydown = (e) => {
@@ -564,7 +609,10 @@
         e.stopPropagation();
         dialog.close();
       }
-      if (e.key === 'Enter') $('.results button')?.click();
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        if (!$('.results p')) $('.results button')?.click();
+      }
     };
   }
   function openDoc(i) {
@@ -587,6 +635,7 @@
     const trigger = ev.target.closest('[data-a]');
     if (!trigger) return;
     const [a, k] = trigger.dataset.a.split(':');
+    if (trigger.closest('.results')) dialog.close();
     if (a in names) {
       if (a === 'library') reading = false;
       dialog.close();
@@ -608,6 +657,8 @@
         break;
       case 'resetNav':
       case 'saveNav': {
+        const beforeOrder = navOrder;
+        const beforeVisible = new Set(navVisible);
         const keys = [...dialog.querySelectorAll('[data-key]')].map(el => el.dataset.key);
         if (a === 'resetNav') navVisible = new Set(defaultVisible);
         else for (const key of dialog.querySelectorAll('[data-key]')) {
@@ -617,6 +668,11 @@
         navOrder = a === 'resetNav' ? [...defaultNav] : navOrder.map(k => available(k) ? keys.shift() : k);
         dialog.close();
         shell();
+        toast(a === 'resetNav' ? '已恢复默认导航' : '已保存导航', () => {
+          navOrder = beforeOrder;
+          navVisible = beforeVisible;
+          shell();
+        });
         break;
       }
       case 'jump':
@@ -672,16 +728,21 @@
       case 'return':
         go(page === 'graph' ? graphOrigin : 'home');
         break;
+      case 'locate':
+        settings(k);
+        break;
       case 'packs':
         settings();
         break;
       case 'customize':
+        if (page !== 'home') go('home');
         customize();
         break;
       case 'show':
         if (hidden.has(k)) hidden.delete(k);
         else hidden.add(k);
         trigger.setAttribute('aria-checked', !hidden.has(k));
+        trigger.closest('.line').querySelector('.muted').textContent = hidden.has(k) ? '已从首页隐藏，仍可搜索' : '已在首页显示';
         overview();
         break;
       case 'resetView':
@@ -689,13 +750,20 @@
         document.documentElement.classList.remove('cyber');
         overview();
         dialog.close();
+        finishView();
         break;
       case 'navShow':
       case 'toggle':
       case 'policy':
         trigger.setAttribute('aria-checked', trigger.getAttribute('aria-checked') !== 'true');
+        if (a === 'toggle') {
+          const on = trigger.getAttribute('aria-checked') === 'true';
+          trigger.closest('.line').querySelector('.muted').textContent = on === enabled.has(k)
+            ? packs[k] : (on ? '保存后启用' : '保存后停用') + ' · ' + packs[k];
+        }
         break;
       case 'apply': {
+        const previous = {enabled, packOrder, policy: {...policy}};
         const next = new Set(
           [...dialog.querySelectorAll('[data-a^="toggle:"][aria-checked=true]')].map(
             (b) => b.dataset.a.split(':')[1],
@@ -703,6 +771,8 @@
         );
         // Changing availability must not rewrite the user's dashboard selection.
         packOrder = [...dialog.querySelectorAll('[data-a^="toggle:"]')].map(b => b.dataset.a.split(':')[1]);
+        const added = [...next].filter(key => !enabled.has(key));
+        const removed = [...enabled].filter(key => !next.has(key));
         enabled = next;
         policy.confirm = $('[data-a=policy]').getAttribute('aria-checked') === 'true';
         policy.delivery = $('#delivery').value;
@@ -712,7 +782,16 @@
           remember();
           render();
         }
-        toast('已保存设置，可在「编辑导航」选择入口');
+        const changes = [];
+        if (added.length) changes.push('已启用' + added.map(key => names[key]).join('、'));
+        if (removed.length) changes.push('已停用' + removed.map(key => names[key]).join('、'));
+        toast(changes.join('，') || '已保存本次演示设置', () => {
+          enabled = previous.enabled;
+          packOrder = previous.packOrder;
+          Object.assign(policy, previous.policy);
+          if (!available(page)) go('home');
+          else { remember(); render(); }
+        }, added[0]);
         break;
       }
       case 'clear':
@@ -759,13 +838,14 @@
         modal(
           '追加笔记',
           '<p class="muted">仅保留在本次演示中，刷新后清除。</p><input id="title" autofocus placeholder="标题" maxlength="60"><textarea id="text" placeholder="笔记内容"></textarea>' +
-            btn('save', '添加到记忆库', '', 'primary'),
+            '<div role="alert" id="noteError"></div>' + btn('save', '保存笔记', '', 'primary'),
         );
         break;
       case 'save': {
         const t = $('#title').value.trim(),
           s = $('#text').value.trim();
         if (!t || !s) {
+          $('#noteError').textContent = !t ? '请填写笔记标题' : '请填写笔记内容';
           (!t ? $('#title') : $('#text')).focus();
           return;
         }
@@ -775,10 +855,12 @@
         filter = '';
         openDoc(docs.length - 1);
         $('.items').scrollTop = $('.items').scrollHeight;
+        toast('笔记已保存到本次演示，刷新后清除');
         break;
       }
       case 'close':
         dialog.close();
+        finishView();
         break;
       case 'resume':
         dialog.close();
