@@ -48,6 +48,55 @@ const { chromium } = require('playwright'),
           file + ' overflow',
         );
       await shot('start');
+      assert(!(await p.isVisible('aside')));
+      await a('menu');
+      await a('pin');
+      assert(await p.isVisible('aside'));
+      await p.setViewportSize({ width: 390, height: 820 });
+      assert(!(await p.isVisible('aside')));
+      await p.setViewportSize({ width: 1360, height: 850 });
+      await p.waitForSelector('aside', { state: 'visible' });
+      await a('pin');
+      assert(!(await p.isVisible('aside')));
+      await a('packs');
+      await shot('host');
+      await a('close');
+      await a('customize');
+      await a('show:graph');
+      await a('close');
+      for (const enabled of [false, true]) {
+        await a('packs');
+        await a('toggle:graph');
+        await a('apply');
+        assert(!(await p.isVisible('#overviewGraph')));
+        await a('customize');
+        assert.equal(await p.isVisible('[data-a="show:graph"]'), enabled);
+        if (enabled)
+          assert.equal(await p.getAttribute('[data-a="show:graph"]', 'aria-checked'), 'false');
+        await a('close');
+        await a('library');
+        assert.equal(await p.isVisible('header [data-a="graph"]'), enabled);
+        await a('home');
+      }
+      await a('customize');
+      await a('resetView');
+      assert(await p.isVisible('#overviewGraph'));
+      await p.locator('#agenda input').first().check();
+      await p.getByText('全部完成', { exact: true }).click();
+      assert.equal(await p.locator('#agenda input:checked').count(), 4);
+      await p.getByText('撤销全部完成').click();
+      assert.equal(await p.locator('#agenda input:checked').count(), 1);
+      await a('graph');
+      await a('return');
+      assert(await p.isVisible('#agenda'));
+      await a('conflict');
+      await a('resolve:自动收起');
+      assert(!(await p.isVisible('dialog')));
+      await a('conflict');
+      await a('resolve:');
+      await a('graph');
+      await shot('graphFull');
+      await a('return');
       await a('node:1');
       await a('doc:3');
       assert.match(await p.innerText('.hero'), /窄屏阅读/);
@@ -76,39 +125,82 @@ const { chromium } = require('playwright'),
       await a('return');
       assert.equal(await p.inputValue('#filter'), '写作');
       assert.match(await p.innerText('.hero'), /写作/);
+      await a('home');
+      await a('customize');
+      await a('show:calendar');
+      await shot('customize');
+      await a('close');
+      assert(!(await p.isVisible('#agenda')));
+      await p.keyboard.press('/');
+      await p.fill('#find', '日程');
+      await p.keyboard.press('Enter');
+      assert.equal(await p.innerText('h1'), '日程');
+      assert.equal(await p.locator('.body input:checked').count(), 1);
+      await a('return');
+      await a('customize');
+      await a('resetView');
+      await a('packs');
+      await a('toggle:team');
+      await a('close');
+      assert(!(await p.isVisible('[data-a=team]')));
       await a('packs');
       await a('toggle:team');
       await a('toggle:skills');
       await shot('packs');
+      await a('policy');
+      await p.selectOption('#delivery', '仅观察');
+      await a('apply');
       assert.equal(await p.locator('nav [data-a=skills]').count(), 0);
       await a('team');
+      await p.click('[data-id=design]');
+      assert.equal(await p.getAttribute('[data-id=design]', 'aria-pressed'), 'true');
       await p.keyboard.press('/');
       await p.fill('#find', '技能');
-      await p.keyboard.press('Enter');
-      await a('defaults');
-      for (const key of [
-        'home',
-        'handoff',
-        'calendar',
-        'skills',
-        'recall',
-        'stats',
-        'storage',
-        'advanced',
-      ]) {
-        await a(key);
-        await fit();
-        assert((await p.innerText('.body')).length > 20);
-        if (key === 'handoff') {
-          await a('preview');
-          await a('resume');
-        } else if (key !== 'home') {
-          const control = p.locator('.body button:visible,.body input:visible').first();
-          await control.click();
-        }
-      }
+      assert.equal(await p.locator('.results button').count(), 0);
+      await p.keyboard.press('Escape');
+      await a('packs');
+      assert.equal(await p.inputValue('#delivery'), '仅观察');
+      assert.equal(await p.getAttribute('[data-a=policy]', 'aria-checked'), 'false');
+      await a('toggle:skills');
+      await a('apply');
+      await a('handoff');
+      await a('resume');
+      assert.match(await p.innerText('.msg'), /模拟接续/);
+      await a('skills');
+      await p.locator('.setting').first().click();
+      assert.equal(await p.locator('.setting').first().getAttribute('aria-pressed'), 'false');
+      await a('recall');
+      await p.getByText('有帮助', { exact: true }).first().click();
+      assert.match(await p.innerText('.body'), /已反馈 1/);
+      await a('storage');
+      await shot('management');
+      await p.click('[data-id="30d"]');
+      assert.match(await p.innerText('#stats'), /642/);
+      await p.getByText('创建演示备份').click();
+      assert.match(await p.innerText('#storage'), /#1/);
+      await p.getByText('模拟清理缓存', { exact: true }).click();
+      await p.getByText('撤销模拟清理').click();
+      await a('home');
+      assert.match(await p.innerText('.body'), /2 条待反馈/);
+      assert.match(await p.innerText('.body'), /2 项启用/);
       await a('library');
-      await p.selectOption('#view', '全文检索');
+      assert.equal(await p.inputValue('#filter'), '写作');
+      await a('type:日志');
+      assert.equal(await p.inputValue('#filter'), '');
+      assert.equal(await p.locator('.items button').count(), 2);
+      await a('type:反思');
+      assert.equal(await p.locator('.items button').count(), 1);
+      await a('type:全部');
+      assert.equal(await p.inputValue('#filter'), '写作');
+      await a('conflict');
+      await a('resolve:始终展开');
+      await p.keyboard.press('/');
+      await p.fill('#find', '反思');
+      await p.keyboard.press('Enter');
+      assert.equal(await p.getAttribute('[data-a="type:反思"]', 'aria-pressed'), 'true');
+      await p.fill('#filter', '不存在的笔记');
+      await a('clear');
+
       await p.fill('#filter', '最小示例');
       assert.equal(await p.locator('.items button').count(), 1);
       await a('append');
@@ -122,12 +214,13 @@ const { chromium } = require('playwright'),
         await fit();
         if (width === 390) {
           await shot('mobile');
-          await a('return');
+          await a('library');
+          await shot('mobileLibrary');
           await a('doc:0');
           await shot('reading');
           await a('back');
           await a('menu');
-          await a('calendar');
+          await a('skills');
           await fit();
           await a('menu');
           await a('library');
@@ -135,6 +228,7 @@ const { chromium } = require('playwright'),
       }
       await a('theme');
       await p.setViewportSize({ width: 1260, height: 830 });
+      await a('home');
       await shot('dark');
       assert.deepEqual(errors, []);
       console.log('PASS', file);

@@ -28,17 +28,6 @@
       lastBackup: '尚未备份',
       backupCount: 0,
     },
-    advanced: {
-      query: '',
-      enabled: {
-        confirmWrite: true,
-        requireSource: true,
-        compactDensity: false,
-        keyboardHints: true,
-        localOnly: true,
-        debugTrace: false,
-      },
-    },
   };
 
   const calendarItems = [
@@ -94,23 +83,10 @@
   ];
 
   const statsData = {
-    '7d': { label: '最近 7 天', memories: 128, tasks: 24, recall: 82, bar: 64 },
-    '30d': { label: '最近 30 天', memories: 642, tasks: 96, recall: 79, bar: 79 },
-    all: { label: '全部时间', memories: 2148, tasks: 312, recall: 76, bar: 92 },
+    '7d': { label: '最近 7 天', memories: 128, tasks: 24, recall: 82 },
+    '30d': { label: '最近 30 天', memories: 642, tasks: 96, recall: 79 },
+    all: { label: '全部时间', memories: 2148, tasks: 312, recall: 76 },
   };
-
-  const advancedItems = [
-    { id: 'confirmWrite', name: '写入前确认', desc: '正式记忆写入前先展示候选陈述与依据。' },
-    {
-      id: 'requireSource',
-      name: '要求可追溯来源',
-      desc: '没有来源的摘要不主动唤起，只保留为待核对内容。',
-    },
-    { id: 'compactDensity', name: '紧凑信息密度', desc: '减少列表留白，适合同时浏览多条记忆。' },
-    { id: 'keyboardHints', name: '显示键盘提示', desc: '在当前页面展示可用的聚焦与切换快捷键。' },
-    { id: 'localOnly', name: '仅保留本地演示数据', desc: '本样稿不接入真实记忆，也不发起网络请求。' },
-    { id: 'debugTrace', name: '显示调试追踪', desc: '在反馈记录中附加状态变更的演示编号。' },
-  ];
 
   function make(doc, tag, className, text) {
     const node = doc.createElement(tag);
@@ -146,7 +122,7 @@
   }
 
   function setPressed(button, active) {
-    button.classList.toggle('primary', !!active);
+    button.classList.toggle('primary', !!active && !button.classList.contains('setting'));
     button.setAttribute('aria-pressed', active ? 'true' : 'false');
   }
 
@@ -160,6 +136,7 @@
     options.forEach(function (option) {
       const button = makeButton(doc, option.label, active === option.id);
       button.dataset.id = option.id;
+      setPressed(button, active === option.id);
       button.style.minWidth = '58px';
       button.addEventListener('click', function () {
         onPick(option.id);
@@ -183,6 +160,8 @@
       check.checked = !!state.calendar.done[item.id];
       check.style.accentColor = 'var(--blue)';
       check.addEventListener('change', function () {
+        state.calendar.previous = null;
+        all.textContent = '全部完成';
         state.calendar.done[item.id] = check.checked;
         update();
       });
@@ -204,8 +183,15 @@
     const footer = make(doc, 'div', 'line');
     footer.style.cssText = 'gap:10px;padding:10px 0;align-items:center;';
     footer.appendChild(summary);
-    const all = makeButton(doc, '全部完成', false);
+    const all = makeButton(doc, state.calendar.previous ? '撤销全部完成' : '全部完成', false);
     all.addEventListener('click', function () {
+      if (state.calendar.previous) {
+        state.calendar.done = state.calendar.previous;
+        state.calendar.previous = null;
+        render(root, 'calendar');
+        return;
+      }
+      state.calendar.previous = { ...state.calendar.done };
       calendarItems.forEach(function (item) {
         state.calendar.done[item.id] = true;
       });
@@ -242,6 +228,8 @@
       button.style.minWidth = '68px';
       function sync() {
         const on = !!state.skills.enabled[item.id];
+        button.classList.add('setting');
+        button.setAttribute('aria-label', item.name);
         button.textContent = on ? '已启用' : '已关闭';
         setPressed(button, on);
       }
@@ -272,6 +260,7 @@
       info.appendChild(makeText(doc, 'div', 'muted', item.source, 'font-size:12px;'));
 
       const actions = make(doc, 'div');
+      row.classList.add('reviewRow');
       actions.style.cssText =
         'display:flex;gap:6px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;';
       [
@@ -280,8 +269,10 @@
       ].forEach(function (choice) {
         const selected = state.recall.feedback[item.id] === choice.id;
         const button = makeButton(doc, choice.label, selected);
+        setPressed(button, selected);
         button.addEventListener('click', function () {
-          state.recall.feedback[item.id] = choice.id;
+          if (selected) delete state.recall.feedback[item.id];
+          else state.recall.feedback[item.id] = choice.id;
           render(root, 'recall');
         });
         actions.appendChild(button);
@@ -389,7 +380,7 @@
       'height:5px;border-radius:99px;background:var(--line);overflow:hidden;margin:2px 0 12px;';
     const fill = make(doc, 'div');
     fill.style.cssText =
-      'height:100%;border-radius:inherit;background:var(--blue);width:' + data.bar + '%;';
+      'height:100%;border-radius:inherit;background:var(--blue);width:' + data.recall + '%;';
     meter.appendChild(fill);
     panel.appendChild(meter);
     panel.appendChild(
@@ -407,7 +398,7 @@
   function renderStorage(root) {
     const doc = root.ownerDocument || global.document;
     const panel = makePanel(doc);
-    const usedGB = 1.24;
+    const usedGB = 1.24 - (128 - state.storage.cacheMB) / 1024;
     const totalGB = 5;
     const percent = Math.round((usedGB / totalGB) * 100);
 
@@ -444,15 +435,15 @@
     const footer = make(doc, 'div', 'line');
     footer.style.cssText = 'gap:8px;padding:10px 0;flex-wrap:wrap;';
     const backup = makeButton(doc, '创建演示备份', true);
-    const clear = makeButton(doc, state.storage.cacheMB ? '清理缓存' : '缓存已清理', false);
-    clear.disabled = !state.storage.cacheMB;
+    const clear = makeButton(doc, state.storage.cacheMB ? '模拟清理缓存' : '撤销模拟清理', false);
+
     backup.addEventListener('click', function () {
       state.storage.backupCount += 1;
       state.storage.lastBackup = '刚刚 · 本地备份 #' + state.storage.backupCount;
       render(root, 'storage');
     });
     clear.addEventListener('click', function () {
-      state.storage.cacheMB = 0;
+      state.storage.cacheMB = state.storage.cacheMB ? 0 : 128;
       render(root, 'storage');
     });
     footer.appendChild(backup);
@@ -462,78 +453,6 @@
     root.appendChild(panel);
   }
 
-  function renderAdvanced(root) {
-    const doc = root.ownerDocument || global.document;
-    const panel = makePanel(doc);
-    panel.appendChild(
-      makeText(doc, 'div', 'muted', '星河笔记 · 高级设置', 'padding:8px 0 0;font-size:12px;'),
-    );
-    const searchWrap = make(doc, 'div');
-    searchWrap.style.padding = '8px 0';
-    const search = make(doc, 'input');
-    search.type = 'search';
-    search.placeholder = '搜索高级设置…';
-    search.value = state.advanced.query;
-    search.setAttribute('aria-label', '搜索高级设置');
-    search.style.width = '100%';
-    searchWrap.appendChild(search);
-    panel.appendChild(searchWrap);
-
-    const list = make(doc, 'div');
-    const empty = makeEmpty(doc, '没有匹配的高级设置');
-    empty.hidden = true;
-
-    advancedItems.forEach(function (item, index) {
-      const row = makeRow(doc, index === advancedItems.length - 1);
-      row.dataset.search = (item.name + ' ' + item.desc).toLowerCase();
-      const info = make(doc, 'div', 'grow');
-      info.style.minWidth = '0';
-      info.appendChild(makeText(doc, 'div', '', item.name, 'font-weight:600;'));
-      info.appendChild(makeText(doc, 'div', 'muted', item.desc, 'font-size:12px;margin-top:2px;'));
-      const toggle = makeButton(doc, '', !!state.advanced.enabled[item.id]);
-      toggle.style.flex = '0 0 auto';
-      toggle.style.minWidth = '68px';
-      function sync() {
-        const on = !!state.advanced.enabled[item.id];
-        toggle.textContent = on ? '已启用' : '已关闭';
-        setPressed(toggle, on);
-      }
-      toggle.addEventListener('click', function () {
-        state.advanced.enabled[item.id] = !state.advanced.enabled[item.id];
-        sync();
-      });
-      sync();
-      row.appendChild(info);
-      row.appendChild(toggle);
-      list.appendChild(row);
-    });
-    panel.appendChild(list);
-    panel.appendChild(empty);
-
-    const footer = makeText(doc, 'div', 'muted', '', 'padding:9px 0 4px;font-size:12px;');
-    panel.appendChild(footer);
-    root.appendChild(panel);
-
-    function filter() {
-      const query = state.advanced.query.trim().toLowerCase();
-      let shown = 0;
-      Array.prototype.forEach.call(list.children, function (row) {
-        const match = !query || row.dataset.search.indexOf(query) !== -1;
-        row.hidden = !match;
-        if (match) shown += 1;
-      });
-      empty.hidden = shown !== 0;
-      footer.textContent = '显示 ' + shown + ' / ' + advancedItems.length + ' 项';
-      footer.hidden = shown === 0;
-    }
-
-    search.addEventListener('input', function () {
-      state.advanced.query = search.value;
-      filter();
-    });
-    filter();
-  }
-
   const renderers = {
     calendar: renderCalendar,
     skills: renderSkills,
@@ -541,7 +460,6 @@
     team: renderTeam,
     stats: renderStats,
     storage: renderStorage,
-    advanced: renderAdvanced,
   };
 
   function render(root, key) {
@@ -557,6 +475,17 @@
     root.appendChild(panel);
   }
 
+  global.workSummary = () => ({
+    recall: recallItems.length - Object.keys(state.recall.feedback).length + ' 条待反馈',
+    skills: Object.values(state.skills.enabled).filter(Boolean).length + ' 项启用',
+    team: members.filter((m) => m.status === '在线').length + ' 人在线',
+    storage:
+      '7 天新增 ' +
+      statsData['7d'].memories +
+      ' 条 · ' +
+      (1.24 - (128 - state.storage.cacheMB) / 1024).toFixed(2) +
+      ' GB',
+  });
   global.extras = function extras(key, root) {
     if (!root || typeof root.replaceChildren !== 'function') return;
     render(root, String(key || '').toLowerCase());

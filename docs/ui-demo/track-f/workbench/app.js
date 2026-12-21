@@ -7,6 +7,7 @@
     narrow = matchMedia('(max-width:980px)'),
     phone = matchMedia('(max-width:760px)');
   const paths = {
+    pin: 'M9 3h6l-1 6 4 4v2H6v-2l4-4zM12 15v6',
     menu: 'M3 4h18v16H3zM9 4v16',
     library: 'M4 5q4-3 8 0 4-3 8 0v15q-4-3-8 0-4-3-8 0zM12 5v15',
     home: 'M2 11l10-9 10 9M5 9v12h5v-7h4v7h5V9',
@@ -38,11 +39,10 @@
     skills: '技能',
     recall: '唤起回顾',
     team: '团队协作',
-    stats: '统计',
-    storage: '存储与维护',
-    advanced: '高级设置',
+
+    storage: '统计与维护',
+
     graph: '工作区关系',
-    packs: '功能包管理',
   };
   const packs = {
     graph: '在记忆库查看跨工作区的主题联系',
@@ -53,6 +53,9 @@
   };
   const defaults = ['graph', 'calendar', 'skills', 'recall'];
   let enabled = new Set(defaults);
+  const hidden = new Set(),
+    policy = { confirm: true, delivery: '明确要求时' };
+  const shown = (k) => !hidden.has(k) && (!(k in packs) || enabled.has(k));
   const icon = (k) =>
     `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
   const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -116,11 +119,12 @@
       ['观察', '新用户更容易识别带文字的导航。熟悉后可以收起侧栏，把空间留给内容。'],
     ],
   ];
-  let page = 'graph',
+  const savedFilters = new Map();
+  let page = 'home',
     selected = 0,
-    tab = '浏览',
+    tab = '全部',
     filter = '',
-    full = '',
+    pinned = false,
     compact = false,
     focus = false,
     reading = false,
@@ -129,7 +133,7 @@
     zoom = 1,
     all = true,
     graphNode = 0,
-    prior = 'library',
+    graphOrigin = 'library',
     resolved = '',
     timer,
     mainTop = 0;
@@ -140,15 +144,18 @@
     timer = setTimeout(() => ($('.msg').textContent = ''), 1900);
   }
   function shell() {
-    document.body.classList.toggle('compact', compact && !narrow.matches);
+    const overlay = narrow.matches || (page === 'home' && !pinned);
+    document.body.classList.toggle('overlay', overlay);
+    document.body.classList.toggle('compact', !overlay && compact && !pinned);
     document.body.classList.toggle('focus', focus);
-    if (!narrow.matches || focus) document.body.classList.remove('drawer');
+    document.body.dataset.page = page;
+    if (!overlay || focus) document.body.classList.remove('drawer');
     $('#top').innerHTML =
-      tool('menu', '展开或收起导航', 'menu') +
-      `<div class="brand"><span class="logo">${icon('packs')}</span>星河笔记</div><span class="tag">离线演示</span><div class="grow"></div>` +
+      btn('menu', '导航', 'menu', 'bare', 'aria-label="展开或收起导航"') +
+      `<button class="brand bare" data-a="home" title="返回工作台"><span class="logo">${icon('packs')}</span>星河笔记</button><span class="tag">离线演示</span><div class="grow"></div>` +
       tool('find', '查找功能', 'search') +
       tool('theme', '切换明暗', 'theme') +
-      btn('packs', '<span class="hide">功能包</span>', 'packs', 'bare', 'aria-label="功能包管理"');
+      btn('packs', 'DSH 设置', 'advanced', 'bare hostBtn', 'aria-label="DSH 设置 · 自动记忆"');
     const nav = (keys) =>
       keys
         .map((k) =>
@@ -161,9 +168,19 @@
           ),
         )
         .join('');
+    const extra = ['skills', 'recall'].filter((k) => enabled.has(k));
     $('aside').innerHTML =
-      (narrow.matches ? btn('menu', '收起导航', 'close', 'bare') : '') +
-      `<nav><small>工作</small>${nav(['home', 'library', 'handoff'])}${[...enabled].some((k) => k !== 'graph') ? '<small>扩展</small>' + nav(Object.keys(packs).filter((k) => enabled.has(k) && k !== 'graph')) : ''}<small>管理</small>${nav(['stats', 'storage', 'advanced'])}</nav>`;
+      (overlay ? btn('menu', '收起导航', 'close', 'bare') : '') +
+      `<nav><small>工作</small>${nav(['home', 'library', 'handoff'])}${extra.length ? '<small>扩展</small>' + nav(extra) : ''}<small>管理</small>${nav(['storage'])}</nav>` +
+      (narrow.matches
+        ? ''
+        : btn(
+            'pin',
+            `<span>${pinned ? '取消固定' : '固定侧栏'}</span>`,
+            'pin',
+            'bare',
+            `title="${pinned ? '取消固定' : '固定侧栏'}" aria-pressed="${pinned}"`,
+          ));
   }
   function remember() {
     if ($('.items')) listTop = $('.items').scrollTop;
@@ -173,22 +190,32 @@
     shell();
     const lib = page === 'library';
     $('header').innerHTML =
-      (page === 'graph' || page === 'packs' ? tool('return', '返回', 'back') : '') +
+      (page === 'graph' || page === 'calendar' || page === 'team'
+        ? tool('return', '返回', 'back')
+        : '') +
+      (lib ? btn('back', '列表', 'back', 'back bare') : '') +
       `<h1 class="grow">${names[page]}</h1>` +
+      (page === 'home' ? btn('customize', '自定义显示', 'advanced', 'bare') : '') +
+      (lib ? btn('conflict', resolved ? '已处理' : '冲突 1', '', 'issue') : '') +
       (lib && enabled.has('graph') ? btn('graph', '关系图', 'graph') : '') +
       (lib ? btn('append', '追加笔记', 'add', 'primary') : '') +
-      tool('focus', focus ? '退出专注' : '专注查看', 'focus');
+      (lib || page === 'graph' ? tool('focus', focus ? '退出专注' : '专注查看', 'focus') : '');
     root.innerHTML = '';
     if (lib) library();
-    else if (page === 'packs') settings();
     else if (page === 'graph') graph();
     else if (page === 'home' || page === 'handoff') overview();
-    else window.extras(page, root);
+    else if (page === 'storage') {
+      root.innerHTML =
+        '<div class="management"><section><h2>统计</h2><div id="stats"></div></section><section><h2>存储与维护</h2><div id="storage"></div></section></div>';
+      window.extras('stats', $('#stats'));
+      window.extras('storage', $('#storage'));
+    } else window.extras(page, root);
   }
   function go(k) {
     remember();
-    if (k in packs && !enabled.has(k)) k = 'packs';
-    if (k === 'packs' && page !== 'packs') prior = page === 'graph' ? 'library' : page;
+    if (k in packs && !enabled.has(k)) return;
+    if (k === 'graph' && page !== 'graph') graphOrigin = page === 'home' ? 'home' : 'library';
+
     if (page === 'library' && k !== 'library') mainTop = main.scrollTop;
     page = k;
     if (k !== 'graph' && k !== 'library') focus = false;
@@ -197,63 +224,31 @@
     main.scrollTop = k === 'library' ? mainTop : 0;
   }
   function library() {
-    root.innerHTML = '';
-    const select =
-      '<select aria-label="记忆库视图" id="view">' +
-      ['浏览', '日志', '反思', '冲突处置', '全文检索']
-        .map((t) => '<option ' + (tab === t ? 'selected' : '') + '>' + t + '</option>')
-        .join('') +
-      '</select>';
-    root.insertAdjacentHTML('afterbegin', select);
-    $('#view').onchange = (e) => {
-      tab = e.target.value;
-      reading = false;
-      filter = '';
-      listTop = articleTop = 0;
-      library();
-      $('#filter')?.focus();
-    };
-    if (tab === '冲突处置') {
-      root.insertAdjacentHTML(
-        'beforeend',
-        panel(
-          line(
-            '窄屏下是否自动收起导航',
-            resolved ? '本次演示选择了「' + resolved + '」' : '两条示例偏好存在差异',
-            resolved
-              ? btn('resolve:', '撤销')
-              : btn('resolve:自动收起', '自动收起') + btn('resolve:始终展开', '始终展开'),
-          ),
-        ),
-      );
-      return;
-    }
-    const search = tab === '全文检索';
-    root.insertAdjacentHTML(
-      'beforeend',
-      `<div class="split ${reading ? 'reading' : ''}"><div class="panel list"><label class="filter">${icon('search')}<input type="search" id="filter" placeholder="${search ? '搜索全部笔记正文' : '筛选标题或路径'}"></label><div class="items"></div></div><section class="panel article"></section></div>`,
-    );
-    $('.list').prepend($('#view'));
+    const filters = ['全部', '日志', '反思']
+      .map((t) => btn('type:' + t, t, '', '', `aria-pressed="${tab === t}"`))
+      .join('');
+    root.innerHTML = `<div class="split ${reading ? 'reading' : ''}"><div class="panel list">
+ <label class="filter">${icon('search')}<input type="search" id="filter" aria-label="搜索标题、正文或路径" placeholder="搜索标题、正文或路径"></label>
+ <div class="types" role="group" aria-label="按内容筛选">${filters}</div>
+ <div class="items"></div></div><section class="panel article"></section></div>`;
     const q = $('#filter');
-    q.value = search ? full : filter;
+    q.value = filter;
     q.oninput = () => {
-      if (search) full = q.value;
-      else filter = q.value;
+      filter = q.value;
       listTop = articleTop = 0;
       items();
     };
     items();
   }
   function items() {
-    const q = $('#filter').value.trim().toLowerCase();
+    const q = filter.trim().toLowerCase();
     const ids = docs
       .map((_, i) => i)
       .filter((i) => {
         const d = docs[i];
         return (
-          (tab !== '日志' || d[1] === '每日日志') &&
-          (tab !== '反思' || d[1] === '反思') &&
-          (tab === '全文检索' ? d.flat() : [d[0], d[4]]).join(' ').toLowerCase().includes(q)
+          (tab === '全部' || d[1] === (tab === '日志' ? '每日日志' : tab)) &&
+          [d[0], d[4], ...d.slice(5).flat()].some((t) => t.toLowerCase().includes(q))
         );
       });
     if (!ids.includes(selected) && ids.length) {
@@ -264,82 +259,151 @@
       reading = false;
       $('.split').classList.remove('reading');
     }
+    const mark = (t) => {
+      const i = t.toLowerCase().indexOf(q);
+      return !q || i < 0
+        ? esc(t)
+        : esc(t.slice(0, i)) +
+            '<mark>' +
+            esc(t.slice(i, i + q.length)) +
+            '</mark>' +
+            esc(t.slice(i + q.length));
+    };
     $('.items').innerHTML =
-      `<small>${ids.length} 篇笔记</small>` +
       ids
         .map((i) => {
-          const [title, type, date, sym] = docs[i];
+          const [title, type, date, sym, path, ...blocks] = docs[i];
+          const match =
+            q &&
+            !title.toLowerCase().includes(q) &&
+            [path, ...blocks.flat()].find((t) => t.toLowerCase().includes(q));
+          let desc = type + ' · ' + date;
+          if (match) {
+            const start = Math.max(0, match.toLowerCase().indexOf(q) - 5);
+            desc =
+              (start ? '…' : '') +
+              mark(match.slice(start, start + q.length + 10)) +
+              (match.length > start + q.length + 10 ? '…' : '');
+          }
           return btn(
             'doc:' + i,
-            `<span class="symbol">${icon(sym)}</span><span class="grow"><b>${esc(title)}</b><em>${type} · ${date}</em></span>`,
+            `<span class="symbol">${icon(sym)}</span><span class="grow"><b>${mark(title)}</b><em>${desc}</em></span>`,
             '',
             i === selected ? 'on' : '',
+            `aria-pressed="${i === selected}"`,
           );
         })
-        .join('') +
-      (!ids.length ? btn('clear', '清空筛选', 'close') : '');
+        .join('') || '<p class="pad muted">没有匹配的笔记</p>' + btn('clear', '清空搜索和筛选', 'close');
     $('.items').scrollTop = listTop;
+    $('header [data-a=focus]').disabled = !ids.length;
     if (!ids.length) {
-      $('.article').innerHTML = '<p class="pad muted">没有匹配的笔记</p>';
+      $('.article').innerHTML = '<p class="pad muted">试试其他关键词，或选择全部。</p>';
       return;
     }
     const [title, type, date, , path, ...blocks] = docs[selected];
     $('.article').innerHTML =
-      `<div class="hero">${art}${btn('back', '列表', 'back', 'back bare')}<span class="tag">${type}</span><h2>${esc(title)}</h2><div class="muted">${date} 更新</div></div><div class="prose">${blocks.map(([h, t]) => `<h3>${esc(h)}</h3><p>${esc(t)}</p>`).join('')}<div class="source muted">文件来源　${esc(path)}</div></div>`;
+      `<div class="hero">${art}<span class="tag">${type}</span><h2>${mark(title)}</h2><div class="muted">${date} 更新</div></div><div class="prose">${blocks.map(([h, t]) => `<h3>${mark(h)}</h3><p>${mark(t)}</p>`).join('')}<div class="source muted">文件来源　${mark(path)}</div></div>`;
     $('.article').scrollTop = articleTop;
   }
+  function conflict() {
+    modal(
+      '偏好冲突',
+      `<p class="space">窗口变窄时，如何显示导航？</p><p class="muted">两条示例偏好不一致。选择只影响本次演示记录。</p>` +
+        `<div class="choices">${['自动收起', '始终展开'].map((v, i) => btn('resolve:' + v, `<span><strong>${v}</strong><small>${i ? '用户偏好 · MEMORY.md' : '项目约定 · PROJECT.md'}</small></span>`, '', resolved === v ? 'chosen' : '', `aria-pressed="${v === resolved}"`)).join('')}</div>` +
+        (resolved ? btn('resolve:', '撤销选择', 'back') : ''),
+    );
+  }
   function settings() {
-    root.innerHTML =
-      panel(
-        line('基础功能', '记忆库、接续、统计与维护始终可用。', '<span class="tag">内置</span>') +
-          line(
-            '本地模型',
-            '模拟连接状态，模型可用时也不会自动添加入口。',
-            '<span class="tag">在线 · 示例</span>',
+    const rows = Object.keys(packs)
+      .map((k) =>
+        line(
+          names[k],
+          packs[k],
+          btn(
+            'toggle:' + k,
+            '',
+            '',
+            'switch',
+            `role="switch" aria-label="${names[k]}" aria-checked="${enabled.has(k)}"`,
           ),
-      ) +
-      `<h2 class="space">可选入口</h2><p class="muted">仅调整本页导航和工具栏，不会停用后台服务。刷新后恢复演示默认值。</p><div class="panel space">` +
-      Object.keys(packs)
-        .map((k) =>
-          line(
-            names[k],
-            packs[k],
-            btn(
-              'toggle:' + k,
-              '',
-              '',
-              'switch',
-              `role="switch" aria-label="${names[k]}" aria-checked="${enabled.has(k)}"`,
-            ),
-          ),
-        )
-        .join('') +
-      '</div><div class="row space">' +
-      btn('library', '返回记忆库', 'library', 'primary') +
-      btn('defaults', '恢复默认入口') +
-      '</div>';
+        ),
+      )
+      .join('');
+    modal(
+      'DSH 设置',
+      `<div class="host"><div class="hostRail"><small>插件设置</small><strong>${icon('advanced')} 自动记忆</strong></div><div class="hostContent"><h2>自动记忆</h2><p class="muted">模拟宿主设置 · 仅在本次演示生效</p>
+ ${panel(line('基础功能', '记忆库、接续、统计与维护', '<span class="tag">内置</span>') + line('本地模型', '在线不代表已启用功能包', '<span class="tag">在线 · 示例</span>'))}
+ <h3>功能包</h3><p class="muted">这里决定哪些功能可用。只想整理首页，请使用工作台的「自定义显示」。</p>${panel(rows)}
+ <h3>记录与投递</h3>${panel(line('写入前确认', '正式写入前提示核对', btn('policy', '', '', 'switch', `role="switch" aria-label="写入前确认" aria-checked="${policy.confirm}"`)) + line('投递时机', '何时向模型提供记忆', `<select id="delivery" aria-label="投递时机">${['仅观察', '明确要求时', '主动提供'].map((t) => `<option ${t === policy.delivery ? 'selected' : ''}>${t}</option>`).join('')}</select>`))}
+ </div></div><footer class="hostActions">${btn('close', '取消')}${btn('apply', '保存设置', '', 'primary')}</footer>`,
+    );
+    $('#delivery').value = policy.delivery;
+  }
+  function customize() {
+    const options = ['graph', 'calendar', 'recall', 'skills', 'team', 'storage'].filter(
+      (k) => !(k in packs) || enabled.has(k),
+    );
+    modal(
+      '自定义显示',
+      `<p class="muted space">仅调整工作台。隐藏的功能仍可用「查找功能」打开。</p><div class="space">${options.map((k) => line(names[k], '', btn('show:' + k, '', '', 'switch', `role="switch" aria-label="${names[k]}" aria-checked="${!hidden.has(k)}"`))).join('')}</div>
+ <div class="row space">${btn('resetView', '恢复默认显示')}${btn('close', '完成', '', 'primary')}</div>`,
+    );
   }
   function overview() {
-    const home = page === 'home';
-    const hero = `<div class="hero">${art}<span class="tag">星河笔记</span><h2>${home ? '继续上次的工作' : '准备接续当前会话'}</h2><p>${home ? esc(docs[selected][0]) : '当前上下文已使用 62%'}</p><div class="row space">${home ? btn('doc:' + selected, '继续阅读', 'library', 'primary') + btn('handoff', '查看接续', 'handoff') : btn('preview', '预览交接材料', 'note', 'primary')}</div></div>`;
-    root.innerHTML =
-      panel(
-        hero +
-          (home
-            ? line(
-                '待处理的偏好差异',
-                resolved ? '已选择' + resolved : '窄屏下是否收起导航',
-                btn('conflict', '查看'),
-              )
-            : line('计划快照', '已完成阅读布局，下一步验证窄屏返回。', btn('doc:0', '打开项目约定'))),
-      ) +
-      `<h2 class="space">${home ? '最近笔记' : '交接来源'}</h2>` +
-      panel(
-        docs
-          .slice(0, 3)
-          .map((d, i) => line(esc(d[0]), d[1] + ' · ' + d[2], btn('doc:' + i, '打开', 'right')))
-          .join(''),
-      );
+    if (page === 'handoff') {
+      root.innerHTML =
+        panel(
+          `<div class="hero">${art}<span class="tag">星河笔记</span><h2>交接材料</h2><p>当前上下文已使用 62% · 仅演示，不发送到会话</p></div>` +
+            line('项目进展', '已完成阅读布局，待验证窄屏返回。') +
+            line('下一步', docs[0].at(-1)[1], btn('resume', '模拟接续', 'handoff', 'primary')),
+        ) +
+        `<h2 class="space">交接来源</h2>` +
+        panel(
+          docs
+            .slice(0, 3)
+            .map((d, i) => line(esc(d[0]), d[4], btn('doc:' + i, '打开', 'right')))
+            .join(''),
+        );
+      return;
+    }
+    const summary = window.workSummary();
+    const title = (t, k) =>
+      `<div class="dashTitle"><h2>${t}</h2>${k ? btn(k, names[k], 'right', 'bare') : ''}</div>`;
+    const shortcuts = [
+      ['recall', summary.recall],
+      ['skills', summary.skills],
+      ['team', summary.team],
+      ['storage', summary.storage],
+    ]
+      .filter(([k]) => shown(k))
+      .map(([k, t]) =>
+        btn(
+          k,
+          `<span class="grow">${names[k]}</span><small>${t}</small>${icon('right')}`,
+          k,
+          'shortcut',
+        ),
+      )
+      .join('');
+    root.innerHTML = `<div class="dash"><div>
+ ${panel(`<div class="hero">${art}<span class="tag">上次阅读</span><h2>${esc(docs[selected][0])}</h2><div class="row space">${btn('continue', '继续阅读', 'library', 'primary')}${btn('library', '记忆库')}${btn('append', '追加笔记', 'add')}</div></div>` + line('会话接续', '上下文已使用 62% · 有交接材料', btn('handoff', '查看接续', 'handoff')))}
+ ${
+   shown('graph')
+     ? title('记忆之间的联系', 'graph') + '<div id="overviewGraph"></div>'
+     : title('最近笔记', 'library') +
+       panel(
+         docs
+           .slice(0, 3)
+           .map((d, i) => line(esc(d[0]), d[1], btn('doc:' + i, '打开')))
+           .join(''),
+       )
+ }
+ </div><div>${title('待处理')}${panel(line(resolved ? '偏好冲突已处理' : '1 条偏好冲突', resolved || '窄屏下是否收起导航', btn('conflict', resolved ? '更改' : '处理')))}
+ ${shown('calendar') ? title('今日日程') + '<div id="agenda"></div>' : ''}
+ ${shortcuts ? title('工作区概况') + panel(shortcuts) : ''}
+ </div></div>`;
+    if ($('#agenda')) window.extras('calendar', $('#agenda'));
+    if ($('#overviewGraph')) graph();
   }
   function graph() {
     const nodes = [
@@ -403,7 +467,7 @@
     const viewport = $('.graph'),
       top = viewport?.scrollTop,
       left = viewport?.scrollLeft;
-    root.innerHTML = panel(
+    ($('#overviewGraph') || root).innerHTML = panel(
       `<div class="bar graphTools"><select aria-label="查看范围" id="scope"><option value="all">全部工作区</option><option value="local">仅星河笔记</option></select><small class="wide">${all ? '3 个工作区' : '1 个工作区'} · 5 个主题</small><span class="grow"></span>${btn('minus', '−')}${btn('fit', Math.round(zoom * 100) + '% · 适应')}${btn('plus', '＋')}</div>
  <div class="graph"><div class="canvas" style="width:${zoom * 100}%;height:${zoom * 100}%">${art}<svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>${buttons}</div></div>` +
         line(
@@ -413,6 +477,7 @@
         ),
     );
     const area = $('.graph');
+    if ($('#overviewGraph')) area.parentNode.insertBefore(area.nextElementSibling, area);
     area.scrollLeft = left ?? (area.scrollWidth - area.clientWidth) / 2;
     area.scrollTop = top ?? 0;
     $('#scope').value = all ? 'all' : 'local';
@@ -422,6 +487,9 @@
     };
   }
   function modal(t, html) {
+    clearTimeout(timer);
+    $('.msg').textContent = '';
+    dialog.scrollTop = 0;
     dialog.innerHTML =
       `<div class="row"><h2 class="grow" id="heading">${t}</h2>${tool('close', '关闭', 'close')}</div>` +
       html;
@@ -434,35 +502,37 @@
     );
     const map = {
       graph: '关系图',
-      storage: '备份 恢复 迁移',
-      advanced: '设置 诊断',
+      storage: '存储 备份 清理',
+
       handoff: '交接 计划快照',
-      library: '笔记',
+      library: '笔记 正文 全文',
     };
     const q = $('#find');
     q.oninput = () =>
       ($('.results').innerHTML =
-        Object.keys(names)
-          .filter((k) => (names[k] + (map[k] || '')).includes(q.value.trim()))
-          .map((k) =>
-            btn(
-              k,
-              names[k] +
-                (k in packs && !enabled.has(k) ? '<span class="muted">未显示 · 去管理</span>' : ''),
-              k,
-              'bare',
-            ),
-          )
-          .join('') || '<p class="muted">没有匹配的功能</p>');
+        ['日志', '反思', '冲突处置']
+          .filter((t) => q.value.trim() && t.includes(q.value.trim()))
+          .map((t) => btn('jump:' + t, t, 'library', 'bare'))
+          .join('') +
+          Object.keys(names)
+            .filter((k) => !(k in packs) || enabled.has(k))
+            .filter((k) => (names[k] + (map[k] || '')).includes(q.value.trim()))
+            .map((k) => btn(k, names[k], k, 'bare'))
+            .join('') || '<p class="muted">没有匹配的功能</p>');
     q.oninput();
     q.focus();
     q.onkeydown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        dialog.close();
+      }
       if (e.key === 'Enter') $('.results button')?.click();
     };
   }
   function openDoc(i) {
-    if (page !== 'library' || tab === '冲突处置') {
-      tab = '浏览';
+    if (page !== 'library') {
+      tab = '全部';
       filter = '';
       listTop = 0;
     } else {
@@ -481,19 +551,40 @@
     if (!trigger) return;
     const [a, k] = trigger.dataset.a.split(':');
     if (a in names) {
+      if (a === 'library') reading = false;
       dialog.close();
       go(a);
       return;
     }
     switch (a) {
+      case 'jump':
+        dialog.close();
+        if (k === '冲突处置') {
+          conflict();
+          break;
+        }
+        tab = k;
+        filter = '';
+        reading = false;
+        listTop = articleTop = 0;
+        go('library');
+        break;
       case 'menu':
-        if (narrow.matches) {
+        if (document.body.classList.contains('overlay')) {
           document.body.classList.toggle('drawer');
           if (document.body.classList.contains('drawer')) $('nav button').focus();
         } else {
-          compact = !compact;
+          if (pinned) {
+            pinned = false;
+            compact = true;
+          } else compact = !compact;
           shell();
         }
+        break;
+      case 'pin':
+        pinned = !pinned;
+        compact = false;
+        shell();
         break;
       case 'theme':
         document.documentElement.classList.toggle('dark');
@@ -513,36 +604,87 @@
         find();
         break;
       case 'return':
-        go(page === 'packs' && (!(prior in packs) || enabled.has(prior)) ? prior : 'library');
+        go(page === 'graph' ? graphOrigin : 'home');
+        break;
+      case 'packs':
+        settings();
+        break;
+      case 'customize':
+        customize();
+        break;
+      case 'show':
+        if (hidden.has(k)) hidden.delete(k);
+        else hidden.add(k);
+        trigger.setAttribute('aria-checked', !hidden.has(k));
+        overview();
+        break;
+      case 'resetView':
+        hidden.clear();
+        overview();
+        dialog.close();
         break;
       case 'toggle':
-        enabled.has(k) ? enabled.delete(k) : enabled.add(k);
-        shell();
-        trigger.setAttribute('aria-checked', enabled.has(k));
+      case 'policy':
+        trigger.setAttribute('aria-checked', trigger.getAttribute('aria-checked') !== 'true');
         break;
-      case 'defaults':
-        enabled = new Set(defaults);
-        render();
+      case 'apply': {
+        const next = new Set(
+          [...dialog.querySelectorAll('[data-a^="toggle:"][aria-checked=true]')].map(
+            (b) => b.dataset.a.split(':')[1],
+          ),
+        );
+        // Changing availability must not rewrite the user's dashboard selection.
+        enabled = next;
+        policy.confirm = $('[data-a=policy]').getAttribute('aria-checked') === 'true';
+        policy.delivery = $('#delivery').value;
+        dialog.close();
+        if (page in packs && !enabled.has(page)) go('home');
+        else {
+          remember();
+          render();
+        }
+        toast('已保存本次演示设置');
         break;
+      }
       case 'clear':
-        $('#filter').value = '';
-        $('#filter').oninput();
+      case 'type':
+        if (a === 'clear') savedFilters.clear();
+        else savedFilters.set(tab, filter);
+        tab = k || '全部';
+        filter = savedFilters.get(tab) || '';
+        reading = false;
+        listTop = articleTop = 0;
+        library();
+        break;
+      case 'continue':
+        reading = true;
+        go('library');
         break;
       case 'doc':
         openDoc(+k);
         break;
       case 'back':
+        if (focus) {
+          focus = false;
+          shell();
+          $('header [data-a=focus]').title = '专注查看';
+          $('header [data-a=focus]').setAttribute('aria-label', '专注查看');
+        }
         reading = false;
         $('.split').classList.remove('reading');
         main.scrollTop = mainTop;
         break;
       case 'resolve':
         resolved = k;
-        library();
+        dialog.close();
+        document
+          .querySelectorAll('[data-a=conflict]')
+          .forEach((b) => (b.textContent = resolved ? '已处理' : '冲突 1'));
+        if (page === 'home') overview();
+        toast(resolved ? '已选择' + resolved : '已撤销');
         break;
       case 'conflict':
-        tab = '冲突处置';
-        go('library');
+        conflict();
         break;
       case 'append':
         modal(
@@ -560,7 +702,7 @@
         }
         docs.push([t, '项目笔记', '刚刚', 'note', '演示草稿', ['笔记内容', s]]);
         dialog.close();
-        tab = '浏览';
+        tab = '全部';
         filter = '';
         openDoc(docs.length - 1);
         $('.items').scrollTop = $('.items').scrollHeight;
@@ -568,15 +710,6 @@
       }
       case 'close':
         dialog.close();
-        break;
-      case 'preview':
-        modal(
-          '交接材料预览',
-          `<div class="prose"><h3>项目进展</h3>阅读布局已完成，待验证窄屏返回。<h3>下一步</h3>${docs[0].at(-1)[1]}<h3>引用文件</h3>${docs
-            .slice(0, 3)
-            .map((d) => d[4])
-            .join(' · ')}</div>` + btn('resume', '模拟接续', '', 'primary'),
-        );
         break;
       case 'resume':
         dialog.close();
@@ -599,7 +732,8 @@
     if (e.key === 'Escape') {
       if (document.body.classList.contains('drawer')) document.body.classList.remove('drawer');
       else if (focus) $('[data-a=focus]').click();
-      else if (page === 'graph' || page === 'packs') $('[data-a=return]').click();
+      else if (phone.matches && page === 'library' && reading) $('[data-a=back]').click();
+      else if (page === 'graph' || page === 'team' || page === 'calendar') $('[data-a=return]').click();
     }
     if (e.key === '/' && !e.target.matches('input,textarea,select')) {
       e.preventDefault();
