@@ -1,5 +1,10 @@
 # 丢失改动系统对账报告 · 2026-12-21
 
+> **⚠️ 本报告已被 `docs/internal/LOSS-RECONCILIATION-CORRECTION-20261221.md` 订正。**
+> 三处错误：①`session-recall.js` **未丢失**，一直在 `preview` 支线（`release/3.4.10` 与 `preview` 的 merge-base 停在 `e951d9eb`/2026-09-30，故从未进 release 谱系）；
+> ②`lib/index.js` 实为**纯 LF**（实测 CR=0 / LF=31,361），本报告与任务书里的「CRLF」说法错误；
+> ③「复现概率」表格：第 1–5 项的模块**确实从未进 git**（用提交前 ref `4059aaff` 复测确认，此点成立），但原第 6 项 `session-recall.js` 应改为「从 `27a80ad1` 逐字节取回原件」，概率 100%，非 40%。
+
 > **性质**：只读取证。未改任何产品代码。
 > **方法**：以 `~/.dsh/memory/workspaces/--D--dsh-auto-memory--` 的日志与 handoff 账本为「声称清单」来源，提取可验证标识，在 git 全历史、69 个 worktree、untracked 文件三处交叉验证。
 > **触发**：用户发现 runtime-context 占上下文约 40%，且 `lib/injection/independent-delivery.js` 虽在磁盘但零引用。
