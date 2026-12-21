@@ -203,7 +203,8 @@ test('10 shipped apply really registers the local preview handler and it execute
     webServer: { register(route) { routes.push(route); return true; } },
     log() {}, logger: { info() {}, warn() {}, error() {}, debug() {} }, config: {},
   });
-  assert.equal(routes.length, 88); assert.equal(tools.length, 22);
+  // RECOVERY 2026-12-21: +delivery-history GET route ⇒ 88→89.
+  assert.equal(routes.length, 89); assert.equal(tools.length, 22);
   assert.equal(effects.length, 2); assert.equal(slots.length, 3);
   const route = routes.find(r => r.path === API.deliveryPreview);
   assert(route && typeof route.handler === 'function');
