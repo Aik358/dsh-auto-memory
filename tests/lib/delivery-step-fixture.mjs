@@ -133,7 +133,23 @@ export async function startDeliveryHost() {
       }
       const assemble = context => [...contexts.values()].sort((a, b) => a.order - b.order)
         .map(def => ({ name: def.name, text: def.text(context) })).filter(section => section.text)
-      const mainText = sections => sections.find(s => s.name === dynamicName)?.text || ''
+      // The named section is the fallback, not the truth: once this channel is delivered as its
+      // own auto-memory message, that newest snapshot carries the body. Reading the frames in the
+      // opposite order would let a retained runtime-context section overwrite an explicit clear.
+      const sectionText = sections => (Array.isArray(sections) ? sections : [])
+        .find(s => s && s.name === dynamicName)?.text || ''
+      const deliveredText = events => {
+        for (let i = events.length - 1; i >= 0; i--) {
+          const src = events[i]?.type === 'user/message' && events[i].data?.source
+          if (!src || src.kind !== 'auto-memory' || src.form !== 'snapshot' || src.channel !== dynamicName) continue
+          // A matching snapshot is authoritative even without this section: empty sections are
+          // the explicit clear, and undefined must not fall through to the retained frame.
+          const hit = (Array.isArray(src.sections) ? src.sections : []).find(s => s && s.name === dynamicName)
+          return typeof hit?.text === 'string' ? hit.text : ''
+        }
+        return undefined
+      }
+      const mainText = (sections = [], events = []) => deliveredText(events) ?? sectionText(sections)
       let turn = 0, step = 0, retained = []
       const proposal = sections => isDeepStrictEqual(retained, sections) ? undefined : {
         role: 'user', source: { kind: 'runtime-context', form: 'snapshot', sections },
@@ -154,7 +170,7 @@ export async function startDeliveryHost() {
           modelSelection: { provider: 'synthetic', model: 'fixture' } }
         if (options.m6AtProposal) m6ByAgent.set(agent, options.m6AtProposal)
         const draftSections = assemble({ ...context, toolSet })
-        const draftText = mainText(draftSections)
+        const draftText = mainText(draftSections, events)
         const draft = proposal(draftSections)
         const decision = await hooks.get('agent/pre-step')({ agent, turn, step, messages,
           signal: context.signal, modelSelection: context.modelSelection }, async () => ({
@@ -187,13 +203,15 @@ export async function startDeliveryHost() {
         emit('step/end', { turn, step })
         toolSet.dispose()
         m6ByAgent.delete(agent)
-        const text = mainText(retained)
-        const firstPostText = mainText(final)
+        const text = mainText(retained, events)
+        const firstPostText = mainText(final, events)
         const m6Text = retained.find(s => s.name === 'dsh:m6-reference-tail-pre')?.text || ''
         return { kind: kindOf(text), text, draftText, draftSections, firstPostText, sections: retained,
-          m6Text, changed: Boolean(snapshot) }
+          m6Text, changed: Boolean(snapshot), mainText: sections => mainText(sections, events) }
       }
-      return { request, emit, state }
+      // Session-level probe over the same event log the request probes read, so a suite can drive
+      // one synthetic delivery and read the projection without opening a model request.
+      return { request, emit, state, mainText: sections => mainText(sections, events) }
     }
     async function get(routePath) {
       const route = routes.get(routePath)

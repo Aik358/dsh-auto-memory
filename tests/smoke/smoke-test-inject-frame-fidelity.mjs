@@ -57,6 +57,48 @@ try {
   ok(slim.kind === 'run-slim' && slim.text.includes(markers.slim), 'T5-b 实际准入为精简正文')
   const guideTools = ['memory_log', 'memory_note', 'memory_procedure', 'memory_recall']
   ok(guideTools.every(n => slim.text.includes(n)), 'T6 精简版实际交付四项维护与检索指引')
+
+  // ── T8 独立投递读回：event 分支必须真的被执行（正路径 + 四条负路径）──
+  // 上面 21 条只证明 named section 回退可用：当前生产端还没发 auto-memory 消息，所以它们
+  // 全都走回退分支。这里先给 fallback，再合成 auto-memory source，用「结果 === event 文本
+  // 且 event 文本 !== fallback」证明新分支确实被走到，而不是旧代码照样绿。
+  {
+    const CHANNEL = 'dsh:auto-memory-pre'
+    const FALLBACK = 'fallback-body', EVENT = 'event-body'
+    const fallbackSections = [{ name: CHANNEL, text: FALLBACK }]
+    const carrier = source => ({ role: 'user', source, content: [{ type: 'text', text: 'synthetic carrier' }] })
+    const snapshot = (sections, over = {}) => carrier({
+      kind: 'auto-memory', channel: CHANNEL, form: 'snapshot', sections, ...over,
+    })
+    const live = overrides => host.session({ runTierInjectEnabled: true, ...overrides })
+
+    const hit = live()
+    hit.emit('user/message', snapshot([{ name: CHANNEL, text: EVENT }]))
+    const pos = hit.mainText(fallbackSections)
+    ok(pos === EVENT && EVENT !== FALLBACK, 'T8-a 独立投递的 source section 优先于旧 named section（实测 ' + pos + ' ≠ ' + FALLBACK + '）')
+
+    const wrongChannel = live()
+    wrongChannel.emit('user/message', snapshot([{ name: CHANNEL, text: EVENT }], { channel: 'dsh:m6-reference-tail-pre' }))
+    ok(wrongChannel.mainText(fallbackSections) === FALLBACK, 'T8-b channel 不匹配的 source 不被采用，回落到 named section')
+
+    const wrongForm = live()
+    wrongForm.emit('user/message', snapshot([{ name: CHANNEL, text: EVENT }], { form: 'delta' }))
+    ok(wrongForm.mainText(fallbackSections) === FALLBACK, 'T8-c form 非 snapshot 的 source 不被采用，回落到 named section')
+
+    const cleared = live()
+    cleared.emit('user/message', snapshot([]))
+    const clearText = cleared.mainText(fallbackSections)
+    ok(clearText === '' && clearText !== FALLBACK, 'T8-d 空 sections 的显式清除返回空串，不回落到 named section')
+
+    const absent = live()
+    absent.emit('user/message', snapshot([{ name: 'dsh:m6-reference-tail-pre', text: EVENT }]))
+    ok(absent.mainText(fallbackSections) === '', 'T8-e 快照不含本 channel 的 section 同样视为清除，不回落到 named section')
+
+    const ordered = live()
+    ordered.emit('user/message', snapshot([{ name: CHANNEL, text: 'stale-event-body' }]))
+    ordered.emit('user/message', snapshot([{ name: CHANNEL, text: EVENT }]))
+    ok(ordered.mainText(fallbackSections) === EVENT, 'T8-f 逆序取最后一条匹配 source，旧帧不覆盖新帧')
+  }
 } finally { await host.close() }
 
 // ── T6 精简版必须含「记忆维护底线」（用户硬性底线）──
