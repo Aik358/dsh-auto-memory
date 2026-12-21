@@ -531,6 +531,7 @@
       #noteError:not(:empty) { color:var(--text); margin-bottom:12px }
       .msg button { color:inherit; background:transparent; border:1px solid currentColor; padding:5px 9px }
       .msg button:hover { text-decoration:underline }
+      dialog[open] ~ .msg:not(:empty) { display:none }
       .msg:not(:empty) {
         display:flex;
         align-items:center;

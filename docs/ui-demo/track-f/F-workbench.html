@@ -531,6 +531,7 @@
       #noteError:not(:empty) { color:var(--text); margin-bottom:12px }
       .msg button { color:inherit; background:transparent; border:1px solid currentColor; padding:5px 9px }
       .msg button:hover { text-decoration:underline }
+      dialog[open] ~ .msg:not(:empty) { display:none }
       .msg:not(:empty) {
         display:flex;
         align-items:center;
@@ -1909,6 +1910,7 @@
     mainTop = 0;
   const art = `<svg class="art" aria-hidden="true" viewBox="0 0 520 180" preserveAspectRatio="xMaxYMax slice"><defs><linearGradient id="ridge" x2="0" y2="1"><stop stop-color="#8ab9fc"/><stop offset="1" stop-color="#e0eeff"/></linearGradient></defs><circle cx="386" cy="65" r="35" fill="#fff" opacity=".94"/><path fill="#d8e8ff" d="M0 160L110 80 160 99 218 54 234 62 259 49 358 112 455 49 520 82V180H0Z"/><path fill="url(#ridge)" d="M0 150L118 91 186 134 306 58 318 70 328 69 398 121 520 69V180H0Z"/><path fill="#fff" opacity=".8" d="M263 86L306 58 318 70 328 69 355 89 330 78 322 82 302 68 292 79 290 74Z"/><path fill="#75a8f4" opacity=".63" d="M0 162Q126 92 265 145T520 82V180H0Z"/><path fill="#508bea" opacity=".55" d="M142 180Q247 132 325 153T520 113V180Z"/><path fill="#eff7ff" d="M0 172L225 158 360 165 281 170 421 180H0Z"/><path d="M322 31l6 3 6-5m-27 15 4 2 5-4m42-22 4 2 5-4" fill="none" stroke="#668ac8" stroke-width="1.5"/></svg>`;
   function clearNotice() {
+    dialog.onclose = null;
     clearTimeout(timer);
     $('.msg').replaceChildren();
   }
@@ -1919,16 +1921,26 @@
     function action(label, run) {
       const b = document.createElement('button');
       b.textContent = label;
-      b.onclick = () => { clearNotice(); run(); };
+      b.onclick = () => { b.remove(); run(); };
       notice.append(b);
     }
-    if (openKey) action('打开' + names[openKey], () => go(openKey));
+    if (openKey) action('打开' + names[openKey], () => {
+      go(openKey);
+      schedule();
+    });
     if (undo) action('撤销', () => { undo(); toast('已撤销本次更改'); });
     const expire = () => {
       if (notice.matches(':hover, :focus-within')) timer = setTimeout(expire, 1000);
       else clearNotice();
     };
-    timer = setTimeout(expire, undo ? 9000 : 2600);
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(expire, undo ? 9000 : 2600);
+    }
+    schedule();
+    dialog.onclose = () => {
+      if (!dialog.open && notice.hasChildNodes()) schedule();
+    };
   }
   function shell() {
     const pop = !narrow.matches;
@@ -2324,7 +2336,7 @@
     };
   }
   function modal(t, html) {
-    clearNotice();
+    clearTimeout(timer);
     dialog.scrollTop = 0;
     dialog.innerHTML =
       `<div class="row"><h2 class="grow" id="heading">${t}</h2>${tool('close', '关闭', 'close')}</div>` +
