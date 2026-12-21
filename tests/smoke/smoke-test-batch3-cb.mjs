@@ -61,7 +61,14 @@ ok(!applyErr, "[真apply] apply(ctx) 无抛错", applyErr ? String(applyErr.mess
 ok(host.reg.tools.length === 22, "[真apply] 注册 22 个工具", "实测 " + host.reg.tools.length)
 ok(host.reg.contexts.length === 2, "[真apply] 注册 2 个 systemPrompt.context", "实测 " + host.reg.contexts.length)
 ok(host.reg.sections.length === 1, "[真apply] 注册 1 个 systemPrompt.section", "实测 " + host.reg.sections.length)
-ok(host.reg.routes.length === 88, "[真apply/P1] 注册 88 条路由（delivery-preview + #606 upgrade-cancel）", "实测 " + host.reg.routes.length)
+// ★2026-12-22 判据更新 88 → 89：**判据过期，非缺陷**。
+//   88 是 f7e76283（#606 upgrade-cancel）时的口径；此后 398714f9「delivery-history 后端接线」新增了
+//   `API.deliveryHistory` 一条精确路由 ⇒ 真实注册数 89。归因证据：对比 f7e76283 与 HEAD 的
+//   `const API = {...}` 键数 —— 40 → 41，新增键名恰为 `deliveryHistory`，无删除。
+//   ⇒ 计数器有意演进、常量没跟着上移，按「判据过期」更新判据（同 2026-10-01 用户裁定口径），
+//     不得据此判定路由泄漏或回滚既有成果。
+//   ⚠️ 若未来该数再次变动，必须先取证「新增/删除了哪条 API 键」再钉值，不要盲改成实测值。
+ok(host.reg.routes.length === 89, "[真apply/P1] 注册 89 条路由（delivery-preview + #606 upgrade-cancel + delivery-history）", "实测 " + host.reg.routes.length)
 
 // ─────────────────────────────────────────────────────────────
 // 2. 真 context 回调（B3-CB 的核心新增面）

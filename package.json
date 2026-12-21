@@ -53,7 +53,8 @@
     "url": "git+https://github.com/Aik358/dsh-auto-memory.git"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.1"
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-llm": "^0.3.0-rc.4"
   },
   "optionalDependencies": {
     "@huggingface/transformers": "^3.7.6"
