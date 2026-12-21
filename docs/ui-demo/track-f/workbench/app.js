@@ -7,6 +7,7 @@
     narrow = matchMedia('(max-width:980px)'),
     phone = matchMedia('(max-width:760px)');
   const paths = {
+    unpin: 'M3 3l18 18M10 3h5l-1 6 4 4M9 9l-3 4v2h9M12 15v6',
     pin: 'M9 3h6l-1 6 4 4v2H6v-2l4-4zM12 15v6',
     menu: 'M3 4h18v16H3zM9 4v16',
     library: 'M4 5q4-3 8 0 4-3 8 0v15q-4-3-8 0-4-3-8 0zM12 5v15',
@@ -150,8 +151,14 @@
     document.body.classList.toggle('focus', focus);
     document.body.dataset.page = page;
     if (!overlay || focus) document.body.classList.remove('drawer');
+    const pinLabel = pinned ? '取消固定' : '固定侧栏';
+    const pinButton = narrow.matches ? '' : btn(
+      'pin', pinLabel, pinned ? 'unpin' : 'pin', 'bare pinToggle',
+      'title="' + pinLabel + '" aria-pressed="' + pinned + '"',
+    );
     $('#top').innerHTML =
       btn('menu', '导航', 'menu', 'bare', 'aria-label="展开或收起导航"') +
+      (overlay || focus ? '' : pinButton) +
       `<button class="brand bare" data-a="home" title="返回工作台"><span class="logo">${icon('packs')}</span>星河笔记</button><span class="tag">离线演示</span><div class="grow"></div>` +
       tool('find', '查找功能', 'search') +
       tool('theme', '切换明暗', 'theme') +
@@ -170,17 +177,8 @@
         .join('');
     const extra = ['skills', 'recall'].filter((k) => enabled.has(k));
     $('aside').innerHTML =
-      (overlay ? btn('menu', '收起导航', 'close', 'bare') : '') +
-      `<nav><small>工作</small>${nav(['home', 'library', 'handoff'])}${extra.length ? '<small>扩展</small>' + nav(extra) : ''}<small>管理</small>${nav(['storage'])}</nav>` +
-      (narrow.matches
-        ? ''
-        : btn(
-            'pin',
-            `<span>${pinned ? '取消固定' : '固定侧栏'}</span>`,
-            'pin',
-            'bare',
-            `title="${pinned ? '取消固定' : '固定侧栏'}" aria-pressed="${pinned}"`,
-          ));
+      (overlay ? '<div class="drawerTools">' + btn('menu', '收起', 'close', 'bare', 'aria-label="收起导航"') + pinButton + '</div>' : '') +
+      `<nav><small>工作</small>${nav(['home', 'library', 'handoff'])}${extra.length ? '<small>扩展</small>' + nav(extra) : ''}<small>管理</small>${nav(['storage'])}</nav>`;
   }
   function remember() {
     if ($('.items')) listTop = $('.items').scrollTop;
@@ -583,8 +581,9 @@
         break;
       case 'pin':
         pinned = !pinned;
-        compact = false;
+        compact = !pinned && page !== 'home';
         shell();
+        ($('#top [data-a=pin]') || $('#top [data-a=menu]')).focus({ preventScroll: true });
         break;
       case 'theme':
         document.documentElement.classList.toggle('dark');

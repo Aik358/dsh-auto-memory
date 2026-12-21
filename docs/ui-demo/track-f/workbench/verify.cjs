@@ -49,6 +49,18 @@ const { chromium } = require('playwright'),
         );
       await shot('start');
       assert(!(await p.isVisible('aside')));
+      const center = async selector => {
+        const { x, y, width, height } = await p.locator(selector).boundingBox();
+        return [x + width / 2, y + height / 2];
+      };
+      const menu = await center('#top [data-a=menu]');
+      await a('menu');
+      const pin = await center('aside [data-a=pin]');
+      assert(Math.hypot(pin[0] - menu[0], pin[1] - menu[1]) < 100);
+      await p.mouse.click(...pin);
+      assert.deepEqual(await center('#top [data-a=pin]'), pin);
+      await p.mouse.click(...pin);
+      assert(!(await p.isVisible('aside')));
       await a('menu');
       await a('pin');
       assert(await p.isVisible('aside'));

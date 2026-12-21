@@ -844,6 +844,32 @@
         width: 222px;
         box-shadow: 8px 0 24px #122c4b18;
       }
+      .overlay.drawer aside {
+        padding-top: 0;
+        gap: 0;
+      }
+      .drawerTools {
+        display: flex;
+        align-items: center;
+        height: 54px;
+        flex-shrink: 0;
+        padding-left: 8px;
+        gap: 6px;
+        border-bottom: 1px solid var(--line);
+      }
+      .drawerTools button, .top .pinToggle {
+        padding-inline: 8px;
+        white-space: nowrap;
+      }
+      .pinToggle[aria-pressed="true"] {
+        background: var(--tint);
+        color: var(--blue);
+      }
+      @media (min-width: 981px) {
+        .drawerTools [data-a="menu"], .top [data-a="menu"] {
+          width: 76px;
+        }
+      }
       .overlay.drawer .shade {
         display: block;
         position: fixed;
