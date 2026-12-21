@@ -1,0 +1,2022 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src data:"
+    />
+    <title>星河笔记 · 记忆工作台</title>
+    <style>
+      :root {
+        --bg: #f5f8fe;
+        --paper: white;
+        --text: #172845;
+        --sub: #566b89;
+        --line: #dce6f4;
+        --blue: #245ef2;
+        --tint: #eaf1ff;
+        --light: #f7faff;
+        --nav: #fbfcff;
+        --solid: #245fee;
+        font:
+          15px/1.6 'Segoe UI',
+          'Microsoft YaHei UI',
+          system-ui,
+          sans-serif;
+        color: var(--text);
+        background: var(--bg);
+      }
+      :root.dark {
+        color-scheme: dark;
+        --bg: #131a27;
+        --paper: #1d2737;
+        --text: #edf3ff;
+        --sub: #adbed8;
+        --line: #33425a;
+        --blue: #92b5ff;
+        --nav: #182130;
+        --tint: #253d63;
+        --light: #1a2536;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      body {
+        overflow-wrap: anywhere;
+      }
+      svg {
+        width: 18px;
+        height: 18px;
+        vertical-align: middle;
+        flex-shrink: 0;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+        color: inherit;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        border-radius: 8px;
+        padding: 8px 12px;
+        min-width: 0;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button {
+        font-size: 14px;
+        line-height: 1.4;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        justify-content: center;
+      }
+      button:hover {
+        background: var(--tint);
+        color: var(--blue);
+      }
+      button.primary {
+        color: white;
+        background: var(--solid);
+        border-color: transparent;
+      }
+      button.primary:hover {
+        background: #174bd4;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      button.bare,
+      nav button,
+      .tabs button,
+      .list button {
+        border: none;
+        background: transparent;
+        color: var(--sub);
+      }
+      button.bare:hover,
+      nav button:hover,
+      .list button:hover {
+        background: var(--tint);
+      }
+      :focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: 1px;
+      }
+      input[type='checkbox'] {
+        accent-color: var(--solid);
+        width: 18px;
+        height: 18px;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      h2 {
+        font-size: 19px;
+      }
+      h3 {
+        font-size: 16px;
+      }
+      small,
+      .muted {
+        font-size: 13px;
+        color: var(--sub);
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .row,
+      .top,
+      header,
+      .tabs,
+      .line,
+      .brand,
+      .logo,
+      .tag,
+      .list button,
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .top {
+        height: 54px;
+        background: var(--paper);
+        border-bottom: 1px solid var(--line);
+        padding: 0 20px;
+        gap: 6px;
+      }
+      .brand {
+        font-size: 15px;
+        font-weight: 600;
+        gap: 9px;
+      }
+      .logo {
+        background: var(--solid);
+        color: white;
+        padding: 6px;
+        border-radius: 9px;
+      }
+      .top .tag {
+        margin-left: 9px;
+      }
+      .tag {
+        display: inline-flex;
+        gap: 5px;
+        font-size: 12px;
+        border-radius: 6px;
+        background: var(--tint);
+        color: var(--blue);
+        padding: 3px 8px;
+        white-space: nowrap;
+      }
+      .shell {
+        display: grid;
+        grid-template-columns: 208px minmax(0, 1fr);
+        height: calc(100dvh - 54px);
+      }
+      aside {
+        background: var(--nav);
+        border-right: 1px solid var(--line);
+        padding: 18px 12px;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      nav button,
+      .finder {
+        width: 100%;
+        justify-content: flex-start;
+        gap: 12px;
+        padding: 11px;
+        font-size: 15px;
+      }
+      nav button.on,
+      .list button.on {
+        background: var(--tint);
+        color: var(--blue);
+        font-weight: 600;
+      }
+      nav small {
+        display: block;
+        margin: 18px 12px 6px;
+        font-size: 12px;
+      }
+      nav {
+        flex: 1;
+      }
+      aside footer {
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+      }
+      kbd {
+        margin-left: auto;
+        color: var(--sub);
+        font-size: 12px;
+      }
+      .compact .shell {
+        grid-template-columns: 64px minmax(0, 1fr);
+      }
+      .compact aside {
+        padding-inline: 9px;
+      }
+      .compact aside span,
+      .compact aside kbd,
+      .compact nav small {
+        display: none;
+      }
+      .compact aside button {
+        justify-content: center;
+        padding: 12px 0;
+      }
+      .compact nav button {
+        margin: 2px 0;
+      }
+      .focus aside,
+      .focus .top,
+      .shade {
+        display: none;
+      }
+      .focus .shell {
+        display: block;
+        height: 100dvh;
+      }
+      main {
+        overflow: auto;
+        height: 100%;
+        padding: 24px clamp(18px, 2.5vw, 42px) 32px;
+        scrollbar-gutter: stable;
+      }
+      header,
+      .body {
+        max-width: 1260px;
+        margin: auto;
+      }
+      header {
+        margin-bottom: 18px;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      header button {
+        white-space: nowrap;
+      }
+      .panel {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .line {
+        padding: 18px 22px;
+        flex-wrap: wrap;
+      }
+      .line + .line {
+        border-top: 1px solid var(--line);
+      }
+      .line .grow {
+        min-width: min(160px, 100%);
+      }
+      .tabs {
+        gap: 22px;
+        border-bottom: 1px solid var(--line);
+        margin: 0 0 18px;
+        overflow: auto;
+      }
+      .tabs button {
+        border-radius: 0;
+        border-bottom: 2px solid transparent;
+        padding: 7px 1px 10px;
+        white-space: nowrap;
+        font-size: 15px;
+      }
+      .tabs .on {
+        color: var(--blue);
+        border-color: currentColor;
+        font-weight: 600;
+      }
+      .split {
+        display: grid;
+        grid-template-columns: clamp(252px, 25vw, 314px) minmax(0, 1fr);
+        min-height: 490px;
+        height: calc(100dvh - 224px);
+        gap: 18px;
+      }
+      .list {
+        display: flex;
+        flex-direction: column;
+      }
+      .filter {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--sub);
+        background: var(--light);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        margin: 14px 14px 6px;
+        padding: 0 10px;
+      }
+      .filter input {
+        background: none;
+        border: 0;
+        width: 100%;
+        padding-inline: 0;
+        font-size: 14px;
+      }
+      .filter:focus-within {
+        outline: 2px solid var(--blue);
+      }
+      .filter input:focus {
+        outline: none;
+      }
+      .items {
+        overflow: auto;
+        padding: 5px 9px 12px;
+      }
+      .items small {
+        display: block;
+        padding: 8px 10px 4px;
+        font-size: 12px;
+      }
+      .list button {
+        text-align: left;
+        width: 100%;
+        justify-content: flex-start;
+        padding: 13px 10px;
+        gap: 10px;
+        color: var(--text);
+        margin: 2px 0;
+      }
+      .list button.on {
+        box-shadow: inset 3px 0 var(--blue);
+      }
+      .list button b {
+        display: block;
+        font-size: 15px;
+      }
+      .list button em {
+        font-size: 12px;
+        color: var(--sub);
+        font-style: normal;
+        font-weight: 400;
+        display: block;
+        margin-top: 5px;
+      }
+      .symbol {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: var(--light);
+        color: var(--blue);
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .on .symbol {
+        background: var(--paper);
+      }
+      .article {
+        overflow: auto;
+        position: relative;
+      }
+      .hero {
+        position: relative;
+        isolation: isolate;
+        padding: 30px 6% 25px;
+        background: linear-gradient(110deg, var(--paper) 10%, var(--tint));
+        border-bottom: 1px solid var(--line);
+        overflow: hidden;
+      }
+      .hero h2 {
+        font-size: 25px;
+        margin: 10px 0 5px;
+      }
+      .art {
+        width: 65%;
+        height: 100%;
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        z-index: -1;
+        mask-image: linear-gradient(90deg, transparent, #000 75%);
+      }
+      .dark .art {
+        opacity: 0.36;
+      }
+      .prose {
+        padding: 4px 6% 28px;
+        line-height: 1.9;
+      }
+      .prose h3 {
+        margin: 22px 0 6px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .prose h3:before {
+        content: '';
+        height: 15px;
+        width: 3px;
+        background: var(--blue);
+        border-radius: 3px;
+      }
+      .prose p {
+        white-space: pre-wrap;
+        color: var(--sub);
+      }
+      .source {
+        border-top: 1px solid var(--line);
+        padding-top: 16px;
+        margin-top: 24px;
+      }
+      .back,
+      .mobile {
+        display: none;
+      }
+      .space {
+        margin-top: 18px;
+      }
+      .pad {
+        padding: 22px;
+      }
+      .big {
+        font-size: 24px;
+      }
+      .meter {
+        height: 8px;
+        background: var(--line);
+        margin: 14px 0;
+        border-radius: 5px;
+        overflow: hidden;
+      }
+      .meter div {
+        background: var(--blue);
+        height: 100%;
+        width: 62%;
+      }
+      .graph {
+        overflow: auto;
+        max-height: 68vh;
+        background: radial-gradient(var(--line) 1px, transparent 1px) 0 0/18px 18px;
+      }
+      .canvas {
+        height: 420px;
+        position: relative;
+        margin: auto;
+        min-width: 560px;
+      }
+      .canvas svg {
+        width: 100%;
+        height: 100%;
+      }
+      .canvas button {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        padding: 14px;
+        box-shadow: 0 4px 14px #152c5910;
+      }
+      .switch {
+        padding: 3px;
+        border-radius: 30px;
+        width: 43px;
+        background: var(--line);
+        justify-content: flex-start;
+      }
+      .switch:after {
+        content: '';
+        background: white;
+        border-radius: 50%;
+        width: 17px;
+        height: 17px;
+      }
+      .switch[aria-checked='true'] {
+        background: var(--solid);
+        justify-content: flex-end;
+      }
+      dialog {
+        width: min(540px, 94vw);
+        max-height: 83dvh;
+        border-radius: 16px;
+        background: var(--paper);
+        color: var(--text);
+        border: 1px solid var(--line);
+        padding: 20px;
+      }
+      dialog::backdrop,
+      .shade {
+        background: #13294750;
+      }
+      dialog input,
+      textarea {
+        display: block;
+        width: 100%;
+        margin: 12px 0;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 132px;
+      }
+      .results {
+        max-height: 49vh;
+        overflow: auto;
+      }
+      .results button {
+        width: 100%;
+        justify-content: flex-start;
+        padding: 12px;
+      }
+      .results button span {
+        margin-left: auto;
+      }
+      .msg:not(:empty) {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--text);
+        color: var(--paper);
+        padding: 9px 15px;
+        border-radius: 10px;
+        z-index: 5;
+      }
+      .row,
+      .bar {
+        flex-wrap: wrap;
+      }
+      .bar {
+        gap: 7px;
+      }
+      .bar input {
+        flex: 1;
+      }
+      label {
+        cursor: pointer;
+      }
+      @media (max-width: 980px) {
+        main {
+          padding: 18px 15px;
+        }
+        .shell,
+        .compact .shell {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        aside {
+          display: none;
+        }
+        .drawer aside {
+          position: fixed;
+          display: flex;
+          z-index: 4;
+          inset: 0 auto 0 0;
+          width: 226px;
+        }
+        .drawer .shade {
+          position: fixed;
+          inset: 0;
+          z-index: 3;
+          display: block;
+        }
+        .mobile {
+          display: inline-flex;
+        }
+        .split {
+          gap: 12px;
+          height: calc(100dvh - 210px);
+        }
+      }
+      @media (max-width: 760px) {
+        .top {
+          padding: 0 8px;
+          gap: 2px;
+        }
+        .top button {
+          padding: 8px;
+        }
+        .top .tag,
+        .hide,
+        .wide {
+          display: none;
+        }
+        .split {
+          display: block;
+          height: auto;
+          min-height: 0;
+        }
+        .article,
+        .reading .list {
+          display: none;
+        }
+        .reading .article {
+          display: block;
+        }
+        .items {
+          overflow: visible;
+        }
+        .back {
+          display: inline-flex;
+        }
+        .line {
+          padding: 15px;
+          gap: 9px;
+        }
+        .tabs {
+          gap: 18px;
+        }
+        header h1 {
+          font-size: 20px;
+        }
+        header button {
+          padding: 8px;
+        }
+        .hero {
+          padding: 20px;
+        }
+        .hero h2 {
+          font-size: 21px;
+        }
+        .prose {
+          padding: 0 18px 22px;
+        }
+        .brand {
+          font-size: 14px;
+        }
+        .top .brand {
+          gap: 6px;
+        }
+        main {
+          scrollbar-gutter: auto;
+          padding: 16px 12px;
+        }
+        .panel .line button {
+          max-width: 100%;
+        }
+        .canvas {
+          min-width: 490px;
+        }
+        .msg {
+          width: max-content;
+          max-width: 92vw;
+        }
+        .bar {
+          gap: 5px;
+        }
+        .bar button {
+          padding: 7px;
+        }
+        .line input {
+          max-width: 100%;
+        }
+      }
+
+      #view {
+        margin: 14px 14px 0;
+        font-weight: 600;
+        border: 0;
+        padding: 6px;
+        background: var(--paper);
+      }
+      .body > #view {
+        margin: 0 0 12px;
+      }
+      .split {
+        height: calc(100dvh - 166px);
+      }
+      .focus .split.reading {
+        display: block;
+        height: calc(100dvh - 120px);
+      }
+      .focus .reading .list,
+      .focus .reading .back {
+        display: none;
+      }
+      .focus .reading .article {
+        height: 100%;
+        max-width: 940px;
+        margin: auto;
+        display: block;
+      }
+      .focus .prose {
+        font-size: 17px;
+      }
+      .graphTools {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      .graphTools select {
+        font-size: 14px;
+      }
+      .graph {
+        height: clamp(400px, calc(100dvh - 334px), 850px);
+        max-height: none;
+        position: relative;
+        background:
+          radial-gradient(var(--line) 0.85px, transparent 1px) 0 0/20px 20px,
+          linear-gradient(var(--paper), var(--light));
+      }
+      .focus .graph {
+        height: calc(100dvh - 270px);
+      }
+      .canvas {
+        min-height: 395px;
+        min-width: 720px;
+      }
+      .canvas .art {
+        opacity: 0.16;
+        height: 60%;
+        width: 100%;
+        z-index: 0;
+        pointer-events: none;
+      }
+      .canvas svg:not(.art) {
+        position: relative;
+      }
+      .canvas button {
+        padding: 11px 14px;
+        text-align: left;
+        white-space: nowrap;
+        gap: 9px;
+        border-radius: 12px;
+        box-shadow: 0 5px 17px #2c53860e;
+      }
+      .canvas button small {
+        display: block;
+        margin-top: 4px;
+        font-size: 12px;
+      }
+      .canvas button svg {
+        width: 19px;
+        height: 19px;
+        color: var(--blue);
+      }
+      .canvas .hub {
+        background: var(--solid);
+        color: white;
+        padding: 16px 20px;
+        font-size: 17px;
+        border: 0;
+      }
+      .canvas .hub small,
+      .canvas .hub svg {
+        color: #edf5ff;
+      }
+      .canvas .chosen {
+        outline: 2px solid var(--blue);
+        outline-offset: 3px;
+        box-shadow: 0 0 0 9px var(--tint);
+      }
+      .canvas button:nth-last-child(4) svg,
+      .canvas button:nth-last-child(3) svg {
+        color: #119c89;
+      }
+      @media (max-width: 760px) {
+        .graphTools {
+          padding: 10px 6px;
+          gap: 3px;
+        }
+        .graphTools select {
+          max-width: 40%;
+          padding: 7px 3px;
+          font-size: 13px;
+        }
+        .graphTools button {
+          font-size: 12px;
+          padding: 7px;
+        }
+        .split {
+          height: auto;
+        }
+        .graph {
+          height: 410px;
+        }
+        .canvas {
+          min-width: 0;
+        }
+        .canvas button,
+        .canvas .hub {
+          padding: 7px 5px;
+          font-size: 12px;
+          border-radius: 7px;
+        }
+        .canvas button small,
+        .canvas button svg {
+          display: none;
+        }
+        .canvas .hub {
+          padding: 11px;
+        }
+        .canvas [data-a='node:4'] {
+          left: 14% !important;
+        }
+        .canvas [data-a='node:5'] {
+          left: 86% !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top" id="top"></div>
+    <div class="shell">
+      <div class="shade" data-a="menu"></div>
+      <aside></aside>
+      <main>
+        <header></header>
+        <div class="body"></div>
+      </main>
+    </div>
+    <dialog aria-labelledby="heading"></dialog>
+    <div role="status" class="msg"></div>
+    <script>(function (global) {
+  'use strict';
+
+  const state = {
+    calendar: {
+      done: Object.create(null),
+    },
+    skills: {
+      enabled: {
+        brief: true,
+        recall: true,
+        sources: true,
+        review: false,
+        summary: false,
+      },
+    },
+    recall: {
+      feedback: Object.create(null),
+    },
+    team: {
+      filter: 'all',
+    },
+    stats: {
+      period: '7d',
+    },
+    storage: {
+      cacheMB: 128,
+      lastBackup: '尚未备份',
+      backupCount: 0,
+    },
+    advanced: {
+      query: '',
+      enabled: {
+        confirmWrite: true,
+        requireSource: true,
+        compactDensity: false,
+        keyboardHints: true,
+        localOnly: true,
+        debugTrace: false,
+      },
+    },
+  };
+
+  const calendarItems = [
+    { id: 'standup', time: '09:30', title: '整理晨会要确认的 3 个问题' },
+    { id: 'inbox', time: '11:00', title: '清理「星河笔记」灵感收件箱' },
+    { id: 'homepage', time: '14:30', title: '评审首页记忆面板与长摘要展示' },
+    { id: 'summary', time: '17:20', title: '同步本周结论并标注来源缺失项' },
+  ];
+
+  const skillItems = [
+    { id: 'brief', name: '会话简报', desc: '在新会话开头整理上次结论与未完成事项。' },
+    { id: 'recall', name: '主动唤起', desc: '发现相关项目时，短暂展示可核对的旧记忆。' },
+    { id: 'sources', name: '来源核验', desc: '优先展示原文位置，来源缺失时明确提示。' },
+    { id: 'review', name: '反馈复看', desc: '把待定与需修正的记忆集中到反馈记录。' },
+    { id: 'summary', name: '周报归纳', desc: '每周按主线汇总进展、阻塞与下一步。' },
+  ];
+
+  const recallItems = [
+    {
+      id: 'recall-sidebar',
+      title: '上次讨论过记忆面板导航',
+      text: '“保留现有侧栏，允许用户手动收起；重新展开后回到原滚动位置。”',
+      source: '星河笔记 · 导航优化访谈 · 12月21日',
+    },
+    {
+      id: 'recall-source',
+      title: '来源缺失的展示约定',
+      text: '“找不到原文时直接标注来源缺失，不能把摘要当作原话。”',
+      source: '星河笔记 · A 线评审 · 12月21日',
+    },
+    {
+      id: 'recall-undo',
+      title: '反馈撤销恢复备注',
+      text: '“撤销选择时，选项、备注和候选版本关联要一起恢复。”',
+      source: '星河笔记 · 白板走查 · 12月21日',
+    },
+  ];
+
+  const members = [
+    { id: 'lin', name: '林澄', role: '产品', team: 'product', status: '在线', color: '#4f7cff' },
+    { id: 'zhou', name: '周沐', role: '产品', team: 'product', status: '专注中', color: '#8b6fe8' },
+    { id: 'chen', name: '陈屿', role: '前端', team: 'engineering', status: '在线', color: '#2f9e77' },
+    { id: 'xu', name: '徐川', role: '后端', team: 'engineering', status: '离线', color: '#60758f' },
+    { id: 'su', name: '苏禾', role: '交互', team: 'design', status: '在线', color: '#d97757' },
+    { id: 'gu', name: '顾宁', role: '视觉', team: 'design', status: '专注中', color: '#d6a03d' },
+  ];
+
+  const teamFilters = [
+    { id: 'all', label: '全部' },
+    { id: 'product', label: '产品' },
+    { id: 'engineering', label: '研发' },
+    { id: 'design', label: '设计' },
+  ];
+
+  const statsData = {
+    '7d': { label: '最近 7 天', memories: 128, tasks: 24, recall: 82, bar: 64 },
+    '30d': { label: '最近 30 天', memories: 642, tasks: 96, recall: 79, bar: 79 },
+    all: { label: '全部时间', memories: 2148, tasks: 312, recall: 76, bar: 92 },
+  };
+
+  const advancedItems = [
+    { id: 'confirmWrite', name: '写入前确认', desc: '正式记忆写入前先展示候选陈述与依据。' },
+    {
+      id: 'requireSource',
+      name: '要求可追溯来源',
+      desc: '没有来源的摘要不主动唤起，只保留为待核对内容。',
+    },
+    { id: 'compactDensity', name: '紧凑信息密度', desc: '减少列表留白，适合同时浏览多条记忆。' },
+    { id: 'keyboardHints', name: '显示键盘提示', desc: '在当前页面展示可用的聚焦与切换快捷键。' },
+    { id: 'localOnly', name: '仅保留本地演示数据', desc: '本样稿不接入真实记忆，也不发起网络请求。' },
+    { id: 'debugTrace', name: '显示调试追踪', desc: '在反馈记录中附加状态变更的演示编号。' },
+  ];
+
+  function make(doc, tag, className, text) {
+    const node = doc.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = String(text);
+    return node;
+  }
+
+  function makePanel(doc) {
+    const panel = make(doc, 'div', 'panel');
+    panel.style.cssText = 'padding:4px 14px;display:flex;flex-direction:column;min-width:0;';
+    return panel;
+  }
+
+  function makeRow(doc, last) {
+    const row = make(doc, 'div', 'line');
+    row.style.cssText =
+      'gap:12px;align-items:center;padding:11px 0;min-width:0;' +
+      (last ? '' : 'border-bottom:1px solid var(--line);');
+    return row;
+  }
+
+  function makeText(doc, tag, className, text, style) {
+    const node = make(doc, tag, className, text);
+    if (style) node.style.cssText = style;
+    return node;
+  }
+
+  function makeButton(doc, label, primary) {
+    const button = make(doc, 'button', primary ? 'primary' : '', label);
+    button.type = 'button';
+    return button;
+  }
+
+  function setPressed(button, active) {
+    button.classList.toggle('primary', !!active);
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+
+  function makeEmpty(doc, text) {
+    return makeText(doc, 'div', 'muted', text, 'padding:18px 0;text-align:center;');
+  }
+
+  function makeChoices(doc, options, active, onPick) {
+    const bar = make(doc, 'div', 'line');
+    bar.style.cssText = 'gap:8px;flex-wrap:wrap;padding:4px 0 12px;';
+    options.forEach(function (option) {
+      const button = makeButton(doc, option.label, active === option.id);
+      button.dataset.id = option.id;
+      button.style.minWidth = '58px';
+      button.addEventListener('click', function () {
+        onPick(option.id);
+      });
+      bar.appendChild(button);
+    });
+    return bar;
+  }
+
+  function renderCalendar(root) {
+    const doc = root.ownerDocument || global.document;
+    const panel = makePanel(doc);
+    const summary = makeText(doc, 'div', 'muted', '', 'padding:8px 0 10px;');
+
+    calendarItems.forEach(function (item, index) {
+      const row = makeRow(doc, index === calendarItems.length - 1);
+      const label = make(doc, 'label', 'grow');
+      label.style.cssText = 'display:flex;align-items:center;gap:10px;min-width:0;cursor:pointer;';
+      const check = make(doc, 'input');
+      check.type = 'checkbox';
+      check.checked = !!state.calendar.done[item.id];
+      check.style.accentColor = 'var(--blue)';
+      check.addEventListener('change', function () {
+        state.calendar.done[item.id] = check.checked;
+        update();
+      });
+      const title = makeText(doc, 'span', '', item.title, 'min-width:0;overflow-wrap:anywhere;');
+      label.appendChild(check);
+      label.appendChild(title);
+      const time = makeText(
+        doc,
+        'span',
+        'muted',
+        item.time,
+        'font-variant-numeric:tabular-nums;flex:0 0 auto;',
+      );
+      row.appendChild(label);
+      row.appendChild(time);
+      panel.appendChild(row);
+    });
+
+    const footer = make(doc, 'div', 'line');
+    footer.style.cssText = 'gap:10px;padding:10px 0;align-items:center;';
+    footer.appendChild(summary);
+    const all = makeButton(doc, '全部完成', false);
+    all.addEventListener('click', function () {
+      calendarItems.forEach(function (item) {
+        state.calendar.done[item.id] = true;
+      });
+      render(root, 'calendar');
+    });
+    footer.appendChild(all);
+    panel.appendChild(footer);
+    root.appendChild(panel);
+
+    function update() {
+      const count = calendarItems.filter(function (item) {
+        return state.calendar.done[item.id];
+      }).length;
+      summary.textContent = '已完成 ' + count + ' / ' + calendarItems.length + ' 项';
+    }
+    update();
+  }
+
+  function renderSkills(root) {
+    const doc = root.ownerDocument || global.document;
+    const panel = makePanel(doc);
+
+    panel.appendChild(
+      makeText(doc, 'div', 'muted', '星河笔记 · 技能配置', 'padding:8px 0 2px;font-size:12px;'),
+    );
+    skillItems.forEach(function (item, index) {
+      const row = makeRow(doc, index === skillItems.length - 1);
+      const info = make(doc, 'div', 'grow');
+      info.style.minWidth = '0';
+      info.appendChild(makeText(doc, 'div', '', item.name, 'font-weight:600;'));
+      info.appendChild(makeText(doc, 'div', 'muted', item.desc, 'font-size:12px;margin-top:2px;'));
+      const button = makeButton(doc, '', !!state.skills.enabled[item.id]);
+      button.style.flex = '0 0 auto';
+      button.style.minWidth = '68px';
+      function sync() {
+        const on = !!state.skills.enabled[item.id];
+        button.textContent = on ? '已启用' : '已关闭';
+        setPressed(button, on);
+      }
+      button.addEventListener('click', function () {
+        state.skills.enabled[item.id] = !state.skills.enabled[item.id];
+        sync();
+      });
+      sync();
+      row.appendChild(info);
+      row.appendChild(button);
+      panel.appendChild(row);
+    });
+
+    root.appendChild(panel);
+  }
+
+  function renderRecall(root) {
+    const doc = root.ownerDocument || global.document;
+    const panel = makePanel(doc);
+
+    recallItems.forEach(function (item, index) {
+      const row = makeRow(doc, index === recallItems.length - 1);
+      row.style.alignItems = 'flex-start';
+      const info = make(doc, 'div', 'grow');
+      info.style.minWidth = '0';
+      info.appendChild(makeText(doc, 'div', '', item.title, 'font-weight:600;'));
+      info.appendChild(makeText(doc, 'div', '', item.text, 'margin:5px 0;overflow-wrap:anywhere;'));
+      info.appendChild(makeText(doc, 'div', 'muted', item.source, 'font-size:12px;'));
+
+      const actions = make(doc, 'div');
+      actions.style.cssText =
+        'display:flex;gap:6px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;';
+      [
+        { id: 'helpful', label: '有帮助' },
+        { id: 'wrong', label: '需修正' },
+      ].forEach(function (choice) {
+        const selected = state.recall.feedback[item.id] === choice.id;
+        const button = makeButton(doc, choice.label, selected);
+        button.addEventListener('click', function () {
+          state.recall.feedback[item.id] = choice.id;
+          render(root, 'recall');
+        });
+        actions.appendChild(button);
+      });
+      row.appendChild(info);
+      row.appendChild(actions);
+      panel.appendChild(row);
+    });
+
+    const count = recallItems.filter(function (item) {
+      return !!state.recall.feedback[item.id];
+    }).length;
+    const footer = makeText(
+      doc,
+      'div',
+      'muted',
+      '已反馈 ' + count + ' / ' + recallItems.length + ' 条唤起回顾',
+      'padding:10px 0 4px;',
+    );
+    panel.appendChild(footer);
+    root.appendChild(panel);
+  }
+
+  function renderTeam(root) {
+    const doc = root.ownerDocument || global.document;
+    const panel = makePanel(doc);
+    panel.appendChild(
+      makeChoices(doc, teamFilters, state.team.filter, function (id) {
+        state.team.filter = id;
+        render(root, 'team');
+      }),
+    );
+
+    const visible = members.filter(function (member) {
+      return state.team.filter === 'all' || member.team === state.team.filter;
+    });
+
+    visible.forEach(function (member, index) {
+      const row = makeRow(doc, index === visible.length - 1);
+      const avatar = make(doc, 'span', '', member.name.slice(0, 1));
+      avatar.style.cssText =
+        'width:30px;height:30px;border-radius:50%;display:grid;place-items:center;' +
+        'flex:0 0 auto;color:#fff;font-size:12px;font-weight:700;background:' +
+        member.color +
+        ';';
+      const info = make(doc, 'div', 'grow');
+      info.style.minWidth = '0';
+      info.appendChild(makeText(doc, 'div', '', member.name, 'font-weight:600;'));
+      info.appendChild(makeText(doc, 'div', 'muted', '星河笔记 · ' + member.role, 'font-size:12px;'));
+      const status = makeText(
+        doc,
+        'span',
+        member.status === '离线' ? 'muted' : '',
+        '● ' + member.status,
+        'font-size:12px;flex:0 0 auto;color:' +
+          (member.status === '在线'
+            ? 'var(--blue)'
+            : member.status === '专注中'
+              ? 'var(--sub)'
+              : 'var(--sub)') +
+          ';',
+      );
+      row.appendChild(avatar);
+      row.appendChild(info);
+      row.appendChild(status);
+      panel.appendChild(row);
+    });
+
+    root.appendChild(panel);
+  }
+
+  function renderStats(root) {
+    const doc = root.ownerDocument || global.document;
+    const data = statsData[state.stats.period] || statsData['7d'];
+    const panel = makePanel(doc);
+    panel.appendChild(
+      makeChoices(
+        doc,
+        [
+          { id: '7d', label: '7 天' },
+          { id: '30d', label: '30 天' },
+          { id: 'all', label: '全部' },
+        ],
+        state.stats.period,
+        function (id) {
+          state.stats.period = id;
+          render(root, 'stats');
+        },
+      ),
+    );
+
+    [
+      { label: '新增记忆', value: data.memories + ' 条' },
+      { label: '完成任务', value: data.tasks + ' 项' },
+      { label: '唤起有效率', value: data.recall + '%' },
+    ].forEach(function (metric, index) {
+      const row = makeRow(doc, index === 2);
+      row.appendChild(makeText(doc, 'span', 'grow', metric.label, ''));
+      row.appendChild(makeText(doc, 'strong', '', metric.value, 'font-variant-numeric:tabular-nums;'));
+      panel.appendChild(row);
+    });
+
+    const meter = make(doc, 'div');
+    meter.style.cssText =
+      'height:5px;border-radius:99px;background:var(--line);overflow:hidden;margin:2px 0 12px;';
+    const fill = make(doc, 'div');
+    fill.style.cssText =
+      'height:100%;border-radius:inherit;background:var(--blue);width:' + data.bar + '%;';
+    meter.appendChild(fill);
+    panel.appendChild(meter);
+    panel.appendChild(
+      makeText(
+        doc,
+        'div',
+        'muted',
+        data.label + ' · 星河笔记项目',
+        'padding-bottom:4px;font-size:12px;',
+      ),
+    );
+    root.appendChild(panel);
+  }
+
+  function renderStorage(root) {
+    const doc = root.ownerDocument || global.document;
+    const panel = makePanel(doc);
+    const usedGB = 1.24;
+    const totalGB = 5;
+    const percent = Math.round((usedGB / totalGB) * 100);
+
+    const heading = make(doc, 'div', 'line');
+    heading.style.cssText = 'gap:10px;padding:8px 0 5px;align-items:baseline;';
+    heading.appendChild(makeText(doc, 'strong', 'grow', '星河笔记 · 本地演示存储', ''));
+    heading.appendChild(
+      makeText(doc, 'span', 'muted', usedGB.toFixed(2) + ' GB / ' + totalGB + ' GB', 'font-size:12px;'),
+    );
+    panel.appendChild(heading);
+
+    const meter = make(doc, 'div');
+    meter.style.cssText =
+      'height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin:3px 0 10px;';
+    const fill = make(doc, 'div');
+    fill.style.cssText =
+      'height:100%;border-radius:inherit;background:var(--blue);width:' + percent + '%;';
+    meter.appendChild(fill);
+    panel.appendChild(meter);
+
+    [
+      { label: '记忆与事件快照', value: '1.08 GB' },
+      { label: '可清理缓存', value: state.storage.cacheMB + ' MB' },
+      { label: '最近备份', value: state.storage.lastBackup },
+    ].forEach(function (item, index) {
+      const row = makeRow(doc, index === 2);
+      row.appendChild(makeText(doc, 'span', 'grow', item.label, ''));
+      row.appendChild(
+        makeText(doc, 'span', 'muted', item.value, 'font-size:12px;font-variant-numeric:tabular-nums;'),
+      );
+      panel.appendChild(row);
+    });
+
+    const footer = make(doc, 'div', 'line');
+    footer.style.cssText = 'gap:8px;padding:10px 0;flex-wrap:wrap;';
+    const backup = makeButton(doc, '创建演示备份', true);
+    const clear = makeButton(doc, state.storage.cacheMB ? '清理缓存' : '缓存已清理', false);
+    clear.disabled = !state.storage.cacheMB;
+    backup.addEventListener('click', function () {
+      state.storage.backupCount += 1;
+      state.storage.lastBackup = '刚刚 · 本地备份 #' + state.storage.backupCount;
+      render(root, 'storage');
+    });
+    clear.addEventListener('click', function () {
+      state.storage.cacheMB = 0;
+      render(root, 'storage');
+    });
+    footer.appendChild(backup);
+    footer.appendChild(clear);
+    footer.appendChild(makeText(doc, 'span', 'muted', '仅模拟，不占用真实磁盘', 'font-size:12px;'));
+    panel.appendChild(footer);
+    root.appendChild(panel);
+  }
+
+  function renderAdvanced(root) {
+    const doc = root.ownerDocument || global.document;
+    const panel = makePanel(doc);
+    panel.appendChild(
+      makeText(doc, 'div', 'muted', '星河笔记 · 高级设置', 'padding:8px 0 0;font-size:12px;'),
+    );
+    const searchWrap = make(doc, 'div');
+    searchWrap.style.padding = '8px 0';
+    const search = make(doc, 'input');
+    search.type = 'search';
+    search.placeholder = '搜索高级设置…';
+    search.value = state.advanced.query;
+    search.setAttribute('aria-label', '搜索高级设置');
+    search.style.width = '100%';
+    searchWrap.appendChild(search);
+    panel.appendChild(searchWrap);
+
+    const list = make(doc, 'div');
+    const empty = makeEmpty(doc, '没有匹配的高级设置');
+    empty.hidden = true;
+
+    advancedItems.forEach(function (item, index) {
+      const row = makeRow(doc, index === advancedItems.length - 1);
+      row.dataset.search = (item.name + ' ' + item.desc).toLowerCase();
+      const info = make(doc, 'div', 'grow');
+      info.style.minWidth = '0';
+      info.appendChild(makeText(doc, 'div', '', item.name, 'font-weight:600;'));
+      info.appendChild(makeText(doc, 'div', 'muted', item.desc, 'font-size:12px;margin-top:2px;'));
+      const toggle = makeButton(doc, '', !!state.advanced.enabled[item.id]);
+      toggle.style.flex = '0 0 auto';
+      toggle.style.minWidth = '68px';
+      function sync() {
+        const on = !!state.advanced.enabled[item.id];
+        toggle.textContent = on ? '已启用' : '已关闭';
+        setPressed(toggle, on);
+      }
+      toggle.addEventListener('click', function () {
+        state.advanced.enabled[item.id] = !state.advanced.enabled[item.id];
+        sync();
+      });
+      sync();
+      row.appendChild(info);
+      row.appendChild(toggle);
+      list.appendChild(row);
+    });
+    panel.appendChild(list);
+    panel.appendChild(empty);
+
+    const footer = makeText(doc, 'div', 'muted', '', 'padding:9px 0 4px;font-size:12px;');
+    panel.appendChild(footer);
+    root.appendChild(panel);
+
+    function filter() {
+      const query = state.advanced.query.trim().toLowerCase();
+      let shown = 0;
+      Array.prototype.forEach.call(list.children, function (row) {
+        const match = !query || row.dataset.search.indexOf(query) !== -1;
+        row.hidden = !match;
+        if (match) shown += 1;
+      });
+      empty.hidden = shown !== 0;
+      footer.textContent = '显示 ' + shown + ' / ' + advancedItems.length + ' 项';
+      footer.hidden = shown === 0;
+    }
+
+    search.addEventListener('input', function () {
+      state.advanced.query = search.value;
+      filter();
+    });
+    filter();
+  }
+
+  const renderers = {
+    calendar: renderCalendar,
+    skills: renderSkills,
+    recall: renderRecall,
+    team: renderTeam,
+    stats: renderStats,
+    storage: renderStorage,
+    advanced: renderAdvanced,
+  };
+
+  function render(root, key) {
+    root.replaceChildren();
+    const renderer = renderers[key];
+    if (renderer) {
+      renderer(root);
+      return;
+    }
+    const doc = root.ownerDocument || global.document;
+    const panel = makePanel(doc);
+    panel.appendChild(makeEmpty(doc, '暂不支持的工作台模块：' + String(key || '未指定')));
+    root.appendChild(panel);
+  }
+
+  global.extras = function extras(key, root) {
+    if (!root || typeof root.replaceChildren !== 'function') return;
+    render(root, String(key || '').toLowerCase());
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+    <script>(function app() {
+  'use strict';
+  const $ = (s) => document.querySelector(s),
+    root = $('.body'),
+    dialog = $('dialog'),
+    main = $('main'),
+    narrow = matchMedia('(max-width:980px)'),
+    phone = matchMedia('(max-width:760px)');
+  const paths = {
+    menu: 'M3 4h18v16H3zM9 4v16',
+    library: 'M4 5q4-3 8 0 4-3 8 0v15q-4-3-8 0-4-3-8 0zM12 5v15',
+    home: 'M2 11l10-9 10 9M5 9v12h5v-7h4v7h5V9',
+    handoff: 'M4 7h15l-4-4m4 4-4 4M20 17H5l4-4m-4 4 4 4',
+    calendar: 'M3 5h18v16H3zM3 10h18M7 3v4m10-4v4',
+    skills: 'M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z',
+    recall: 'M3 10a9 9 0 1 1 2 8M3 4v6h6m3-3v6l3 2',
+    team: 'M15 21v-3a6 5 0 0 0-12 0v3M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q6 3 0 7m1 3q4 1 3 7',
+    stats: 'M4 20V9m8 11V3m8 17v-7',
+    storage: 'M3 4h18v6H3zM3 14h18v6H3zM7 7h1m-1 10h1',
+    advanced: 'M3 7h6m4 0h8M9 4v6h4V4zM3 17h11m4 0h3m-7-3v6h4v-6z',
+    packs: 'M12 2l10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5',
+    graph: 'M9 3h6v5H9zM3 16h6v5H3zm12 0h6v5h-6zM12 8v4m-6 4v-4h12v4',
+    search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+    focus: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+    add: 'M12 4v16M4 12h16',
+    close: 'M5 5l14 14M19 5 5 19',
+    back: 'M20 12H4l7-7m-7 7 7 7',
+    theme: 'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z',
+    note: 'M5 3h10l4 4v14H5zM9 11h6m-6 5h6',
+    heart: 'M12 21L4 13C-3 5 7 0 12 7 17 0 27 5 20 13Z',
+    right: 'M9 6l6 6-6 6',
+  };
+  const names = {
+    home: '工作台',
+    library: '记忆库',
+    handoff: '接续',
+    calendar: '日程',
+    skills: '技能',
+    recall: '唤起回顾',
+    team: '团队协作',
+    stats: '统计',
+    storage: '存储与维护',
+    advanced: '高级设置',
+    graph: '工作区关系',
+    packs: '功能包管理',
+  };
+  const packs = {
+    graph: '在记忆库查看跨工作区的主题联系',
+    calendar: '查看日程，勾选已完成的任务',
+    skills: '选择当前工作区使用的技能',
+    recall: '核对被唤起的内容是否有帮助',
+    team: '查看协作成员与各自权限',
+  };
+  const defaults = ['graph', 'calendar', 'skills', 'recall'];
+  let enabled = new Set(defaults);
+  const icon = (k) =>
+    `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
+  const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const btn = (a, t = '', i = '', cls = '', extra = '') =>
+    `<button data-a="${a}" class="${cls}" ${extra}>${i ? icon(i) : ''}${t}</button>`;
+  const tool = (a, t, i) => btn(a, '', i, 'bare', `title="${t}" aria-label="${t}"`);
+  const line = (t, s, b = '') =>
+    `<div class="line"><div class="grow"><strong>${t}</strong><div class="muted">${s}</div></div>${b}</div>`;
+  const panel = (s) => `<div class="panel">${s}</div>`;
+  const docs = [
+    [
+      '星河笔记 · 项目约定',
+      '项目笔记',
+      '今天 14:32',
+      'note',
+      'PROJECT.md',
+      ['阅读体验', '默认打开上次阅读的位置，保留筛选条件。窄窗口先展示列表，选中笔记后再进入正文。'],
+      ['导航与布局', '侧栏可以手动收起。专注阅读时隐藏导航，退出后恢复原来的工作区。'],
+      ['下一步', '在小屏幕上验证长笔记的换行、返回位置和来源显示。'],
+    ],
+    [
+      '我的写作偏好',
+      '用户偏好',
+      '昨天 18:20',
+      'heart',
+      'MEMORY.md',
+      ['表达方式', '先讲结论，再说明依据。涉及多个方案时，用表格列出主要差异。'],
+      ['代码示例', '优先提供能直接运行的最小示例，注明运行环境和预期输出。'],
+    ],
+    [
+      '首页交互评审',
+      '项目笔记',
+      '12 月 19 日',
+      'note',
+      'notes/review.md',
+      ['评审结论', '首页只保留最近在读的内容和接续入口。低频工具由功能查找提供。'],
+      ['待验证', '试用时记录从工作台找到历史笔记所需的操作次数。'],
+    ],
+    [
+      '窄屏阅读走查',
+      '每日日志',
+      '12 月 18 日',
+      'calendar',
+      'daily/12-18.md',
+      ['测试记录', '在手机宽度下，目录和正文同时展示会挤压文字。改成单栏后，返回列表仍要保留原筛选。'],
+    ],
+    [
+      '整理笔记来源',
+      '每日日志',
+      '12 月 17 日',
+      'calendar',
+      'daily/12-17.md',
+      ['整理进展', '核对了三篇项目笔记的引用。缺少原始依据时，只显示已有摘要。'],
+    ],
+    [
+      '关于默认展开的取舍',
+      '反思',
+      '12 月 16 日',
+      'skills',
+      'reviews/layout.md',
+      ['观察', '新用户更容易识别带文字的导航。熟悉后可以收起侧栏，把空间留给内容。'],
+    ],
+  ];
+  let page = 'graph',
+    selected = 0,
+    tab = '浏览',
+    filter = '',
+    full = '',
+    compact = false,
+    focus = false,
+    reading = false,
+    listTop = 0,
+    articleTop = 0,
+    zoom = 1,
+    all = true,
+    graphNode = 0,
+    prior = 'library',
+    resolved = '',
+    timer,
+    mainTop = 0;
+  const art = `<svg class="art" aria-hidden="true" viewBox="0 0 520 180" preserveAspectRatio="xMaxYMax slice"><defs><linearGradient id="ridge" x2="0" y2="1"><stop stop-color="#8ab9fc"/><stop offset="1" stop-color="#e0eeff"/></linearGradient></defs><circle cx="386" cy="65" r="35" fill="#fff" opacity=".94"/><path fill="#d8e8ff" d="M0 160L110 80 160 99 218 54 234 62 259 49 358 112 455 49 520 82V180H0Z"/><path fill="url(#ridge)" d="M0 150L118 91 186 134 306 58 318 70 328 69 398 121 520 69V180H0Z"/><path fill="#fff" opacity=".8" d="M263 86L306 58 318 70 328 69 355 89 330 78 322 82 302 68 292 79 290 74Z"/><path fill="#75a8f4" opacity=".63" d="M0 162Q126 92 265 145T520 82V180H0Z"/><path fill="#508bea" opacity=".55" d="M142 180Q247 132 325 153T520 113V180Z"/><path fill="#eff7ff" d="M0 172L225 158 360 165 281 170 421 180H0Z"/><path d="M322 31l6 3 6-5m-27 15 4 2 5-4m42-22 4 2 5-4" fill="none" stroke="#668ac8" stroke-width="1.5"/></svg>`;
+  function toast(t) {
+    clearTimeout(timer);
+    $('.msg').textContent = t;
+    timer = setTimeout(() => ($('.msg').textContent = ''), 1900);
+  }
+  function shell() {
+    document.body.classList.toggle('compact', compact && !narrow.matches);
+    document.body.classList.toggle('focus', focus);
+    if (!narrow.matches || focus) document.body.classList.remove('drawer');
+    $('#top').innerHTML =
+      tool('menu', '展开或收起导航', 'menu') +
+      `<div class="brand"><span class="logo">${icon('packs')}</span>星河笔记</div><span class="tag">离线演示</span><div class="grow"></div>` +
+      tool('find', '查找功能', 'search') +
+      tool('theme', '切换明暗', 'theme') +
+      btn('packs', '<span class="hide">功能包</span>', 'packs', 'bare', 'aria-label="功能包管理"');
+    const nav = (keys) =>
+      keys
+        .map((k) =>
+          btn(
+            k,
+            `<span>${names[k]}</span>`,
+            k,
+            k === page || (page === 'graph' && k === 'library') ? 'on' : '',
+            `title="${names[k]}" aria-label="${names[k]}"`,
+          ),
+        )
+        .join('');
+    $('aside').innerHTML =
+      (narrow.matches ? btn('menu', '收起导航', 'close', 'bare') : '') +
+      `<nav><small>工作</small>${nav(['home', 'library', 'handoff'])}${[...enabled].some((k) => k !== 'graph') ? '<small>扩展</small>' + nav(Object.keys(packs).filter((k) => enabled.has(k) && k !== 'graph')) : ''}<small>管理</small>${nav(['stats', 'storage', 'advanced'])}</nav>`;
+  }
+  function remember() {
+    if ($('.items')) listTop = $('.items').scrollTop;
+    if ($('.article') && (!phone.matches || reading)) articleTop = $('.article').scrollTop;
+  }
+  function render() {
+    shell();
+    const lib = page === 'library';
+    $('header').innerHTML =
+      (page === 'graph' || page === 'packs' ? tool('return', '返回', 'back') : '') +
+      `<h1 class="grow">${names[page]}</h1>` +
+      (lib && enabled.has('graph') ? btn('graph', '关系图', 'graph') : '') +
+      (lib ? btn('append', '追加笔记', 'add', 'primary') : '') +
+      tool('focus', focus ? '退出专注' : '专注查看', 'focus');
+    root.innerHTML = '';
+    if (lib) library();
+    else if (page === 'packs') settings();
+    else if (page === 'graph') graph();
+    else if (page === 'home' || page === 'handoff') overview();
+    else window.extras(page, root);
+  }
+  function go(k) {
+    remember();
+    if (k in packs && !enabled.has(k)) k = 'packs';
+    if (k === 'packs' && page !== 'packs') prior = page === 'graph' ? 'library' : page;
+    if (page === 'library' && k !== 'library') mainTop = main.scrollTop;
+    page = k;
+    if (k !== 'graph' && k !== 'library') focus = false;
+    document.body.classList.remove('drawer');
+    render();
+    main.scrollTop = k === 'library' ? mainTop : 0;
+  }
+  function library() {
+    root.innerHTML = '';
+    const select =
+      '<select aria-label="记忆库视图" id="view">' +
+      ['浏览', '日志', '反思', '冲突处置', '全文检索']
+        .map((t) => '<option ' + (tab === t ? 'selected' : '') + '>' + t + '</option>')
+        .join('') +
+      '</select>';
+    root.insertAdjacentHTML('afterbegin', select);
+    $('#view').onchange = (e) => {
+      tab = e.target.value;
+      reading = false;
+      filter = '';
+      listTop = articleTop = 0;
+      library();
+      $('#filter')?.focus();
+    };
+    if (tab === '冲突处置') {
+      root.insertAdjacentHTML(
+        'beforeend',
+        panel(
+          line(
+            '窄屏下是否自动收起导航',
+            resolved ? '本次演示选择了「' + resolved + '」' : '两条示例偏好存在差异',
+            resolved
+              ? btn('resolve:', '撤销')
+              : btn('resolve:自动收起', '自动收起') + btn('resolve:始终展开', '始终展开'),
+          ),
+        ),
+      );
+      return;
+    }
+    const search = tab === '全文检索';
+    root.insertAdjacentHTML(
+      'beforeend',
+      `<div class="split ${reading ? 'reading' : ''}"><div class="panel list"><label class="filter">${icon('search')}<input type="search" id="filter" placeholder="${search ? '搜索全部笔记正文' : '筛选标题或路径'}"></label><div class="items"></div></div><section class="panel article"></section></div>`,
+    );
+    $('.list').prepend($('#view'));
+    const q = $('#filter');
+    q.value = search ? full : filter;
+    q.oninput = () => {
+      if (search) full = q.value;
+      else filter = q.value;
+      listTop = articleTop = 0;
+      items();
+    };
+    items();
+  }
+  function items() {
+    const q = $('#filter').value.trim().toLowerCase();
+    const ids = docs
+      .map((_, i) => i)
+      .filter((i) => {
+        const d = docs[i];
+        return (
+          (tab !== '日志' || d[1] === '每日日志') &&
+          (tab !== '反思' || d[1] === '反思') &&
+          (tab === '全文检索' ? d.flat() : [d[0], d[4]]).join(' ').toLowerCase().includes(q)
+        );
+      });
+    if (!ids.includes(selected) && ids.length) {
+      selected = ids[0];
+      articleTop = 0;
+    }
+    if (!ids.length) {
+      reading = false;
+      $('.split').classList.remove('reading');
+    }
+    $('.items').innerHTML =
+      `<small>${ids.length} 篇笔记</small>` +
+      ids
+        .map((i) => {
+          const [title, type, date, sym] = docs[i];
+          return btn(
+            'doc:' + i,
+            `<span class="symbol">${icon(sym)}</span><span class="grow"><b>${esc(title)}</b><em>${type} · ${date}</em></span>`,
+            '',
+            i === selected ? 'on' : '',
+          );
+        })
+        .join('') +
+      (!ids.length ? btn('clear', '清空筛选', 'close') : '');
+    $('.items').scrollTop = listTop;
+    if (!ids.length) {
+      $('.article').innerHTML = '<p class="pad muted">没有匹配的笔记</p>';
+      return;
+    }
+    const [title, type, date, , path, ...blocks] = docs[selected];
+    $('.article').innerHTML =
+      `<div class="hero">${art}${btn('back', '列表', 'back', 'back bare')}<span class="tag">${type}</span><h2>${esc(title)}</h2><div class="muted">${date} 更新</div></div><div class="prose">${blocks.map(([h, t]) => `<h3>${esc(h)}</h3><p>${esc(t)}</p>`).join('')}<div class="source muted">文件来源　${esc(path)}</div></div>`;
+    $('.article').scrollTop = articleTop;
+  }
+  function settings() {
+    root.innerHTML =
+      panel(
+        line('基础功能', '记忆库、接续、统计与维护始终可用。', '<span class="tag">内置</span>') +
+          line(
+            '本地模型',
+            '模拟连接状态，模型可用时也不会自动添加入口。',
+            '<span class="tag">在线 · 示例</span>',
+          ),
+      ) +
+      `<h2 class="space">可选入口</h2><p class="muted">仅调整本页导航和工具栏，不会停用后台服务。刷新后恢复演示默认值。</p><div class="panel space">` +
+      Object.keys(packs)
+        .map((k) =>
+          line(
+            names[k],
+            packs[k],
+            btn(
+              'toggle:' + k,
+              '',
+              '',
+              'switch',
+              `role="switch" aria-label="${names[k]}" aria-checked="${enabled.has(k)}"`,
+            ),
+          ),
+        )
+        .join('') +
+      '</div><div class="row space">' +
+      btn('library', '返回记忆库', 'library', 'primary') +
+      btn('defaults', '恢复默认入口') +
+      '</div>';
+  }
+  function overview() {
+    const home = page === 'home';
+    const hero = `<div class="hero">${art}<span class="tag">星河笔记</span><h2>${home ? '继续上次的工作' : '准备接续当前会话'}</h2><p>${home ? esc(docs[selected][0]) : '当前上下文已使用 62%'}</p><div class="row space">${home ? btn('doc:' + selected, '继续阅读', 'library', 'primary') + btn('handoff', '查看接续', 'handoff') : btn('preview', '预览交接材料', 'note', 'primary')}</div></div>`;
+    root.innerHTML =
+      panel(
+        hero +
+          (home
+            ? line(
+                '待处理的偏好差异',
+                resolved ? '已选择' + resolved : '窄屏下是否收起导航',
+                btn('conflict', '查看'),
+              )
+            : line('计划快照', '已完成阅读布局，下一步验证窄屏返回。', btn('doc:0', '打开项目约定'))),
+      ) +
+      `<h2 class="space">${home ? '最近笔记' : '交接来源'}</h2>` +
+      panel(
+        docs
+          .slice(0, 3)
+          .map((d, i) => line(esc(d[0]), d[1] + ' · ' + d[2], btn('doc:' + i, '打开', 'right')))
+          .join(''),
+      );
+  }
+  function graph() {
+    const nodes = [
+      ['星河笔记', '当前工作区', 'packs', 0],
+      ['阅读布局', '窄屏阅读走查', 'library', 3],
+      ['笔记来源', '整理笔记来源', 'note', 4],
+      ['导航偏好', '默认展开的取舍', 'advanced', 5],
+      ['设计规范', '关联工作区', 'skills'],
+      ['资料归档', '关联工作区', 'storage'],
+      ['项目评审', '首页交互评审', 'team', 2],
+      ['写作习惯', '我的写作偏好', 'heart', 1],
+    ];
+    const pos = [
+      [50, 48],
+      [29, 24],
+      [28, 74],
+      [71, 25],
+      [10, 47],
+      [90, 49],
+      [70, 75],
+      [49, 88],
+    ];
+    const edges = [
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [0, 6],
+      [0, 7],
+      [1, 4],
+      [2, 4],
+      [3, 5],
+      [6, 5],
+    ];
+    const visible = (i) => all || nodes[i][3] != null;
+    if (!visible(graphNode)) graphNode = 0;
+    const lines = edges
+      .filter(([a, b]) => visible(b))
+      .map(([a, b]) => {
+        const [x, y] = pos[a],
+          [u, v] = pos[b],
+          lit = a === graphNode || b === graphNode;
+        return `<path d="M${x} ${y} C${(x + u) / 2} ${y} ${(x + u) / 2} ${v} ${u} ${v}" fill="none" stroke="${lit ? 'var(--blue)' : 'var(--sub)'}" opacity="${lit ? 0.72 : 0.36}" stroke-width="${lit ? 2 : 1.5}" vector-effect="non-scaling-stroke" ${a ? 'stroke-dasharray="5 5"' : ''}/>`;
+      })
+      .join('');
+    const buttons = nodes
+      .map(([t, s, i], n) =>
+        visible(n)
+          ? btn(
+              'node:' + n,
+              `<span><strong>${t}</strong><small>${s}</small></span>`,
+              i,
+              (n === graphNode ? 'chosen ' : '') + (n === 0 ? 'hub' : ''),
+              `aria-pressed="${n === graphNode}" style="left:${pos[n][0]}%;top:${pos[n][1]}%"`,
+            )
+          : '',
+      )
+      .join('');
+    const [name, sub, , id] = nodes[graphNode];
+    const intro =
+      id == null ? '通过共享主题关联。当前演示只预览工作区，不加载外部笔记。' : docs[id][5][1];
+    const viewport = $('.graph'),
+      top = viewport?.scrollTop,
+      left = viewport?.scrollLeft;
+    root.innerHTML = panel(
+      `<div class="bar graphTools"><select aria-label="查看范围" id="scope"><option value="all">全部工作区</option><option value="local">仅星河笔记</option></select><small class="wide">${all ? '3 个工作区' : '1 个工作区'} · 5 个主题</small><span class="grow"></span>${btn('minus', '−')}${btn('fit', Math.round(zoom * 100) + '% · 适应')}${btn('plus', '＋')}</div>
+ <div class="graph"><div class="canvas" style="width:${zoom * 100}%;height:${zoom * 100}%">${art}<svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>${buttons}</div></div>` +
+        line(
+          name + '　<small>' + sub + '</small>',
+          intro,
+          id == null ? '' : btn('doc:' + id, '查看笔记', 'right', 'primary'),
+        ),
+    );
+    const area = $('.graph');
+    area.scrollLeft = left ?? (area.scrollWidth - area.clientWidth) / 2;
+    area.scrollTop = top ?? 0;
+    $('#scope').value = all ? 'all' : 'local';
+    $('#scope').onchange = (e) => {
+      all = e.target.value === 'all';
+      graph();
+    };
+  }
+  function modal(t, html) {
+    dialog.innerHTML =
+      `<div class="row"><h2 class="grow" id="heading">${t}</h2>${tool('close', '关闭', 'close')}</div>` +
+      html;
+    dialog.showModal();
+  }
+  function find() {
+    modal(
+      '查找功能',
+      '<input autofocus type="search" id="find" placeholder="输入功能名，如关系图、备份"><div class="results"></div>',
+    );
+    const map = {
+      graph: '关系图',
+      storage: '备份 恢复 迁移',
+      advanced: '设置 诊断',
+      handoff: '交接 计划快照',
+      library: '笔记',
+    };
+    const q = $('#find');
+    q.oninput = () =>
+      ($('.results').innerHTML =
+        Object.keys(names)
+          .filter((k) => (names[k] + (map[k] || '')).includes(q.value.trim()))
+          .map((k) =>
+            btn(
+              k,
+              names[k] +
+                (k in packs && !enabled.has(k) ? '<span class="muted">未显示 · 去管理</span>' : ''),
+              k,
+              'bare',
+            ),
+          )
+          .join('') || '<p class="muted">没有匹配的功能</p>');
+    q.oninput();
+    q.focus();
+    q.onkeydown = (e) => {
+      if (e.key === 'Enter') $('.results button')?.click();
+    };
+  }
+  function openDoc(i) {
+    if (page !== 'library' || tab === '冲突处置') {
+      tab = '浏览';
+      filter = '';
+      listTop = 0;
+    } else {
+      remember();
+      if (phone.matches && !reading) mainTop = main.scrollTop;
+    }
+    selected = i;
+    reading = true;
+    articleTop = 0;
+    page = 'library';
+    render();
+    main.scrollTop = 0;
+  }
+  document.addEventListener('click', (ev) => {
+    const trigger = ev.target.closest('[data-a]');
+    if (!trigger) return;
+    const [a, k] = trigger.dataset.a.split(':');
+    if (a in names) {
+      dialog.close();
+      go(a);
+      return;
+    }
+    switch (a) {
+      case 'menu':
+        if (narrow.matches) {
+          document.body.classList.toggle('drawer');
+          if (document.body.classList.contains('drawer')) $('nav button').focus();
+        } else {
+          compact = !compact;
+          shell();
+        }
+        break;
+      case 'theme':
+        document.documentElement.classList.toggle('dark');
+        break;
+      case 'focus':
+        focus = !focus;
+        if (focus && page === 'library' && $('.article') && $('.items .on')) {
+          reading = true;
+          $('.split').classList.add('reading');
+        }
+        shell();
+        trigger.title = focus ? '退出专注' : '专注查看';
+        trigger.setAttribute('aria-label', trigger.title);
+        break;
+      case 'find':
+        document.body.classList.remove('drawer');
+        find();
+        break;
+      case 'return':
+        go(page === 'packs' && (!(prior in packs) || enabled.has(prior)) ? prior : 'library');
+        break;
+      case 'toggle':
+        enabled.has(k) ? enabled.delete(k) : enabled.add(k);
+        shell();
+        trigger.setAttribute('aria-checked', enabled.has(k));
+        break;
+      case 'defaults':
+        enabled = new Set(defaults);
+        render();
+        break;
+      case 'clear':
+        $('#filter').value = '';
+        $('#filter').oninput();
+        break;
+      case 'doc':
+        openDoc(+k);
+        break;
+      case 'back':
+        reading = false;
+        $('.split').classList.remove('reading');
+        main.scrollTop = mainTop;
+        break;
+      case 'resolve':
+        resolved = k;
+        library();
+        break;
+      case 'conflict':
+        tab = '冲突处置';
+        go('library');
+        break;
+      case 'append':
+        modal(
+          '追加笔记',
+          '<p class="muted">仅保留在本次演示中，刷新后清除。</p><input id="title" autofocus placeholder="标题" maxlength="60"><textarea id="text" placeholder="笔记内容"></textarea>' +
+            btn('save', '添加到记忆库', '', 'primary'),
+        );
+        break;
+      case 'save': {
+        const t = $('#title').value.trim(),
+          s = $('#text').value.trim();
+        if (!t || !s) {
+          (!t ? $('#title') : $('#text')).focus();
+          return;
+        }
+        docs.push([t, '项目笔记', '刚刚', 'note', '演示草稿', ['笔记内容', s]]);
+        dialog.close();
+        tab = '浏览';
+        filter = '';
+        openDoc(docs.length - 1);
+        $('.items').scrollTop = $('.items').scrollHeight;
+        break;
+      }
+      case 'close':
+        dialog.close();
+        break;
+      case 'preview':
+        modal(
+          '交接材料预览',
+          `<div class="prose"><h3>项目进展</h3>阅读布局已完成，待验证窄屏返回。<h3>下一步</h3>${docs[0].at(-1)[1]}<h3>引用文件</h3>${docs
+            .slice(0, 3)
+            .map((d) => d[4])
+            .join(' · ')}</div>` + btn('resume', '模拟接续', '', 'primary'),
+        );
+        break;
+      case 'resume':
+        dialog.close();
+        toast('已模拟接续，未发送到会话');
+        break;
+      case 'node':
+        graphNode = +k;
+        graph();
+        break;
+      case 'fit':
+      case 'plus':
+      case 'minus':
+        zoom = a === 'fit' ? 1 : Math.min(2, Math.max(0.75, zoom + (a === 'plus' ? 0.25 : -0.25)));
+        graph();
+        break;
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (dialog.open) return;
+    if (e.key === 'Escape') {
+      if (document.body.classList.contains('drawer')) document.body.classList.remove('drawer');
+      else if (focus) $('[data-a=focus]').click();
+      else if (page === 'graph' || page === 'packs') $('[data-a=return]').click();
+    }
+    if (e.key === '/' && !e.target.matches('input,textarea,select')) {
+      e.preventDefault();
+      find();
+    }
+  });
+  narrow.onchange = shell;
+  document.documentElement.classList.toggle('dark', matchMedia('(prefers-color-scheme:dark)').matches);
+  render();
+})();
+</script>
+  </body>
+</html>

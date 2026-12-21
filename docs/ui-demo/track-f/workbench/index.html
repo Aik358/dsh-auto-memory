@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src data:"
+    />
+    <title>星河笔记 · 记忆工作台</title>
+    <style>
+      :root {
+        --bg: #f5f8fe;
+        --paper: white;
+        --text: #172845;
+        --sub: #566b89;
+        --line: #dce6f4;
+        --blue: #245ef2;
+        --tint: #eaf1ff;
+        --light: #f7faff;
+        --nav: #fbfcff;
+        --solid: #245fee;
+        font:
+          15px/1.6 'Segoe UI',
+          'Microsoft YaHei UI',
+          system-ui,
+          sans-serif;
+        color: var(--text);
+        background: var(--bg);
+      }
+      :root.dark {
+        color-scheme: dark;
+        --bg: #131a27;
+        --paper: #1d2737;
+        --text: #edf3ff;
+        --sub: #adbed8;
+        --line: #33425a;
+        --blue: #92b5ff;
+        --nav: #182130;
+        --tint: #253d63;
+        --light: #1a2536;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      body {
+        overflow-wrap: anywhere;
+      }
+      svg {
+        width: 18px;
+        height: 18px;
+        vertical-align: middle;
+        flex-shrink: 0;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+        color: inherit;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        border-radius: 8px;
+        padding: 8px 12px;
+        min-width: 0;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button {
+        font-size: 14px;
+        line-height: 1.4;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        justify-content: center;
+      }
+      button:hover {
+        background: var(--tint);
+        color: var(--blue);
+      }
+      button.primary {
+        color: white;
+        background: var(--solid);
+        border-color: transparent;
+      }
+      button.primary:hover {
+        background: #174bd4;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      button.bare,
+      nav button,
+      .tabs button,
+      .list button {
+        border: none;
+        background: transparent;
+        color: var(--sub);
+      }
+      button.bare:hover,
+      nav button:hover,
+      .list button:hover {
+        background: var(--tint);
+      }
+      :focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: 1px;
+      }
+      input[type='checkbox'] {
+        accent-color: var(--solid);
+        width: 18px;
+        height: 18px;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      h2 {
+        font-size: 19px;
+      }
+      h3 {
+        font-size: 16px;
+      }
+      small,
+      .muted {
+        font-size: 13px;
+        color: var(--sub);
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .row,
+      .top,
+      header,
+      .tabs,
+      .line,
+      .brand,
+      .logo,
+      .tag,
+      .list button,
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .top {
+        height: 54px;
+        background: var(--paper);
+        border-bottom: 1px solid var(--line);
+        padding: 0 20px;
+        gap: 6px;
+      }
+      .brand {
+        font-size: 15px;
+        font-weight: 600;
+        gap: 9px;
+      }
+      .logo {
+        background: var(--solid);
+        color: white;
+        padding: 6px;
+        border-radius: 9px;
+      }
+      .top .tag {
+        margin-left: 9px;
+      }
+      .tag {
+        display: inline-flex;
+        gap: 5px;
+        font-size: 12px;
+        border-radius: 6px;
+        background: var(--tint);
+        color: var(--blue);
+        padding: 3px 8px;
+        white-space: nowrap;
+      }
+      .shell {
+        display: grid;
+        grid-template-columns: 208px minmax(0, 1fr);
+        height: calc(100dvh - 54px);
+      }
+      aside {
+        background: var(--nav);
+        border-right: 1px solid var(--line);
+        padding: 18px 12px;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      nav button,
+      .finder {
+        width: 100%;
+        justify-content: flex-start;
+        gap: 12px;
+        padding: 11px;
+        font-size: 15px;
+      }
+      nav button.on,
+      .list button.on {
+        background: var(--tint);
+        color: var(--blue);
+        font-weight: 600;
+      }
+      nav small {
+        display: block;
+        margin: 18px 12px 6px;
+        font-size: 12px;
+      }
+      nav {
+        flex: 1;
+      }
+      aside footer {
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+      }
+      kbd {
+        margin-left: auto;
+        color: var(--sub);
+        font-size: 12px;
+      }
+      .compact .shell {
+        grid-template-columns: 64px minmax(0, 1fr);
+      }
+      .compact aside {
+        padding-inline: 9px;
+      }
+      .compact aside span,
+      .compact aside kbd,
+      .compact nav small {
+        display: none;
+      }
+      .compact aside button {
+        justify-content: center;
+        padding: 12px 0;
+      }
+      .compact nav button {
+        margin: 2px 0;
+      }
+      .focus aside,
+      .focus .top,
+      .shade {
+        display: none;
+      }
+      .focus .shell {
+        display: block;
+        height: 100dvh;
+      }
+      main {
+        overflow: auto;
+        height: 100%;
+        padding: 24px clamp(18px, 2.5vw, 42px) 32px;
+        scrollbar-gutter: stable;
+      }
+      header,
+      .body {
+        max-width: 1260px;
+        margin: auto;
+      }
+      header {
+        margin-bottom: 18px;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      header button {
+        white-space: nowrap;
+      }
+      .panel {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .line {
+        padding: 18px 22px;
+        flex-wrap: wrap;
+      }
+      .line + .line {
+        border-top: 1px solid var(--line);
+      }
+      .line .grow {
+        min-width: min(160px, 100%);
+      }
+      .tabs {
+        gap: 22px;
+        border-bottom: 1px solid var(--line);
+        margin: 0 0 18px;
+        overflow: auto;
+      }
+      .tabs button {
+        border-radius: 0;
+        border-bottom: 2px solid transparent;
+        padding: 7px 1px 10px;
+        white-space: nowrap;
+        font-size: 15px;
+      }
+      .tabs .on {
+        color: var(--blue);
+        border-color: currentColor;
+        font-weight: 600;
+      }
+      .split {
+        display: grid;
+        grid-template-columns: clamp(252px, 25vw, 314px) minmax(0, 1fr);
+        min-height: 490px;
+        height: calc(100dvh - 224px);
+        gap: 18px;
+      }
+      .list {
+        display: flex;
+        flex-direction: column;
+      }
+      .filter {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--sub);
+        background: var(--light);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        margin: 14px 14px 6px;
+        padding: 0 10px;
+      }
+      .filter input {
+        background: none;
+        border: 0;
+        width: 100%;
+        padding-inline: 0;
+        font-size: 14px;
+      }
+      .filter:focus-within {
+        outline: 2px solid var(--blue);
+      }
+      .filter input:focus {
+        outline: none;
+      }
+      .items {
+        overflow: auto;
+        padding: 5px 9px 12px;
+      }
+      .items small {
+        display: block;
+        padding: 8px 10px 4px;
+        font-size: 12px;
+      }
+      .list button {
+        text-align: left;
+        width: 100%;
+        justify-content: flex-start;
+        padding: 13px 10px;
+        gap: 10px;
+        color: var(--text);
+        margin: 2px 0;
+      }
+      .list button.on {
+        box-shadow: inset 3px 0 var(--blue);
+      }
+      .list button b {
+        display: block;
+        font-size: 15px;
+      }
+      .list button em {
+        font-size: 12px;
+        color: var(--sub);
+        font-style: normal;
+        font-weight: 400;
+        display: block;
+        margin-top: 5px;
+      }
+      .symbol {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: var(--light);
+        color: var(--blue);
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .on .symbol {
+        background: var(--paper);
+      }
+      .article {
+        overflow: auto;
+        position: relative;
+      }
+      .hero {
+        position: relative;
+        isolation: isolate;
+        padding: 30px 6% 25px;
+        background: linear-gradient(110deg, var(--paper) 10%, var(--tint));
+        border-bottom: 1px solid var(--line);
+        overflow: hidden;
+      }
+      .hero h2 {
+        font-size: 25px;
+        margin: 10px 0 5px;
+      }
+      .art {
+        width: 65%;
+        height: 100%;
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        z-index: -1;
+        mask-image: linear-gradient(90deg, transparent, #000 75%);
+      }
+      .dark .art {
+        opacity: 0.36;
+      }
+      .prose {
+        padding: 4px 6% 28px;
+        line-height: 1.9;
+      }
+      .prose h3 {
+        margin: 22px 0 6px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .prose h3:before {
+        content: '';
+        height: 15px;
+        width: 3px;
+        background: var(--blue);
+        border-radius: 3px;
+      }
+      .prose p {
+        white-space: pre-wrap;
+        color: var(--sub);
+      }
+      .source {
+        border-top: 1px solid var(--line);
+        padding-top: 16px;
+        margin-top: 24px;
+      }
+      .back,
+      .mobile {
+        display: none;
+      }
+      .space {
+        margin-top: 18px;
+      }
+      .pad {
+        padding: 22px;
+      }
+      .big {
+        font-size: 24px;
+      }
+      .meter {
+        height: 8px;
+        background: var(--line);
+        margin: 14px 0;
+        border-radius: 5px;
+        overflow: hidden;
+      }
+      .meter div {
+        background: var(--blue);
+        height: 100%;
+        width: 62%;
+      }
+      .graph {
+        overflow: auto;
+        max-height: 68vh;
+        background: radial-gradient(var(--line) 1px, transparent 1px) 0 0/18px 18px;
+      }
+      .canvas {
+        height: 420px;
+        position: relative;
+        margin: auto;
+        min-width: 560px;
+      }
+      .canvas svg {
+        width: 100%;
+        height: 100%;
+      }
+      .canvas button {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        padding: 14px;
+        box-shadow: 0 4px 14px #152c5910;
+      }
+      .switch {
+        padding: 3px;
+        border-radius: 30px;
+        width: 43px;
+        background: var(--line);
+        justify-content: flex-start;
+      }
+      .switch:after {
+        content: '';
+        background: white;
+        border-radius: 50%;
+        width: 17px;
+        height: 17px;
+      }
+      .switch[aria-checked='true'] {
+        background: var(--solid);
+        justify-content: flex-end;
+      }
+      dialog {
+        width: min(540px, 94vw);
+        max-height: 83dvh;
+        border-radius: 16px;
+        background: var(--paper);
+        color: var(--text);
+        border: 1px solid var(--line);
+        padding: 20px;
+      }
+      dialog::backdrop,
+      .shade {
+        background: #13294750;
+      }
+      dialog input,
+      textarea {
+        display: block;
+        width: 100%;
+        margin: 12px 0;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 132px;
+      }
+      .results {
+        max-height: 49vh;
+        overflow: auto;
+      }
+      .results button {
+        width: 100%;
+        justify-content: flex-start;
+        padding: 12px;
+      }
+      .results button span {
+        margin-left: auto;
+      }
+      .msg:not(:empty) {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--text);
+        color: var(--paper);
+        padding: 9px 15px;
+        border-radius: 10px;
+        z-index: 5;
+      }
+      .row,
+      .bar {
+        flex-wrap: wrap;
+      }
+      .bar {
+        gap: 7px;
+      }
+      .bar input {
+        flex: 1;
+      }
+      label {
+        cursor: pointer;
+      }
+      @media (max-width: 980px) {
+        main {
+          padding: 18px 15px;
+        }
+        .shell,
+        .compact .shell {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        aside {
+          display: none;
+        }
+        .drawer aside {
+          position: fixed;
+          display: flex;
+          z-index: 4;
+          inset: 0 auto 0 0;
+          width: 226px;
+        }
+        .drawer .shade {
+          position: fixed;
+          inset: 0;
+          z-index: 3;
+          display: block;
+        }
+        .mobile {
+          display: inline-flex;
+        }
+        .split {
+          gap: 12px;
+          height: calc(100dvh - 210px);
+        }
+      }
+      @media (max-width: 760px) {
+        .top {
+          padding: 0 8px;
+          gap: 2px;
+        }
+        .top button {
+          padding: 8px;
+        }
+        .top .tag,
+        .hide,
+        .wide {
+          display: none;
+        }
+        .split {
+          display: block;
+          height: auto;
+          min-height: 0;
+        }
+        .article,
+        .reading .list {
+          display: none;
+        }
+        .reading .article {
+          display: block;
+        }
+        .items {
+          overflow: visible;
+        }
+        .back {
+          display: inline-flex;
+        }
+        .line {
+          padding: 15px;
+          gap: 9px;
+        }
+        .tabs {
+          gap: 18px;
+        }
+        header h1 {
+          font-size: 20px;
+        }
+        header button {
+          padding: 8px;
+        }
+        .hero {
+          padding: 20px;
+        }
+        .hero h2 {
+          font-size: 21px;
+        }
+        .prose {
+          padding: 0 18px 22px;
+        }
+        .brand {
+          font-size: 14px;
+        }
+        .top .brand {
+          gap: 6px;
+        }
+        main {
+          scrollbar-gutter: auto;
+          padding: 16px 12px;
+        }
+        .panel .line button {
+          max-width: 100%;
+        }
+        .canvas {
+          min-width: 490px;
+        }
+        .msg {
+          width: max-content;
+          max-width: 92vw;
+        }
+        .bar {
+          gap: 5px;
+        }
+        .bar button {
+          padding: 7px;
+        }
+        .line input {
+          max-width: 100%;
+        }
+      }
+
+      #view {
+        margin: 14px 14px 0;
+        font-weight: 600;
+        border: 0;
+        padding: 6px;
+        background: var(--paper);
+      }
+      .body > #view {
+        margin: 0 0 12px;
+      }
+      .split {
+        height: calc(100dvh - 166px);
+      }
+      .focus .split.reading {
+        display: block;
+        height: calc(100dvh - 120px);
+      }
+      .focus .reading .list,
+      .focus .reading .back {
+        display: none;
+      }
+      .focus .reading .article {
+        height: 100%;
+        max-width: 940px;
+        margin: auto;
+        display: block;
+      }
+      .focus .prose {
+        font-size: 17px;
+      }
+      .graphTools {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      .graphTools select {
+        font-size: 14px;
+      }
+      .graph {
+        height: clamp(400px, calc(100dvh - 334px), 850px);
+        max-height: none;
+        position: relative;
+        background:
+          radial-gradient(var(--line) 0.85px, transparent 1px) 0 0/20px 20px,
+          linear-gradient(var(--paper), var(--light));
+      }
+      .focus .graph {
+        height: calc(100dvh - 270px);
+      }
+      .canvas {
+        min-height: 395px;
+        min-width: 720px;
+      }
+      .canvas .art {
+        opacity: 0.16;
+        height: 60%;
+        width: 100%;
+        z-index: 0;
+        pointer-events: none;
+      }
+      .canvas svg:not(.art) {
+        position: relative;
+      }
+      .canvas button {
+        padding: 11px 14px;
+        text-align: left;
+        white-space: nowrap;
+        gap: 9px;
+        border-radius: 12px;
+        box-shadow: 0 5px 17px #2c53860e;
+      }
+      .canvas button small {
+        display: block;
+        margin-top: 4px;
+        font-size: 12px;
+      }
+      .canvas button svg {
+        width: 19px;
+        height: 19px;
+        color: var(--blue);
+      }
+      .canvas .hub {
+        background: var(--solid);
+        color: white;
+        padding: 16px 20px;
+        font-size: 17px;
+        border: 0;
+      }
+      .canvas .hub small,
+      .canvas .hub svg {
+        color: #edf5ff;
+      }
+      .canvas .chosen {
+        outline: 2px solid var(--blue);
+        outline-offset: 3px;
+        box-shadow: 0 0 0 9px var(--tint);
+      }
+      .canvas button:nth-last-child(4) svg,
+      .canvas button:nth-last-child(3) svg {
+        color: #119c89;
+      }
+      @media (max-width: 760px) {
+        .graphTools {
+          padding: 10px 6px;
+          gap: 3px;
+        }
+        .graphTools select {
+          max-width: 40%;
+          padding: 7px 3px;
+          font-size: 13px;
+        }
+        .graphTools button {
+          font-size: 12px;
+          padding: 7px;
+        }
+        .split {
+          height: auto;
+        }
+        .graph {
+          height: 410px;
+        }
+        .canvas {
+          min-width: 0;
+        }
+        .canvas button,
+        .canvas .hub {
+          padding: 7px 5px;
+          font-size: 12px;
+          border-radius: 7px;
+        }
+        .canvas button small,
+        .canvas button svg {
+          display: none;
+        }
+        .canvas .hub {
+          padding: 11px;
+        }
+        .canvas [data-a='node:4'] {
+          left: 14% !important;
+        }
+        .canvas [data-a='node:5'] {
+          left: 86% !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top" id="top"></div>
+    <div class="shell">
+      <div class="shade" data-a="menu"></div>
+      <aside></aside>
+      <main>
+        <header></header>
+        <div class="body"></div>
+      </main>
+    </div>
+    <dialog aria-labelledby="heading"></dialog>
+    <div role="status" class="msg"></div>
+    <script src="extras.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
