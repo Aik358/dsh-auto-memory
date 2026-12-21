@@ -67,12 +67,22 @@ const notes = []
 console.log('=== S 结构层：授予身份必须与「已授予」标记同批落盘，且闸门是精确比较 ===')
 {
   const fpGrant = CODE.match(/_stepGrantedFp\s*=\s*snap/g) || []
-  const paired = CODE.match(/_stepGrantedFp\s*=\s*snap[\s\S]{0,200}?(?:_stepGrantedRequestKey\s*=\s*_rqK|_stepGrantedSeq\s*=\s*Number\()/g) || []
+  // 身份取值必须与授予点**同源**：`_rqK`（已解出的请求键）或直接 `engine.requestIdPre(agent)`。
+  //   两者都指向同一个量，字面不必一致 —— 断言的是语义同一，不是文本同一。
+  const paired = CODE.match(/_stepGrantedFp\s*=\s*snap[\s\S]{0,320}?(?:_stepGrantedRequestKey\s*=\s*(?:_rqK|String\(engine\.requestIdPre\(agent\)\s*\|\|\s*'')|_stepGrantedSeq\s*=\s*Number\()/g) || []
   const clears = CODE.match(/stTop\._stepGrantedFp\s*=\s*''/g) || []
   const clearsIdentity = /stTop\._stepGranted(RequestKey\s*=\s*''|Seq\s*=\s*0)/.test(CODE)
-  ok(fpGrant.length === 3, 'S1-a 生产码里「授予完整版」标记点恰为 3 处（实测 ' + fpGrant.length + '）')
+  // 授予点分两类：①三处**决策点**（在判据分支里决定给完整版）；
+  //   ②一处**兜底出口记账**（:26168 之后的 gap=0 出口，此时已经决定给完整版，只是补记身份）。
+  //   后者是 2026-12-22 为「gap=0 时同一请求两次完整注入」补的，它不是新的决策点 ——
+  //   若把它算作决策点，S1-a 的语义（「授予决策恰 3 处」）就失真。
+  const tailGrant = CODE.match(/diag\('tiered inject: → 完整版（兜底）'\)[\s\S]{0,900}?_stepGrantedFp\s*=\s*snap/g) || []
+  ok(tailGrant.length === 1,
+    'S1-a0 ★兜底出口（gap=0）必须同批落下授予身份 —— 否则该请求第二帧会再给一次完整版（实测 ' + tailGrant.length + ' 处）')
+  ok(fpGrant.length === 4,
+    'S1-a1 授予身份落点 = 3 决策点 + 1 兜底出口记账（实测 ' + fpGrant.length + '）')
   ok(paired.length === fpGrant.length,
-    'S1-b ★每个授予点都同批落下授予身份（配对 ' + paired.length + ' / 授予 ' + fpGrant.length + '）')
+    'S1-b ★每个落点都同批落下授予身份（配对 ' + paired.length + ' / 落点 ' + fpGrant.length + '）')
   ok(clears.length >= 1 && clearsIdentity,
     'S1-c 回滚/清场点同时复位标记与授予身份（实测 ' + clears.length + ' 处）')
   // 判据必须是「两侧都非空 && 精确相等」。放宽成 || 或 substring 会把跨请求误判成同请求，
@@ -135,6 +145,22 @@ function host(opts = {}) {
       replays: tier.filter(l => REPLAYED.test(l)).length }
   }
   return { st, emit, frame, scope }
+}
+
+console.log('=== G0 节流关闭（gap=0）时同一请求仍只授予一次（兜底出口记账）===')
+{
+  // gap=0 会让 :25941/:25956/:26104/:26144 等全部 `gap > 0 && …` 分支整段跳过，
+  // 直接落到「完整版（兜底）」出口。该出口 2026-12-22 之前不记授予身份 ⇒
+  // 同一请求的第二帧回来时 tieredFullGranted 仍为 false，重新判一遍又给一次完整版。
+  // 这条用例真执行生产决策段：只断言运行时行为，不看源码里有没有那几行。
+  const H = host({ gap: 0 })
+  const a = H.frame('A')
+  H.emit('step/start', { turn: 1, step: 1 })
+  const b = H.frame('B')
+  ok(a.kind === 'full', 'G0-a gap=0 时装配帧给完整版（kind=' + a.kind + '）')
+  ok(a.key === b.key, 'G0-b 两帧同请求键（' + a.key + '）')
+  ok(b.grants === 0, 'G0-c ★gap=0 时准入帧不得再授予（grants=' + b.grants + '；若为 1 则兜底出口漏记授予身份）')
+  ok(b.text === a.text, 'G0-d 准入帧逐字节复读装配帧')
 }
 
 console.log('=== G1 同一请求两帧：准入帧不得再授予，且字节与装配帧相同 ===')
