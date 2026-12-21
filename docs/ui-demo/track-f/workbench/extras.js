@@ -289,7 +289,7 @@
       doc,
       'div',
       'muted',
-      '已反馈 ' + count + ' / ' + recallItems.length + ' 条唤起回顾',
+      '已反馈 ' + count + ' / ' + recallItems.length + ' 条记忆回顾',
       'padding:10px 0 4px;',
     );
     panel.appendChild(footer);

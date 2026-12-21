@@ -46,13 +46,23 @@
     graph: '工作区关系',
   };
   const packs = {
-    graph: '在记忆库查看跨工作区的主题联系',
+    graph: '在记忆管理中查看跨工作区的主题联系',
     calendar: '查看日程，勾选已完成的任务',
     skills: '选择当前工作区使用的技能',
     recall: '核对被唤起的内容是否有帮助',
     team: '查看协作成员与各自权限',
   };
   const defaults = ['graph', 'calendar', 'skills', 'recall'];
+  const original = { ...names };
+  Object.assign(names, {
+    home: '工作总览', library: '记忆管理', handoff: '会话接续', skills: '技能管理',
+    recall: '记忆回顾', storage: '存储维护', calendar: '日程管理',
+  });
+  const defaultNav = ['home','library','handoff','recall','skills','storage','graph','calendar','team'];
+  const defaultVisible = ['recall','skills'];
+  let navVisible = new Set(defaultVisible);
+  const available = k => !(k in packs) || enabled.has(k);
+  let navOrder = [...defaultNav], packOrder = Object.keys(packs);
   let enabled = new Set(defaults);
   const hidden = new Set(),
     policy = { confirm: true, delivery: '明确要求时' };
@@ -126,7 +136,6 @@
     tab = '全部',
     filter = '',
     pinned = false,
-    compact = false,
     focus = false,
     reading = false,
     listTop = 0,
@@ -145,21 +154,22 @@
     timer = setTimeout(() => ($('.msg').textContent = ''), 1900);
   }
   function shell() {
-    const overlay = narrow.matches || (page === 'home' && !pinned);
+    const pop = !narrow.matches;
+    const overlay = narrow.matches || !pinned;
+    document.body.classList.toggle('floating', pop);
     document.body.classList.toggle('overlay', overlay);
-    document.body.classList.toggle('compact', !overlay && compact && !pinned);
     document.body.classList.toggle('focus', focus);
     document.body.dataset.page = page;
     if (!overlay || focus) document.body.classList.remove('drawer');
     const pinLabel = pinned ? '取消固定' : '固定侧栏';
     const pinButton = narrow.matches ? '' : btn(
-      'pin', pinLabel, pinned ? 'unpin' : 'pin', 'bare pinToggle',
-      'title="' + pinLabel + '" aria-pressed="' + pinned + '"',
+      'pin', '', pinned ? 'unpin' : 'pin', 'bare pinToggle',
+      'aria-label="' + pinLabel + '" aria-pressed="' + pinned + '"',
     );
     $('#top').innerHTML =
-      btn('menu', '导航', 'menu', 'bare', 'aria-label="展开或收起导航"') +
-      (overlay || focus ? '' : pinButton) +
-      `<button class="brand bare" data-a="home" title="返回工作台"><span class="logo">${icon('packs')}</span>星河笔记</button><span class="tag">离线演示</span><div class="grow"></div>` +
+      `<button class="brand bare" data-a="home" title="返回工作总览"><span class="logo">${icon('packs')}</span>Auto Memory</button>` +
+      btn('menu', '', 'menu', 'bare navToggle', 'aria-controls="navigation" aria-label="展开导航"') +
+      pinButton + '<span class="tag">离线演示</span><div class="grow"></div>' +
       tool('find', '查找功能', 'search') +
       tool('theme', '切换明暗', 'theme') +
       btn('packs', 'DSH 设置', 'advanced', 'bare hostBtn', 'aria-label="DSH 设置 · 自动记忆"');
@@ -170,15 +180,23 @@
             k,
             `<span>${names[k]}</span>`,
             k,
-            k === page || (page === 'graph' && k === 'library') ? 'on' : '',
+            k === page || (page === 'graph' && !entries.includes('graph') && k === 'library') ? 'on' : '',
             `title="${names[k]}" aria-label="${names[k]}"`,
           ),
         )
         .join('');
-    const extra = ['skills', 'recall'].filter((k) => enabled.has(k));
+    const entries = navOrder.filter(k => available(k) && (!(k in packs) || navVisible.has(k)));
     $('aside').innerHTML =
-      (overlay ? '<div class="drawerTools">' + btn('menu', '收起', 'close', 'bare', 'aria-label="收起导航"') + pinButton + '</div>' : '') +
-      `<nav><small>工作</small>${nav(['home', 'library', 'handoff'])}${extra.length ? '<small>扩展</small>' + nav(extra) : ''}<small>管理</small>${nav(['storage'])}</nav>`;
+      (narrow.matches ? tool('menu', '收起导航', 'close') : '') +
+      '<nav id="navigation">' + nav(entries) + '</nav><div class="navPrefs">' +
+      btn('orderNav', '编辑导航', 'advanced', 'bare') + '</div>';
+    syncMenu();
+  }
+  function syncMenu() {
+    const open = !document.body.classList.contains('overlay') || document.body.classList.contains('drawer');
+    const menu = $('#top [data-a=menu]');
+    menu.setAttribute('aria-expanded', String(open));
+    menu.setAttribute('aria-label', open ? '收起导航' : '展开导航');
   }
   function remember() {
     if ($('.items')) listTop = $('.items').scrollTop;
@@ -312,12 +330,12 @@
     );
   }
   function settings() {
-    const rows = Object.keys(packs)
+    const rows = packOrder
       .map((k) =>
         line(
           names[k],
           packs[k],
-          btn(
+          moves(k) + btn(
             'toggle:' + k,
             '',
             '',
@@ -330,12 +348,32 @@
     modal(
       'DSH 设置',
       `<div class="host"><div class="hostRail"><small>插件设置</small><strong>${icon('advanced')} 自动记忆</strong></div><div class="hostContent"><h2>自动记忆</h2><p class="muted">模拟宿主设置 · 仅在本次演示生效</p>
- ${panel(line('基础功能', '记忆库、接续、统计与维护', '<span class="tag">内置</span>') + line('本地模型', '在线不代表已启用功能包', '<span class="tag">在线 · 示例</span>'))}
- <h3>功能包</h3><p class="muted">这里决定哪些功能可用。只想整理首页，请使用工作台的「自定义显示」。</p>${panel(rows)}
+ ${panel(line('基础功能', '记忆管理、会话接续、存储维护', '<span class="tag">内置</span>') + line('本地模型', '在线不代表已启用功能包', '<span class="tag">在线 · 示例</span>'))}
+ <h3>功能包</h3><p class="muted">箭头调整清单与功能查找顺序。开关决定功能是否可用，启用后可在「编辑导航」选择显示。</p>${panel(rows)}
  <h3>记录与投递</h3>${panel(line('写入前确认', '正式写入前提示核对', btn('policy', '', '', 'switch', `role="switch" aria-label="写入前确认" aria-checked="${policy.confirm}"`)) + line('投递时机', '何时向模型提供记忆', `<select id="delivery" aria-label="投递时机">${['仅观察', '明确要求时', '主动提供'].map((t) => `<option ${t === policy.delivery ? 'selected' : ''}>${t}</option>`).join('')}</select>`))}
  </div></div><footer class="hostActions">${btn('close', '取消')}${btn('apply', '保存设置', '', 'primary')}</footer>`,
     );
     $('#delivery').value = policy.delivery;
+    updateMoves();
+  }
+  function moves(k) {
+    return '<div class="moves">' + ['up','down'].map((dir,i) =>
+      btn(dir, i ? '↓' : '↑', '', 'bare', 'aria-label="' + (i ? '下移' : '上移') + names[k] + '"')).join('') + '</div>';
+  }
+  function updateMoves() {
+    const rows = [...dialog.querySelectorAll('.moves')];
+    rows.forEach((row,i) => {
+      row.firstElementChild.disabled = i === 0;
+      row.lastElementChild.disabled = i === rows.length - 1;
+    });
+  }
+  function orderNav() {
+    modal('编辑导航', '<p class="muted">上下移动调整顺序。勾选要显示的功能包，隐藏后仍可搜索。</p>' +
+      panel(navOrder.filter(available).map(k => line(names[k], '',
+        '<span data-key="' + k + '"></span>' + moves(k) +
+        (k in packs ? btn('navShow', '', '', 'switch', 'role="switch" aria-label="在导航显示' + names[k] + '" aria-checked="' + navVisible.has(k) + '"') : '<small class="baseLabel">内置</small>'))).join('')) +
+      '<div class="hostActions">' + btn('resetNav','恢复默认') + btn('close','取消') + btn('saveNav','保存导航','','primary') + '</div>');
+    updateMoves();
   }
   function customize() {
     const options = ['graph', 'calendar', 'recall', 'skills', 'team', 'storage'].filter(
@@ -343,7 +381,8 @@
     );
     modal(
       '自定义显示',
-      `<p class="muted space">仅调整工作台。隐藏的功能仍可用「查找功能」打开。</p><div class="space">${options.map((k) => line(names[k], '', btn('show:' + k, '', '', 'switch', `role="switch" aria-label="${names[k]}" aria-checked="${!hidden.has(k)}"`))).join('')}</div>
+      line('赛博朋克', '可选皮肤，关闭后恢复原主题', btn('skin','','','switch',`role="switch" aria-label="赛博朋克" aria-checked="${document.documentElement.classList.contains('cyber')}"`)) +
+      `<p class="muted space">仅调整工作总览。隐藏的功能仍可用「查找功能」打开。</p><div class="space">${options.map((k) => line(names[k], '', btn('show:' + k, '', '', 'switch', `role="switch" aria-label="${names[k]}" aria-checked="${!hidden.has(k)}"`))).join('')}</div>
  <div class="row space">${btn('resetView', '恢复默认显示')}${btn('close', '完成', '', 'primary')}</div>`,
     );
   }
@@ -384,7 +423,7 @@
       )
       .join('');
     root.innerHTML = `<div class="dash"><div>
- ${panel(`<div class="hero">${art}<span class="tag">上次阅读</span><h2>${esc(docs[selected][0])}</h2><div class="row space">${btn('continue', '继续阅读', 'library', 'primary')}${btn('library', '记忆库')}${btn('append', '追加笔记', 'add')}</div></div>` + line('会话接续', '上下文已使用 62% · 有交接材料', btn('handoff', '查看接续', 'handoff')))}
+ ${panel(`<div class="hero">${art}<span class="tag">上次阅读</span><h2>${esc(docs[selected][0])}</h2><div class="row space">${btn('continue', '继续阅读', 'library', 'primary')}${btn('library', names.library)}${btn('append', '追加笔记', 'add')}</div></div>` + line('会话接续', '上下文已使用 62% · 有交接材料', btn('handoff', '查看接续', 'handoff')))}
  ${
    shown('graph')
      ? title('记忆之间的联系', 'graph') + '<div id="overviewGraph"></div>'
@@ -512,9 +551,9 @@
           .filter((t) => q.value.trim() && t.includes(q.value.trim()))
           .map((t) => btn('jump:' + t, t, 'library', 'bare'))
           .join('') +
-          Object.keys(names)
+          ['home','library','handoff', ...packOrder,'storage']
             .filter((k) => !(k in packs) || enabled.has(k))
-            .filter((k) => (names[k] + (map[k] || '')).includes(q.value.trim()))
+            .filter((k) => (names[k] + original[k] + (map[k] || '')).includes(q.value.trim()))
             .map((k) => btn(k, names[k], k, 'bare'))
             .join('') || '<p class="muted">没有匹配的功能</p>');
     q.oninput();
@@ -555,6 +594,31 @@
       return;
     }
     switch (a) {
+      case 'up':
+      case 'down': {
+        const row = trigger.closest('.line');
+        if (a === 'up') row.previousElementSibling.before(row);
+        else row.nextElementSibling.after(row);
+        updateMoves();
+        (trigger.disabled ? row.querySelector('.moves button:enabled') : trigger)?.focus();
+        break;
+      }
+      case 'orderNav':
+        orderNav();
+        break;
+      case 'resetNav':
+      case 'saveNav': {
+        const keys = [...dialog.querySelectorAll('[data-key]')].map(el => el.dataset.key);
+        if (a === 'resetNav') navVisible = new Set(defaultVisible);
+        else for (const key of dialog.querySelectorAll('[data-key]')) {
+          const toggle = key.parentElement.querySelector('[data-a=navShow]');
+          if (toggle) navVisible[toggle.getAttribute('aria-checked') === 'true' ? 'add' : 'delete'](key.dataset.key);
+        }
+        navOrder = a === 'resetNav' ? [...defaultNav] : navOrder.map(k => available(k) ? keys.shift() : k);
+        dialog.close();
+        shell();
+        break;
+      }
       case 'jump':
         dialog.close();
         if (k === '冲突处置') {
@@ -570,22 +634,24 @@
       case 'menu':
         if (document.body.classList.contains('overlay')) {
           document.body.classList.toggle('drawer');
-          if (document.body.classList.contains('drawer')) $('nav button').focus();
+          syncMenu();
+          if (document.body.classList.contains('drawer')) $('nav button').focus({preventScroll:true});
         } else {
-          if (pinned) {
-            pinned = false;
-            compact = true;
-          } else compact = !compact;
+          pinned = false;
           shell();
         }
         break;
       case 'pin':
         pinned = !pinned;
-        compact = !pinned && page !== 'home';
         shell();
         ($('#top [data-a=pin]') || $('#top [data-a=menu]')).focus({ preventScroll: true });
         break;
+      case 'skin':
+        document.documentElement.classList.toggle('cyber');
+        trigger.setAttribute('aria-checked', document.documentElement.classList.contains('cyber'));
+        break;
       case 'theme':
+        document.documentElement.classList.remove('cyber');
         document.documentElement.classList.toggle('dark');
         break;
       case 'focus':
@@ -600,6 +666,7 @@
         break;
       case 'find':
         document.body.classList.remove('drawer');
+        syncMenu();
         find();
         break;
       case 'return':
@@ -619,9 +686,11 @@
         break;
       case 'resetView':
         hidden.clear();
+        document.documentElement.classList.remove('cyber');
         overview();
         dialog.close();
         break;
+      case 'navShow':
       case 'toggle':
       case 'policy':
         trigger.setAttribute('aria-checked', trigger.getAttribute('aria-checked') !== 'true');
@@ -633,6 +702,7 @@
           ),
         );
         // Changing availability must not rewrite the user's dashboard selection.
+        packOrder = [...dialog.querySelectorAll('[data-a^="toggle:"]')].map(b => b.dataset.a.split(':')[1]);
         enabled = next;
         policy.confirm = $('[data-a=policy]').getAttribute('aria-checked') === 'true';
         policy.delivery = $('#delivery').value;
@@ -642,7 +712,7 @@
           remember();
           render();
         }
-        toast('已保存本次演示设置');
+        toast('已保存设置，可在「编辑导航」选择入口');
         break;
       }
       case 'clear':
@@ -729,16 +799,28 @@
   document.addEventListener('keydown', (e) => {
     if (dialog.open) return;
     if (e.key === 'Escape') {
-      if (document.body.classList.contains('drawer')) document.body.classList.remove('drawer');
+      if (document.body.classList.contains('drawer')) {
+        document.body.classList.remove('drawer');
+        syncMenu();
+        $('#top [data-a=menu]').focus();
+      }
       else if (focus) $('[data-a=focus]').click();
       else if (phone.matches && page === 'library' && reading) $('[data-a=back]').click();
       else if (page === 'graph' || page === 'team' || page === 'calendar') $('[data-a=return]').click();
     }
     if (e.key === '/' && !e.target.matches('input,textarea,select')) {
       e.preventDefault();
+      document.body.classList.remove('drawer');
+      syncMenu();
       find();
     }
   });
+  document.addEventListener('click', e => {
+    if (document.body.matches('.floating.drawer') && !e.target.closest('aside,dialog,[data-a=menu]')) {
+      document.body.classList.remove('drawer');
+      syncMenu();
+    }
+  }, true);
   narrow.onchange = shell;
   document.documentElement.classList.toggle('dark', matchMedia('(prefers-color-scheme:dark)').matches);
   render();
