@@ -115,11 +115,25 @@ export async function startDeliveryHost() {
       engine.config = { ...baseConfig, ...overrides }
       const events = [], id = 'fixture-session-' + ++n
       const workspace = path.join(root, 'workspace-' + n)
-      const agent = { id, session: { id, header: { id, cwd: workspace }, snapshotEvents: () => events.slice() } }
+      // ★2026-12-22（P1-2 Step 2c）：真实宿主的 Session 同时提供 `snapshotEvents()` 与 `surface.nodes`，
+      //   `partitionAutoMemoryContext` 两者都要读（它用 surface.nodes 判断某 channel 的上一份是否
+      //   仍在模型可见面上，决定要不要再投一次）。此前 fixture 只有 snapshotEvents ⇒ 生产接线的
+      //   能力检查会 fail-open 直接跳过 partition，于是这套 fixture 根本测不到新路径。
+      //   这里补齐两个能力，让 fixture 与真实宿主的 session 形态等价。
+      const surface = { nodes: [] }
+      const agent = { id, session: { id, header: { id, cwd: workspace },
+        snapshotEvents: () => events.slice(), surface } }
       const state = engine.stateFor(agent)
       Object.assign(state, { ws: workspace, loadedAt: Date.now(), userText: markers.full,
         eventCardsText: markers.card, slimEventT1: [{ line: markers.event }], slimEventTotal: 1 })
-      const emit = (type, data) => events.push({ seq: events.length + 1, type, time: Date.now(), data })
+      const emit = (type, data) => {
+        const ev = { seq: events.length + 1, type, time: Date.now(), data }
+        events.push(ev)
+        // surface.nodes 记录「仍在模型可见面上」的事件序号；宿主对 replace 型操作会 shadow 旧节点，
+        // 本 fixture 不产生 replace，故 append 即可，等价于「只增不减」。
+        try { surface.nodes.push(ev.seq) } catch (_) {}
+        return ev
+      }
       const toolDefinitions = new Map(registeredTools.map(definition => [definition.name, definition]))
       // Exact resolved ToolSet contract from dsh-tools@0.2.2-rc.5: disposable step selection
       // exposing view(scope) => Map<name, definition>. Passed only to the initial assemble;
