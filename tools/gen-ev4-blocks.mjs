@@ -243,6 +243,7 @@ const generated = out.join('\n') + '\n'
 
 // ═══ 3. 定位插入点（内容锚点，禁止行号切片）═══
 const CL_RAW = fs.readFileSync(CLIENT)
+const NEWLINE = CL_RAW.includes('\r\n') ? '\r\n' : '\n'
 const CL_LF = CL_RAW.toString('utf8').split('\r\n').join('\n')
 const STYLE_ID_LINE = "    var STYLE_ID = 'dsh-auto-memory-css'"
 
@@ -302,7 +303,7 @@ const shaBefore = sha16(CL_RAW)
 const bytesBefore = CL_RAW.length
 fs.writeFileSync(GEN_OUT, generated, 'utf8')
 
-const outBuf = Buffer.from(nextLf.split('\n').join('\r\n'), 'utf8')
+const outBuf = Buffer.from(nextLf.split('\n').join(NEWLINE), 'utf8')
 if (outBuf.equals(CL_RAW)) {
   console.log('[gen-ev4-blocks] 无变化（幂等）：client.js 未改动')
   console.log('  bytes ' + bytesBefore + ' / sha16 ' + shaBefore)
@@ -327,14 +328,15 @@ const mustKeep = [
 const missing = mustKeep.filter((k) => finalText.indexOf(k) < 0)
 if (missing.length) die('[gen-ev4-blocks] 尾部完整性断言失败，缺失：' + missing.join(' | '), 1)
 
-// 行尾断言
+// 行尾断言（保留原文件行尾风格，严禁混用 LF/CRLF）
 const crlf = (finalText.match(/\r\n/g) || []).length
 const lfAll = (finalText.match(/\n/g) || []).length
-if (lfAll - crlf !== 0) die('[gen-ev4-blocks] 出现裸 LF：' + (lfAll - crlf), 1)
+if (NEWLINE === '\r\n' && lfAll - crlf !== 0) die('[gen-ev4-blocks] 出现裸 LF：' + (lfAll - crlf), 1)
+if (NEWLINE === '\n' && crlf !== 0) die('[gen-ev4-blocks] 出现混用 CRLF：' + crlf, 1)
 
 console.log('[gen-ev4-blocks] 已写入')
 console.log('  生成块长度    ' + generated.length + ' 字符')
 console.log('  bytes         ' + bytesBefore + ' → ' + outBuf.length + '（Δ +' + (outBuf.length - bytesBefore) + '）')
 console.log('  sha16(bytes)  ' + shaBefore + ' → ' + shaAfter)
-console.log('  CRLF ' + crlf + ' / bareLF 0')
+console.log('  EOL           ' + (NEWLINE === '\r\n' ? 'CRLF ' + crlf + ' / bareLF 0' : 'LF ' + lfAll + ' / CRLF 0'))
 console.log('  generated.js  ' + fs.statSync(GEN_OUT).size + ' B')
