@@ -15,21 +15,34 @@ const ok = (c, m) => { if (c) { pass++; console.log('  PASS ' + m) } else { fail
 const eq = (a, b, m) => ok(Object.is(a, b), m + '  (got=' + JSON.stringify(a) + ' want=' + JSON.stringify(b) + ')')
 
 const require2 = createRequire(import.meta.url)
-const { registerHooks } = await import('node:module')
+// 拿真 MemoryEngine：**写一份临时副本再加导出**（不改盘上文件）。
+// 2026-12-23 订正：原先用 `registerHooks` 的 shortCircuit 路径注入 `export { MemoryEngine }`，
+//   实测在本机 Node v24 上稳定报 "Export 'MemoryEngine' is not defined in module"，
+//   而同样的源码**写盘后 import 立即成功**（__ProbeEngine = function）⇒ 改用可复现的写盘方式。
+//   同时补上裸包名 @deepseek-ai/dsh-llm 的 shim 解析（lib/index.js:247 的零调用点占位）。
 let mod = null
 try {
-  registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('/lib/index.js')) {
-        const r = nextLoad(url, context)
-        let src = String(r.source || '')
-        if (!/export \{ MemoryEngine as __ProbeEngine \}/.test(src)) src += '\nexport { MemoryEngine as __ProbeEngine }\n'
-        return { format: 'module', source: src, shortCircuit: true }
-      }
-      return nextLoad(url, context)
-    },
-  })
-  mod = await import('../../lib/index.js')
+  const { readFileSync: _rfs, writeFileSync: _wfs, cpSync: _cp } = require2('node:fs')
+  const { pathToFileURL: _p2u, fileURLToPath: _u2p } = require2('node:url')
+  const _probeDir = mkdtempSync(path.join(tmpdir(), 'dam-v4-devrec-mod-'))
+  // 复制**整个 lib/ 目录**（保持相对结构），只对 index.js 打两处补丁：
+  //   ① 追加 MemoryEngine 导出；② 裸包名 @deepseek-ai/dsh-llm 指向 shim。
+  //   其余文件的相对导入原样可用（目录结构一致）。
+  const _libSrc = _u2p(new URL('../../lib/', import.meta.url))
+  const _libDst = path.join(_probeDir, 'lib')
+  _cp(_libSrc, _libDst, { recursive: true })
+  const _shimSrc = _rfs(new URL('../lib/dsh-llm-shim.mjs', import.meta.url), 'utf8')
+  // `lib/*.js` 里有 `../package.json` 之类的相对读取 ⇒ 一并复制包元数据。
+  _cp(_u2p(new URL('../../package.json', import.meta.url)), path.join(_probeDir, 'package.json'))
+  const _shimDir = path.join(_probeDir, 'shim')
+  mkdirSync(_shimDir, { recursive: true })
+  _wfs(path.join(_shimDir, 'dsh-llm-shim.mjs'), _shimSrc)
+  const _indexFile = path.join(_libDst, 'index.js')
+  const _patched = _rfs(_indexFile, 'utf8')
+    .replace(/from '@deepseek-ai\/dsh-llm'/g, 'from ' + JSON.stringify(_p2u(path.join(_shimDir, 'dsh-llm-shim.mjs')).href))
+    + '\nexport { MemoryEngine as __ProbeEngine }\n'
+  _wfs(_indexFile, _patched)
+  mod = await import(_p2u(_indexFile).href)
 } catch (e) { console.log('  FAIL 加载失败: ' + e.message); process.exit(1) }
 const Engine = mod.__ProbeEngine || mod.MemoryEngine
 

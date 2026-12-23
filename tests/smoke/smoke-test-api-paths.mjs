@@ -33,6 +33,14 @@ const HOST_ONLY_WHITELIST = [
   //   A2 的判据是「宿主独有 == 白名单」，既然前端已有键 ⇒ 它们**不再是宿主独有**，列进来反而必红。
   //   （首版列进来是对的——那时前端还没补键；补完键之后就必须移出。这是 A2 判据的正常联动。）
   '/api/dsh-auto-memory/subagent-probe',
+  // ★2026-12-23：/delivery-history 与 /upgrade-cancel 是**宿主独有**（前端 API 表尚未补键）。
+  //   · delivery-history：消费者是 Debug Center 历史 GET（lib/index.js:573 deliveryHistory），
+  //     以及 readDeliveryHistoryPage（lib/injection/delivery-history.js）—— 均为宿主侧读取，界面零直连。
+  //   · upgrade-cancel：消费者是 #606 的取消在飞整理链路（lib/index.js:649 / :30701），
+  //     由 upgrade 执行器内部调用，非面板直连。
+  //   ⇒ 按 A2 判据（宿主独有 == 白名单），两者应进白名单；若将来前端补键，须按联动移出。
+  '/api/dsh-auto-memory/delivery-history',
+  '/api/dsh-auto-memory/upgrade-cancel',
   // ★R171（2026-11-03 向导 P3）：/upgrade-workspaces 是**新增的只读清单路由**；
   //   ★P4（2026-11-03）前端已接上（client.js：API.upgradeWorkspaces + 向导第 2/3 页真实消费）
   //   ⇒ 按 A2 判据的正常联动**移出本白名单**（与上面 4 条事件路由同理：不再是「宿主独有」）。

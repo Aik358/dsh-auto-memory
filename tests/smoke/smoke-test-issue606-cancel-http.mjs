@@ -12,7 +12,18 @@ const root = await mkdtemp(path.join(tmpdir(), 'dam-606-cancel-http-'))
 process.env.DSH_HOME = root
 // 测试副本：仅额外把 apply() 创建的实例挂到全局（生产文件零改动），
 //   用于让 fixture 与路由 handler 共用**同一个**引擎实例。
-process.env.DAM_AUDIT_ENGINE_SOURCE = path.join(path.dirname(new URL(import.meta.url).pathname.slice(1)), '..', '..', '_index_testglobal.mjs')
+// ★2026-12-23 修复（夹具路径错误）：原先指向仓库根的 `_index_testglobal.mjs`，而该文件**从未存在**
+//   ⇒ `audit-engine.mjs:15` 读它必然 ENOENT。改为：在本次临时 home 下**动态生成**副本。
+const { readFileSync: __rs, writeFileSync: __ws } = await import('node:fs')
+const __liveIndex = new URL('../../lib/index.js', import.meta.url)
+const __testglobalPath = path.join(root, '_index_testglobal.mjs')
+// 用**源码补丁**暴露实例：apply 内部有 `engine = new MemoryEngine()`（lib/index.js:22647）。
+//   在测试副本里紧随其后追加一行把实例挂到 globalThis —— 生产文件零改动，
+//   且 fixture 与路由共用**同一个**实例（这正是本套件的关键前提）。
+let __copySrc = __rs(__liveIndex, 'utf8')
+__copySrc = __copySrc.replace('engine = new MemoryEngine()', 'engine = new MemoryEngine(); globalThis.__DAM_TEST_ENGINE__ = engine')
+__ws(__testglobalPath, __copySrc, 'utf8')
+process.env.DAM_AUDIT_ENGINE_SOURCE = __testglobalPath
 const { MemoryEngine, apply, API, flushDiagnostics } = await import('../lib/audit-engine.mjs')
 
 let pass = 0, fail = 0

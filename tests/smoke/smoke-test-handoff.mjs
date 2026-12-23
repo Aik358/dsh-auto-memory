@@ -54,7 +54,10 @@ ok(/args\.kind === 'handoff' \|\| args\.kind === 'plan'/.test(SRC) && /engine\.w
   'memory_note kind 分支路由到白板/账本写入')
 ok(SRC.includes("planPath: path.join(projectDir, 'handoff', 'PLAN.md')") && SRC.includes("handoffDir: path.join(projectDir, 'handoff')"),
   'resolvePaths 返回 handoffDir/planPath')
-ok(SRC.includes("kind: { type: 'string', enum: ['note', 'handoff', 'plan']"), '工具 schema 声明 kind 枚举')
+// 2026-12-23: 生产 schema 现为 `kind: { type: 'string', required: true, enum: ['note','handoff','plan'], ... }`
+//   （lib/index.js:26840）。旧断言把 `enum` 紧贴 `type` 写死，required 一加就假红 ⇒ 判据过期。
+//   订正为：**声明了 kind + 三值枚举**（顺序与 required 无关），保持判据意图。
+ok(/kind:\s*\{\s*type:\s*'string'[^}]*enum:\s*\[\s*'note'\s*,\s*'handoff'\s*,\s*'plan'\s*\]/.test(SRC), '工具 schema 声明 kind 枚举（note/handoff/plan）')
 
 console.log('[handoff] G1 handoffStamp 格式')
 const stampSrc = extractFn('const handoffStamp = () => {')

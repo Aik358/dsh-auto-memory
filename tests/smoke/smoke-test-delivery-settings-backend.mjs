@@ -183,7 +183,8 @@ test('08 diagnostic preview matches pure provider formatter and never exposes ra
 });
 test('09 public config key and route are registered, metadata stamps stay outside public key list', async () => {
   const mod = await import('../../lib/index.js');
-  assert.equal(Object.keys(mod).filter(k => k !== 'default').length, 41);
+  // 2026-12-23: 导出 41 -> 43（delivery-history 系列新增 2 个导出）。
+  assert.equal(Object.keys(mod).filter(k => k !== 'default').length, 43);
   assert.equal(API.deliveryPreview, '/api/dsh-auto-memory/delivery-preview');
   const src = source.slice(source.indexOf('const DEFAULT_CONFIG = {'), source.indexOf('\n}\r', source.indexOf('const DEFAULT_CONFIG = {')));
   assert.match(src, /deliveryPolicy: null/);
@@ -228,9 +229,13 @@ test('11 R1 removes state only for run_full; human_full is byte-equal to pre-R1 
   const newMapping = "const _LEDGER_FULL_TIERS = ['human_full', 'post_compact', 'handoff_carry', 'hang_compensate', 'legacy']";
   assert(source.includes(newMapping));
   const indexUrl = new URL('../../lib/index.js', import.meta.url);
+  // 2026-12-23: 临时副本同样无法解析**裸包名**（`lib/index.js:247` 的 `@deepseek-ai/dsh-llm`）。
+  //   相对导入已被重写成绝对 file: URL，裸包名也必须重写 ⇒ 指向 tests/lib 下的最小 shim。
+  const llmShim = new URL('../lib/dsh-llm-shim.mjs', import.meta.url).href;
   let baseline = source.replace(newMapping, oldMapping)
     .replace(/from '(\.\/[^']+)'/g, (_, relative) => 'from ' + JSON.stringify(new URL(relative, indexUrl).href))
-    .replace(/import\('(\.\/[^']+)'\)/g, (_, relative) => 'import(' + JSON.stringify(new URL(relative, indexUrl).href) + ')');
+    .replace(/import\('(\.\/[^']+)'\)/g, (_, relative) => 'import(' + JSON.stringify(new URL(relative, indexUrl).href) + ')')
+    .replace(/from '@deepseek-ai\/dsh-llm'/g, 'from ' + JSON.stringify(llmShim));
   await fs.writeFile(path.join(moduleDir, 'index.mjs'), baseline + '\nexport { MemoryEngine };');
   const OldEngine = (await import(pathToFileURL(path.join(moduleDir, 'index.mjs')).href)).MemoryEngine;
   const oldEngine = new OldEngine();

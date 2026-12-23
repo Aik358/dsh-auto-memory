@@ -36,8 +36,17 @@ console.log('[T31-1] P0 结构守卫（守卫，非功能证据）');
   //   task-36 在 event-detail 与 rules-list 之间插入了 upgrade-status / upgrade-snooze，
   //   用 rules-list 当终点会把新路由也纳进来 ⇒ 计数变成 4/2（假红）。
   //   ⇒ 从 iDetail 起找它自己的 handler 结束（`      },\n    },` 第一次出现）。
-  const _detailHandlerEnd = IX.indexOf('\r\n      },\r\n    },', iDetail);
-  if (_detailHandlerEnd < 0) throw new Error('event-detail handler 结束锚未找到');
+  // ★2026-12-23：lib/index.js 已改为纯 LF（.gitattributes eol=lf；HEAD 亦为 LF），
+  //   原锚点硬编码 \r\n 因而恒找不到 ⇒ 判据过期，不是产品缺陷。
+  //   改法：先按 LF 归一化再做内容锚定；取 iDetail 之后第一个锚位置（并加区间长度守卫）。
+  const _ixLf = IX.replace(/\r\n/g, '\n');
+  const _anchor = '\n      },\n    },'
+  // 该锚是全仓通用结构（实测全文 89 次、iDetail 之后 23 次），不能当唯一性判据。
+  // 判据改为：取 iDetail 之后**第一个**该锚位置作为 handler 结束；并断言它确实在 iDetail 之后、且区间长度合理。
+  const _detailHandlerEnd = _ixLf.indexOf(_anchor, iDetail)
+  if (_detailHandlerEnd < 0) throw new Error('event-detail handler 结束锚未找到')
+  const _span = _detailHandlerEnd - iDetail
+  if (_span <= 0 || _span > 4000) throw new Error('event-detail handler 区间长度异常: ' + _span)
   const region = IX.slice(iList, _detailHandlerEnd + 16);
   const hits = (region.match(/resolvePaths\(undefined\)/g) || []).length;
   ok(hits === 0, '★★★T31-1b event-list+event-detail 区间内 `resolvePaths(undefined)` 命中 **0**', String(hits));

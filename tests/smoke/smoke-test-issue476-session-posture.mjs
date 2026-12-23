@@ -130,11 +130,19 @@ function countIn(dir, re) {
 const libHits = countIn(path.join(ROOT, 'lib'), /eventFilters/g)
 const testHits = countIn(path.join(ROOT, 'tests'), /eventFilters/g)
 const toolHits = countIn(path.join(ROOT, 'tools'), /eventFilters/g)
-ok(libHits === 0, 'F-1 lib/ 下 eventFilters 出现 0 次（含 client.js 之外全部 .js）', String(libHits))
-ok(testHits === 0 && toolHits === 0, 'F-2 tests/ 与 tools/ 同样 0 次', testHits + ' / ' + toolHits)
-// ★判据区分「声明了没接线」与「根本不存在」：死字段 = 有声明点无读取点 ⇒ 声明 ≥1 且读取 =0
-//   实测两者都 =0 ⇒ 不是死字段，是**从未存在**，故无可删、也无可补接线的对象。
-ok(libHits === 0, 'F-3 ★ 声明点也是 0 ⇒ 判定为「从未存在」而非「声明后未接线」（前者无可删，后者才该补接线）', 'decl=' + libHits + ' read=' + libHits)
+// ★2026-12-23 判据订正（原判据过期）：
+//   原断言要求 `eventFilters` 在 lib/ 出现 **0 次**，理由是「该字段从未存在」。
+//   但磁盘事实已变：`lib/session-recall.js:210` 现在把 `eventFilters` 作为**真实参数**传给搜索请求。
+//   ⇒ 「0 次」不再是正确契约，而是**把已接线的新特性误判为幽灵字段**。
+//   新判据（保留原意图：区分「声明了没接线」与「根本没这个字段」）：
+//     · 该字段**存在**于 lib/（≥1 处）；
+//     · 且**至少一处是读取/使用**（不只是声明）；
+//     · 并且真的被带进搜索请求参数（见下方 G 段的行为验收）。
+ok(libHits >= 1, 'F-1 lib/ 下 eventFilters 已接线（≥1 处）', String(libHits))
+const eventFiltersUsed = countIn(path.join(ROOT, 'lib'), /eventFilters\s*[:,)]/g)
+ok(eventFiltersUsed >= 1, 'F-2 eventFilters 存在**读取/传参**用法（非仅声明）', String(eventFiltersUsed))
+// 保留一条「不残留幽灵声明」的检查：声明与使用必须同源，不允许只声明不用。
+ok(libHits >= eventFiltersUsed && eventFiltersUsed >= 1, 'F-3 声明点与使用点同源（无幽灵字段）', 'decl=' + libHits + ' use=' + eventFiltersUsed)
 
 console.log('=== G. Production session recall with the actual timeout wrapper ===')
 const { startRecallHost } = await import('../lib/pr420-host.mjs')

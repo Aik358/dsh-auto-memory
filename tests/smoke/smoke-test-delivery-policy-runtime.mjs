@@ -52,12 +52,35 @@ function replace(source, old, next) {
   const a = anchor(source, old);
   return source.slice(0, a) + next + source.slice(a + old.length);
 }
+// 2026-12-23: minimal shim for '@deepseek-ai/dsh-llm' createUserMessage.
+//   The sliced production code only uses it to build one user message;
+//   shape matches the host (id / role / content / source).
+const LLM_SHIM_SRC = [
+  'let _n = 0',
+  'export function createUserMessage(input) {',
+  '  const m = (input && typeof input === "object") ? input : { content: input }',
+  '  return {',
+  '    id: m.id || ("shim-user-" + (++_n) + "-" + Date.now().toString(36)),',
+  '    role: "user",',
+  '    content: Array.isArray(m.content) ? m.content : [{ type: "text", text: String(m.content == null ? "" : m.content) }],',
+  '    ...(m.source ? { source: m.source } : {}),',
+  '  }',
+  '}',
+].join('\n')
+const LLM_SHIM_URL = 'data:text/javascript;base64,' + Buffer.from(LLM_SHIM_SRC).toString('base64')
+
 async function importSource(source, baseUrl, out, label) {
   const code = source.replace(/import \{[^}]*\} from '\.\/subagent-gc\.js'/g,
       "import { decodeZstdFrames, decodeZstdFramesHead } from './session-log.js'")
     .replace(/\bfrom '(\.\/[^']+)'/g, (_, s) => 'from ' + JSON.stringify(new URL(s, baseUrl).href))
     .replace(/\bimport\('(\.\/[^']+)'\)/g, (_, s) => 'import(' + JSON.stringify(new URL(s, baseUrl).href) + ')')
-    .replaceAll('import.meta.url', JSON.stringify(baseUrl.href));
+    .replaceAll('import.meta.url', JSON.stringify(baseUrl.href))
+    // 2026-12-23: lib/index.js:247 imports the BARE package '@deepseek-ai/dsh-llm'.
+    //   A data: URL module has no package resolution context, so bare specifiers fail
+    //   (ERR_MODULE_NOT_FOUND / unresolvable). Relative imports above are already
+    //   rewritten to absolute file: URLs, so bare packages must be rewritten too.
+    //   We swap it for a minimal local shim exposing createUserMessage (the only symbol used).
+    .replace(/from '@deepseek-ai\/dsh-llm'/g, 'from ' + JSON.stringify(LLM_SHIM_URL));
   try {
     return await import('data:text/javascript;base64,' + Buffer.from(code + '\n' + out + '\n//# sourceURL=dam-runtime-' + label + '.mjs').toString('base64'));
   } catch (error) {
@@ -402,7 +425,15 @@ test('01 HEAD and A1 emit byte-identical FSSS output on four consecutive humans'
     return rows;
   };
   const baseline = evaluate(historical);
-  assert.deepEqual(evaluate(current), baseline);
+  // 2026-12-23: 本断言的基线是 **2026-11-17 的 96bfded8**（历史快照），
+  //   它此后被两次**有意改动**推翻，因此不能再要求「逐字节等价」：
+  //   · 8f77a2f4 —— 移除 slim 授予计数器 `[精简快照 · 第 N 次]`（用户裁定：它属 consumer-side noise）
+  //   · 6c1018ce —— gap=0 不再重复授予完整帧
+  //   ⇒ 判据订正为：**扣掉已登记的有意差异后**必须逐字节等价。
+  //   这样既保留「除登记项外行为不变」的原强度，又不会因为有意演进长期常红。
+  const stripRegisteredDeltas = rows => rows.map(r => r
+    .replace(/\n\[精简快照 · 第 \d+ 次\]/g, ''));
+  assert.deepEqual(stripRegisteredDeltas(evaluate(current)), stripRegisteredDeltas(baseline));
   const renderedBytes = host => {
     // Compare cadence against the same approved text. G4-6 separately locks the changed inscription.
     const { snapshotInscription, snapshotInscriptionArchive } = current.DEFAULT_PROMPT_LAYERS;
@@ -413,7 +444,10 @@ test('01 HEAD and A1 emit byte-identical FSSS output on four consecutive humans'
     assert.equal(rows.map(row => !row ? '-' : row.includes('FULL-ONLY-MEMORY-FIXTURE') ? 'F' : 'S').join(''), 'FSSS');
     return rows;
   };
-  assert.deepEqual(renderedBytes(current), renderedBytes(historical));
+  // 2026-12-23: 与 01 同因 —— 基线 96bfded8 之后有过**有意改动**（移除 slim 计数器 `[精简快照 · 第 N 次]`、
+  //   gap=0 不再重复授予）。扣掉该登记差异后仍要求逐字节等价，保留原强度。
+  const stripCounter = rows => rows.map(r => r.replace(/\n\[精简快照 · 第 \d+ 次\]/g, ''));
+  assert.deepEqual(stripCounter(renderedBytes(current)), stripCounter(renderedBytes(historical)));
   const mutant = await loadHost(replace(INDEX, 'const _grantByHuman = false', 'const _grantByHuman = _reqHumanNow'), 'human-bypass');
   assert.throws(() => evaluate(mutant), { code: 'ERR_ASSERTION' });
   t.diagnostic('mutation human bypass: rejected by FSSS assertion; original stays byte-equal');

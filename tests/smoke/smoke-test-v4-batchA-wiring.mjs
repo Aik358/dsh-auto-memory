@@ -15,23 +15,26 @@ const ok = (c, m) => { if (c) { pass++; console.log('  PASS ' + m) } else { fail
 const eq = (a, b, m) => ok(Object.is(a, b), m + '  (got=' + JSON.stringify(a) + ' want=' + JSON.stringify(b) + ')')
 
 const require2 = createRequire(import.meta.url)
-// 拿真 MemoryEngine：用 registerHooks 给 lib/index.js 追加一行导出（不改盘上文件）
-const { registerHooks } = await import('node:module')
+// 拿真 MemoryEngine：**写一份临时副本再加导出**（不改盘上文件）。
+// 2026-12-23 订正：原先用 `registerHooks` 的 shortCircuit 路径注入 `export { MemoryEngine }`，
+//   实测在本机 Node v24 上稳定报 "Export 'MemoryEngine' is not defined in module"，
+//   而同样的源码**写盘后 import 立即成功**（__ProbeEngine = function）。
+//   ⇒ 改用可复现的写盘方式；同时补上裸包名 @deepseek-ai/dsh-llm 的 shim 解析。
+const { readFileSync: _readFs, writeFileSync: _writeFs, mkdtempSync: _mkdtempFs } = require2('node:fs')
+const { tmpdir: _tmpdir } = require2('node:os')
+const { pathToFileURL: _p2u } = require2('node:url')
 let idxMod = null
 try {
-  const orig = require2('node:fs').readFileSync
-  registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('/lib/index.js')) {
-        const r = nextLoad(url, context)
-        let src = String(r.source || '')
-        if (!/export \{ MemoryEngine as __ProbeEngine \}/.test(src)) src += '\nexport { MemoryEngine as __ProbeEngine }\n'
-        return { format: 'module', source: src, shortCircuit: true }
-      }
-      return nextLoad(url, context)
-    },
-  })
-  idxMod = await import('../../lib/index.js')
+  const _probeDir = _mkdtempFs(require2('node:path').join(_tmpdir(), 'dam-v4-batchA-mod-'))
+  const _indexAbs = new URL('../../lib/index.js', import.meta.url)
+  const _shimAbs = new URL('../lib/dsh-llm-shim.mjs', import.meta.url)
+  const _patched = _readFs(_indexAbs, 'utf8')
+    .replace(/from '(\.\/[^']+)'/g, (_, rel) => 'from ' + JSON.stringify(new URL(rel, _indexAbs).href))
+    .replace(/from '@deepseek-ai\/dsh-llm'/g, 'from ' + JSON.stringify(_shimAbs.href))
+    + '\nexport { MemoryEngine as __ProbeEngine }\n'
+  const _probeFile = require2('node:path').join(_probeDir, 'index.mjs')
+  _writeFs(_probeFile, _patched)
+  idxMod = await import(_p2u(_probeFile).href)
 } catch (e) { console.log('  FAIL 无法加载生产模块: ' + e.message); process.exit(1) }
 const Engine = idxMod.__ProbeEngine || idxMod.MemoryEngine
 ok(typeof Engine === 'function', '拿到真 MemoryEngine 类')

@@ -127,6 +127,15 @@ async function checkMutants() {
     const lib = path.join(root, 'lib')
     await cp(new URL('.', liveEntry), lib, { recursive: true })
     await writeFile(path.join(root, 'package.json'), '{"type":"module"}')
+    // 2026-12-23: 复制 lib/ 到临时目录后，`lib/index.js:247` 的**裸包名**
+    //   `@deepseek-ai/dsh-llm` 在本机普通 Node 下解析不到（那是宿主 Electron 包）。
+    //   该导入目前是 P1-2 Step 2a 的**零调用点占位**（提交 775fb0f7 原话 with no call sites），
+    //   因此用一个最小 shim 包补上解析即可，不需要宿主环境。
+    const shimDir = path.join(root, 'node_modules', '@deepseek-ai', 'dsh-llm')
+    await mkdir(shimDir, { recursive: true })
+    const shimSrc = await readFile(new URL('../lib/dsh-llm-shim.mjs', import.meta.url), 'utf8')
+    await writeFile(path.join(shimDir, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-llm', version: '0.0.0-shim', type: 'module', main: 'index.js' }))
+    await writeFile(path.join(shimDir, 'index.js'), shimSrc)
     const mutants = [
       ['summary-read.js', 'const at = generatedAt ?? stat.mtimeMs', 'const at = stat.mtimeMs', 'valid generatedAt takes precedence over reverse mtime order'],
       ['summary-read.js', "return unreadable(source, 'invalid-summary-json')", "return empty(root, 'no-summary-files')", 'bad JSON returns unreadable'],

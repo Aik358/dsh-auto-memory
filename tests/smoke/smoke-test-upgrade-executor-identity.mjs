@@ -14,6 +14,9 @@ process.env.DSH_HOME = root
 const indexUrl = new URL('../../lib/index.js', import.meta.url)
 const source = (await readFile(process.env.DAM_STATE_ENGINE_SOURCE || indexUrl, 'utf8'))
   .replace(/(from |import\()'(\.\/[^']+)'/g, (_, prefix, relative) => prefix + JSON.stringify(new URL(relative, indexUrl).href))
+  // 2026-12-23: 临时副本解析不到**裸包名** `@deepseek-ai/dsh-llm`（lib/index.js:247，宿主包）。
+  //   该导入是 P1-2 Step 2a 的零调用点占位（提交 775fb0f7），用最小 shim 补解析即可。
+  .replace(/from '@deepseek-ai\/dsh-llm'/g, 'from ' + JSON.stringify(new URL('../lib/dsh-llm-shim.mjs', import.meta.url).href))
 const sourceFile = path.join(root, 'engine.mjs')
 await writeFile(sourceFile, source + '\nexport { MemoryEngine }; export const flushDiagnostics = () => _diagChain;')
 const { MemoryEngine, apply, flushDiagnostics } = await import(pathToFileURL(sourceFile).href)

@@ -68,9 +68,9 @@ try {
 
   console.log('[T36-1] 路由已注册（结构守卫，非功能证据）');
   // P1 授权新增 delivery-preview；升级路由行为不变，仍数真实注册与API表。
-  ok(routes.length === 88, '★★★T36-1a 路由总数 = 88（P1 delivery-preview + #606 upgrade-cancel）', String(routes.length));
+  ok(routes.length === 89, '★★★T36-1a 路由总数 = 89（P1 delivery-preview + delivery-history + #606 upgrade-cancel）', String(routes.length));
   ok(!!stR && !!snR, '★★★T36-1b 两个路由都已注册');
-  ok(Object.keys(API_KEYS()).length === 88, '★★T36-1c API 常量表 = 88 条（与注册数一致）', String(Object.keys(API_KEYS()).length));
+  ok(Object.keys(API_KEYS()).length === 89, '★★T36-1c API 常量表 = 89 条（与注册数一致）', String(Object.keys(API_KEYS()).length));
   function API_KEYS() { const m = IX.match(/const API = \{([\s\S]*?)\n\}/); return m ? [...m[1].matchAll(/([\w'-]+):\s*'\/api/g)].reduce((a, x) => (a[x[1]] = 1, a), {}) : {} }
 
   console.log('');

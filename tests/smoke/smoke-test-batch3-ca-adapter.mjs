@@ -130,7 +130,7 @@ const real = cadence.parseWaterThresholds;
   try { await idx.apply(ctx); applied = true } catch (e) { err = String((e && e.message) || e) }
   ok(applied, "★★[AD1] 真实 apply(ctx) 无异常（AD1 未破坏插件装配）", err ? err.slice(0, 120) : "OK");
   ok(tools.length === 22, "★★[AD1] tools 注册数仍为 22（计数锁不变）", String(tools.length));
-  ok(routes.length === 88, "★★[P1] routes 注册数为 88（delivery-preview + #606 upgrade-cancel；其余注册面不变）", String(routes.length));
+  ok(routes.length === 89, "★★[P1] routes 注册数为 89（delivery-preview + delivery-history + #606 upgrade-cancel；其余注册面不变）", String(routes.length));
   ok(effects.length === 2 && sect.length === 3, "★[AD1] effect=2 / 注入槽=3 均不变", "effect=" + effects.length + " sect=" + sect.length);
 }
 
@@ -138,7 +138,7 @@ const real = cadence.parseWaterThresholds;
 {
   const idx2 = await import(pathToFileURL(path.join(REPO, "lib/index.js")).href);
   const n = Object.keys(idx2).filter((k) => k !== "default").length;
-  ok(n === 41, "★★[AD1] lib/index.js 导出符号仍为 41（未增未减）", String(n));
+  ok(n === 43, "★★[AD1] lib/index.js 导出符号 43（delivery-history 系列新增 2 个）", String(n));
 }
 
 // ══════════ H. 纯函数性 ══════════

@@ -38,3 +38,36 @@ artifacts/pr146-native-ui/host.pid
 # 躲过了 *.bak* 系列规则。故改为**结构性**规则：任何「主名之后还有第二个点」的
 # lib/ 文件都是副本/备份（如 client.js.scratch、index.js.GOOD-1533），一律不入库。
 lib/*.*.*
+
+
+# --- 2026-12-22 artifacts/ 基线锁定（C-1 方案） ---
+# 背景：artifacts/ 内曾检出 8 个真实中转站 API key（已替换为占位符）、
+# 45 个硬编码 dsh-auth cookie 的探针、4,101 个 handoff、829 个 PLAN.md 等私人材料。
+# 当前 artifacts/ 全部未跟踪、远端三分支均 0 文件，但整体未被忽略 ⇒ `git add -A` 会一并提交。
+# 策略：默认全部忽略，只放行「回归套件真实读取」的小体积夹具。
+# 三个大目录刻意不放行（放行会把仓库撑大 3.77 GB），干净检出时对应断言应 skip：
+#   e8-visual (3,193.7 MB) / m7-live-pre (327.3 MB) / release-c2-asset-pack (207.5 MB)
+# 兜底闸门见 .githooks/pre-commit（D-1 方案）。
+artifacts/*
+# 放行：回归夹具（tests/tools 真实读取，忽略会让干净检出跑不了回归）
+!artifacts/_r4-p4-2-fixtures/
+!artifacts/_r4-p4-2-mutations/
+!artifacts/_r4-p4-3-mutations/
+!artifacts/_r4-p2c-fixtures/
+!artifacts/_r4-p2c-mutation/
+!artifacts/_r4-p1-mutation/
+!artifacts/_r4-p2b-fixtures/
+!artifacts/_r4-m-mutation/
+!artifacts/_u1-mutations/
+!artifacts/e1-closure/
+!artifacts/e5-grips/
+!artifacts/wb-event-preview/
+!artifacts/ev4-poc/
+!artifacts/issue-repair-20261102/
+!artifacts/issue-triage-20261102/
+# 放行：被更早规则或测试用显式路径引用的零散文件
+!artifacts/_mutate-5558.mjs
+!artifacts/_probe-l0-quality.mjs
+!artifacts/probe560b.mjs
+# 注意：artifacts/* 之后若再出现「忽略其内部」的旧规则，会覆盖上面的放行；
+# 下面这 9 条是 2026-12-22 之前的历史规则，保留以免改变既有行为。

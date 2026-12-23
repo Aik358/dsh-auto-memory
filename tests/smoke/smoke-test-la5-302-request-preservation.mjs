@@ -258,6 +258,9 @@ console.log('[D] 负路径（变异必红 -> 还原必绿）')
     globalThis.Date = FD
     try {
       const e2 = new m2.MemoryEngine()
+      // 2026-12-23: 把刷新仪式超时压到秒级——产品默认 600s/120s 是给慢速本地模型的合法预算，
+      //   但本套件在 canReadTail=false 的材料指纹兜底路径下必然跑满整个预算 => 必然 TIMEOUT。
+      e2.config = Object.assign({}, e2.config, { autoContinueRefreshTimeoutSeconds: 15, autoContinueProbeTimeoutSeconds: 10 })
       writeSession(iso.home, SID, [{ text: longRequest(GOAL) }], iso.wsReal)
       const sidHash = createHash('sha256').update(SID).digest('hex').slice(0, 16)
       const stamp = new Date(FIXED).toISOString().replace(/[-:.TZ]/g, '')

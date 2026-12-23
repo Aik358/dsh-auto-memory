@@ -830,7 +830,7 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 //        REFRESH 默认 240→600 与两条上界常量 14400/3600，以及 ws-map 由写死 30s 改为读配置；
 //     ④ 上述各处配套说明注释与 clamp 口径（0/空串按「未配置」回落默认）。
 //   判据意图不变（宿主 index.js 不得无痕漂移）；本批不改 0.5 语义阈值、不改默认语义档位、不删词法回退。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'ECDAC27C94089D2C', '2026-12-19: recall semantic-arm + memory_note kind required + slow-model timeout defaults; prior locks superseded by measured candidate.')
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '07BF48604B9A07B4', '2026-12-23: 行尾 LF + delivery-history 路由 + hub-io 原子写清理/清扫 + water 双口径（measuredRatio）；prior locks superseded by measured candidate.')
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
@@ -1094,7 +1094,7 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 // 2026-12-13 round-two candidate; suite LF-normalized IX reader actual = 1699276.
 // Delta is the reviewed P0 adapter/probe plus host plan-redraw, bounded continuation-fold and quiet-workbench wiring in lib/index.js.
 // ★2026-12-19 同批重钉（与上方 sha16 同源同批）：1703555 -> 1709723（Δ +6168）。
-const BASELINE_DEBT_R153_CHARS = 1709723
+const BASELINE_DEBT_R153_CHARS = 1720299
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：
@@ -1112,7 +1112,7 @@ eq(IX.length, BASELINE_DEBT_R153_CHARS,
 //   不是本批修复引入（本批 lib/index.js 的 8 处改动全部不碰路由注册表）。
 //   核算法：HEAD(b989a5f9) 计数 = 83；workspace = 84；差 1 = 唯一新增 key 'upgrade-workspaces'。
 //   ⇒ 判据意图不变（路由总数不得无痕漂移），仅按实测重钉。
-eq(cnt(IX, "path: API[") + cnt(IX, 'path: API.'), 88, 'E4 ★路由数守恒 = 88（旧基线 86 + P1 delivery-preview 1 + #606 upgrade-cancel 1）')
+eq(cnt(IX, "path: API[") + cnt(IX, 'path: API.'), 89, 'E4 ★路由数守恒 = 89（旧基线 86 + P1 delivery-preview 1 + #606 upgrade-cancel 1 + delivery-history 1）')
 console.log('lib/client.js ' + Buffer.byteLength(SRC, 'utf8') + 'B / CRLF ' + (SRC.match(/\r\n/g) || []).length + ' / sha16 ' + createHash('sha256').update(SRC).digest('hex').slice(0, 16).toUpperCase())
 console.log('PASS ' + p + ' / FAIL ' + f)
 fails.forEach((x) => console.log('  FAIL: ' + x))
