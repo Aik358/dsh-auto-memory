@@ -1236,6 +1236,18 @@
       @keyframes hint { from {opacity:0} to {opacity:1} }
       .baseLabel { width:43px; text-align:center; color:var(--sub) }
       .navPrefs button { width:100%; justify-content:flex-start }
+      .inboxIntro { display:grid; gap:4px; padding:4px 2px 12px; }
+      .inboxList { display:grid; gap:7px; }
+      .inboxItem { display:flex; align-items:flex-start; gap:10px; width:100%; text-align:left; padding:12px; border:1px solid var(--line); background:var(--paper); }
+      .inboxItem:hover { border-color:var(--blue); background:var(--tint); }
+      .inboxItem.seen { opacity:.58; }
+      .inboxItem strong, .inboxItem small { display:block; }
+      .inboxItem small { color:var(--sub); margin-top:3px; line-height:1.45; }
+      .inboxItem time { color:var(--sub); white-space:nowrap; font-size:12px; }
+      .inboxDot { width:9px; height:9px; flex:none; margin-top:5px; border-radius:50%; background:var(--sub); }
+      .inboxDot.blue { background:#2872f0; }.inboxDot.amber { background:#d88921; }.inboxDot.green { background:#2e9b72; }
+      .inboxFoot { display:flex; align-items:center; gap:12px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+      .inboxFoot .muted { flex:1; }
       .floating.overlay.drawer aside { top:54px }
       .floating.overlay.drawer nav { flex:none }
       .floating.overlay.drawer .navPrefs { margin-top:2px }

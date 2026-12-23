@@ -1,0 +1,38 @@
+aside .finder{border:1px solid var(--line);background:var(--paper);color:var(--blue);flex:none}
+.navHint,.taskIndex em{display:block;font-size:12px;font-weight:400;font-style:normal;color:var(--sub);margin-top:2px;text-align:left}
+nav button>span{text-align:left}
+.taskIndex{max-height:58dvh;overflow:auto;scrollbar-gutter:stable}
+.taskIndex section>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:5px}
+.taskIndex button{justify-content:flex-start;text-align:left;gap:12px;padding:10px}
+.taskIndex h3{font-size:13px;color:var(--sub);border-bottom:1px solid var(--line);padding:6px 0;margin:14px 4px 6px}
+.taskIndex b{font-weight:550}.taskIndex svg{color:var(--blue)}
+.taskBar{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:18px;align-items:center}
+.taskBar [aria-pressed=true]{color:var(--blue);background:var(--tint);font-weight:600}
+.taskBar input{width:auto;min-width:0;max-width:100%}
+.why{color:var(--sub);font-size:14px;margin-bottom:10px}
+.why b{color:var(--blue);margin-right:6px}
+.types{flex-wrap:wrap}.types button{font-size:13px;padding:5px 7px;white-space:nowrap}
+#managePane .line{gap:12px;flex-wrap:wrap}
+#managePane .grow{min-width:140px}
+@media(max-width:550px){.taskIndex section>div{grid-template-columns:1fr 1fr}.taskIndex button{padding:8px 3px;gap:4px}.taskIndex svg{display:none}.taskIndex button b{font-size:14px}.taskBar button{font-size:13px;padding:7px}.taskBar{gap:3px}}
+
+.list .types{flex-wrap:nowrap;justify-content:space-between;gap:2px;padding:6px 8px;overflow:auto}
+.list .types button{width:auto;flex:0 0 auto;font-size:13px;padding:5px;min-width:0}
+dialog:has(.taskIndex){width:min(1000px,95vw);overflow:hidden;max-height:94dvh}
+.taskIndex{max-height:calc(90dvh - 150px);overscroll-behavior:contain}
+@media(min-width:840px){
+.taskIndex{display:grid;grid-template-columns:repeat(4,1fr);gap:15px}
+.taskIndex section>div{display:flex;flex-direction:column;gap:0}
+.taskIndex button{padding:7px 9px;min-width:0;line-height:1.35}
+.taskIndex section{min-width:0}
+.taskIndex:has(section:only-child){display:block}
+.taskIndex:has(section:only-child) section>div{display:grid;grid-template-columns:repeat(3,1fr)}
+}
+.navSearch{width:100%;min-height:38px;flex:none;font-size:14px;padding:7px 10px}
+.navHits:empty{display:none}
+aside:has(.navHits:not(:empty)) :is(nav,.navPrefs,.finder){display:none}
+.navHits button{display:flex;width:100%;text-align:left;align-items:center;justify-content:flex-start;gap:10px}
+.navHits em{display:block;color:var(--sub);font-size:12px;font-style:normal}
+.navHits b{font-size:14px}
+aside .finder{font-size:14px;padding:6px 10px}
+.floating nav button{padding:7px 10px}

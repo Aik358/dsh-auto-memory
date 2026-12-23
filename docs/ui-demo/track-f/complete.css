@@ -1,0 +1,51 @@
+dialog:has(.fullPanel){width:min(980px,96vw);max-height:96dvh;padding:16px;overflow:hidden}
+dialog .host[hidden],dialog .hostActions[hidden]{display:none}
+.surfaceBar,.allTools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.surfaceBar{padding:8px 0;border-bottom:1px solid var(--line);margin-bottom:8px}
+.surfaceBar small{color:var(--sub);margin-left:auto}
+.surfaceBar select{max-width:100%;font-size:15px}
+#suiteSection{display:block;border:none;border-radius:10px;width:100%;height:min(70dvh,770px);background:white}
+.smallLinks{display:none}
+.hostRail button{justify-content:flex-start;font-size:14px;padding:9px}
+.packRow>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:6px}
+.packRow button{justify-content:flex-start;text-align:left;font-weight:550;padding:10px}
+.packRow button small{display:block;color:var(--sub);font-weight:400;font-size:12px;margin-top:3px}
+.packRow button svg{color:var(--blue)}
+.allTools{margin-top:10px;justify-content:flex-end;border-top:1px solid var(--line);padding-top:10px}
+.allTools button,.completeLink,.exitGraph,.altLayout{font-size:14px;color:var(--sub);padding:7px}
+@media(max-height:680px){#suiteSection{height:calc(95dvh - 170px)}}
+@media(max-width:680px){
+.smallLinks{display:flex;flex-wrap:wrap;gap:4px}.smallLinks button{font-size:14px;padding:6px}
+dialog:has(.fullPanel){padding:9px}
+.surfaceBar{gap:5px}.surfaceBar small{width:100%;font-size:11px}
+.surfaceBar button{padding:6px;font-size:13px}
+.surfaceBar select{font-size:13px;max-width:63%}
+#suiteSection{height:calc(93dvh - 150px)}
+header .completeLink,header .altLayout,header .exitGraph{padding:5px;font-size:12px}
+header .exitGraph svg{display:none}
+.packRow>div{grid-template-columns:1fr 1fr}
+.packRow button{font-size:14px;padding:6px}
+}
+@media(max-width:425px){body[data-page=library] header .completeLink{display:none}}
+#top .navToggle[aria-expanded=false]+.pinToggle[aria-pressed=false]{display:none}
+#top .moreTools{letter-spacing:2px;width:38px;height:34px;padding:0}
+#top .moreTools[aria-expanded=true]{background:var(--tint);color:var(--blue)}
+.toolsMenu{position:fixed;top:48px;right:14px;display:grid;z-index:12;padding:6px;min-width:174px;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px #17264a22}
+.toolsMenu button{justify-content:flex-start;font-size:14px;padding:10px 14px}
+.navModes{display:flex;background:var(--light);padding:3px;gap:2px;border-radius:10px;margin-top:9px}
+.navModes button{flex:1;font-size:13px;padding:6px 3px}
+.navModes [aria-pressed=true]{background:var(--paper);color:var(--blue);box-shadow:0 1px 5px #23396c16}
+.navTools{flex:none}
+aside.browsing :is(nav,.navPrefs),aside .taskIndex[hidden]{display:none}
+aside.browsing .taskIndex{display:block;flex:1 1 auto;max-height:none;overflow:auto;scrollbar-width:thin;scrollbar-gutter:auto}
+aside.browsing .taskIndex section>div{display:block!important}
+aside.browsing .taskIndex button{width:100%;display:flex;white-space:normal;font-size:14px;padding:7px 8px}
+aside.browsing .taskIndex button span{overflow-wrap:anywhere}
+aside.browsing .taskIndex h3{margin-top:3px}
+.floating.overlay.drawer aside{width:258px}
+.floating.overlay.drawer aside.browsing{height:min(660px,calc(100dvh - 70px))}
+aside nav,aside .taskIndex{min-height:0;overflow:auto;scrollbar-width:thin}
+aside .navPrefs{flex:none}
+aside:not(.browsing) nav{flex:1 1 auto!important}
+@media(max-width:980px){.overlay.drawer aside{width:min(290px,93vw)}}
+@media(max-width:520px){aside .navTools{margin:0}}

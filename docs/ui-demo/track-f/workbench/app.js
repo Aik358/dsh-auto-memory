@@ -23,6 +23,7 @@
     packs: 'M12 2l10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5',
     graph: 'M9 3h6v5H9zM3 16h6v5H3zm12 0h6v5h-6zM12 8v4m-6 4v-4h12v4',
     search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+    inbox: 'M4 5h16v14H4zM4 8h16M8 5v3m8-3v3M8 12h8m-8 4h5',
     focus: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
     add: 'M12 4v16M4 12h16',
     close: 'M5 5l14 14M19 5 5 19',
@@ -37,7 +38,7 @@
     skills: '技能管理', recall: '记忆回顾', team: '团队协作', storage: '存储维护', graph: '工作区关系',
   };
   const aliases = {
-    home: '工作台 首页 概览', library: '记忆库 笔记 正文 全文 记忆浏览',
+    home: '工作台 首页 概览', library: '记忆库 笔记 正文 全文 记忆浏览', inbox: '记忆收件箱 变化通知 新记忆 待处理',
     handoff: '交接 计划快照 继续会话', calendar: '日历 待办 任务',
     skills: '技能包', recall: '唤起回顾 召回 反馈', team: '成员 权限',
     storage: '统计与维护 统计维护 备份 清理 缓存', graph: '关系图 记忆之间的联系 图谱',
@@ -49,6 +50,13 @@
     recall: '核对被唤起的内容是否有帮助',
     team: '查看协作成员与各自权限',
   };
+  const memoryInbox = [
+    { id: 'in-1', kind: 'new', title: '新增一条项目笔记', detail: '从「星河笔记」中提取了 2 条可复用约定。', time: '刚刚', target: 'library', tone: 'blue' },
+    { id: 'in-2', kind: 'review', title: '有 1 条偏好冲突待处理', detail: '「窄屏下是否收起导航」存在两种相反记录。', time: '12 分钟前', target: 'library', tone: 'amber' },
+    { id: 'in-3', kind: 'recall', title: '一次唤回反馈已完成', detail: '模型使用了「项目约定」作为参考，等待你的评价。', time: '今天 10:42', target: 'recall', tone: 'green' },
+    { id: 'in-4', kind: 'archive', title: '一条旧日志已归档', detail: '原文仍保留，可从存储与维护中恢复。', time: '昨天', target: 'storage', tone: 'gray' },
+  ];
+  let inboxRead = new Set();
   const defaults = ['graph', 'calendar', 'skills', 'recall'];
   const defaultNav = ['home','library','handoff','recall','skills','storage','graph','calendar','team'];
   const defaultVisible = ['recall','skills'];
@@ -184,12 +192,13 @@
     const pinLabel = pinned ? '取消固定' : '固定侧栏';
     const pinButton = narrow.matches ? '' : btn(
       'pin', '', pinned ? 'unpin' : 'pin', 'bare pinToggle',
-      'aria-label="' + pinLabel + '" aria-pressed="' + pinned + '"',
+      'title="' + pinLabel + '" aria-label="' + pinLabel + '" aria-pressed="' + pinned + '"',
     );
     $('#top').innerHTML =
       `<button class="brand bare" data-a="home" title="返回工作总览"><span class="logo">${icon('packs')}</span>Auto Memory</button>` +
       btn('menu', '', 'menu', 'bare navToggle', 'aria-controls="navigation" aria-label="展开导航"') +
       pinButton + '<span class="tag">离线演示</span><div class="grow"></div>' +
+      tool('inbox', '记忆收件箱', 'inbox') +
       tool('find', '查找功能', 'search') +
       tool('theme', '切换明暗', 'theme') +
       btn('packs', 'DSH 设置', 'advanced', 'bare hostBtn', 'aria-label="DSH 设置 · 自动记忆"');
@@ -217,6 +226,7 @@
     const menu = $('#top [data-a=menu]');
     menu.setAttribute('aria-expanded', String(open));
     menu.setAttribute('aria-label', open ? '收起导航' : '展开导航');
+    menu.title = open ? '收起导航' : '展开导航';
   }
   function remember() {
     if ($('.items')) listTop = $('.items').scrollTop;
@@ -246,6 +256,17 @@
       window.extras('stats', $('#stats'));
       window.extras('storage', $('#storage'));
     } else window.extras(page, root);
+  }
+  function inbox() {
+    const unread = memoryInbox.filter(x => !inboxRead.has(x.id)).length;
+    const rows = memoryInbox.map(x => {
+      const seen = inboxRead.has(x.id);
+      return `<button class="inboxItem ${seen ? 'seen' : ''}" data-a="inboxOpen:${x.id}">
+        <span class="inboxDot ${x.tone}" aria-hidden="true"></span><span class="grow"><strong>${esc(x.title)}</strong><small>${esc(x.detail)}</small></span><time>${esc(x.time)}</time>
+      </button>`;
+    }).join('');
+    modal('记忆收件箱', `<div class="inboxIntro"><strong>${unread ? unread + ' 条变化等待处理' : '没有新的变化'}</strong><span class="muted">这里展示记忆系统产生的变化，不承载完整管理功能。</span></div>
+      <div class="inboxList">${rows}</div><div class="inboxFoot"><span class="muted">需要深入查看时，会跳转到记忆页的对应入口。</span>${btn('inboxReadAll', '全部标为已读')}</div>`);
   }
   function go(k) {
     remember();
@@ -735,6 +756,22 @@
         document.body.classList.remove('drawer');
         syncMenu();
         find();
+        break;
+      case 'inbox':
+        inbox();
+        break;
+      case 'inboxOpen': {
+        const item = memoryInbox.find(x => x.id === k);
+        if (!item) break;
+        inboxRead.add(item.id);
+        dialog.close();
+        go(item.target);
+        toast('已打开：' + item.title);
+        break;
+      }
+      case 'inboxReadAll':
+        memoryInbox.forEach(x => inboxRead.add(x.id));
+        inbox();
         break;
       case 'return':
         go(page === 'graph' ? graphOrigin : 'home');

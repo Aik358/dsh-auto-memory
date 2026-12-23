@@ -1,6 +1,43 @@
 # Auto Memory 3.5 · F 线白板反馈与记忆工作台原型
 
-**独立体验**　下载 [工作台 HTML](F-workbench.html) 或 [白板 HTML](F-board.html)，双击即可运行。若浏览器显示源码，请将文件另存为 .html。两份原型可分别评审。所有内容均为示例，不读取本机笔记。
+**优先下载 [F-full.html](F-full.html)**，双击即可离线运行。群分享包中的同一文件名为 Auto-Memory-Full.html。右上角切换 3.4.10 与新版，左下角对照小工作台与记忆收件箱。DSH 外框为模拟界面，仅使用示例数据。
+
+[功能对照与试用任务](WALKTHROUGH.md) · [设计语言逐项验收](DESIGN-REVIEW.md)
+
+## 当前整合版
+
+- 点击 Auto Memory 返回工作总览。旁边的导航图标同时提供常用页面、全部功能与搜索，按 / 直接查找。桌面端展开后就近固定或解除。右上角「•••」收纳当前页操作、明暗切换和 DSH 设置。
+- 首次启用五个演示功能包，共九个导航页面。总览的精简显示只改变入口和首页，功能仍可搜索。启停功能包请到 DSH 设置。
+- 在记忆关系中点击节点切换中心，点连线标签查看依据与两端笔记，Esc 逐级返回。关联为预设样例。白板反馈、设置和示例数据随整页刷新重置。
+- 30 个常用任务可查找。为保留复杂度，完整操作与全部设置复用 3.4.10 的 React 界面，包含 10 个业务模块、12 个设置分区与 121 条字段搜索映射。部分控件按配置条件出现，部分动作仅展示界面。简化页与完整操作的状态未完全同步。无真实业务写入、模型调用或真实宿主验证。
+
+![新版工作总览](review/home.png)
+
+![导航与搜索共用一个浮层](review/nav.png)
+
+![点击阅读布局后以该节点为中心](review/layout.png)
+
+### 复现与检查
+
+在当前目录使用 Node 24，准备公开发行包 `@a9i5k4/dsh-auto-memory@3.4.10` 的解压目录、含 React 与 React DOM 18.3.1 的 node_modules。使用绝对路径。构建会生成两个中间文件 F-suite.html 和 F-focus.html，只需分发 F-full.html。最终 HTML 内附原包和 React 许可。
+
+```sh
+node bundle.cjs --check
+node suite.cjs /path/to/package /path/to/node_modules
+node full-build.cjs /path/to/package
+```
+
+测试需可解析 playwright-core，并通过 DSH_BROWSER 指定 Edge 或 Chromium 可执行文件。截图写入运行命令的目录，建议从临时目录传入脚本和产物的绝对路径。三组测试均在 Windows 的 Edge 离线环境通过。
+
+```sh
+node verify-full.cjs F-full.html
+node verify-complete.cjs F-full.html
+node verify-neighborhood.cjs F-full.html
+```
+
+## 历史单页原型与方案对照
+
+以下保留独立评审版的入口、点击次数和存储方式。整合版以本页上方说明为准。
 
 ## 设计核心
 

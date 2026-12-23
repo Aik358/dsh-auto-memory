@@ -1,0 +1,29 @@
+.controls [data-iter5][data-i5-embedded]{position:fixed!important;inset:0!important;height:100%!important;max-height:100%!important;box-sizing:border-box!important;overflow:hidden!important;padding:0 12px!important;border:none!important;border-radius:0!important}
+.controls .i5-settings-frame-head,.controls [data-dam-settings]>.i5-tabs,.controls .i5-settings-intro,.controls [data-dam-settings-content]>[id]:not(.currentSection),.controls:not([data-section=about]) [data-dam-settings-content]>div:not([id]):not([data-dam-error]),.controls:not([data-section=look]) .i5-workbench-appearance{display:none!important}
+.controls [data-iter5] .i5-main{padding:0!important;min-height:0!important}
+.controls .currentSection{grid-column:1/-1;min-width:0}
+.controls [data-i5-field]:focus{outline:2px solid #4681ff;outline-offset:-2px;border-radius:9px}
+.controls .valuePair{display:flex;align-items:center;gap:10px;max-width:100%}
+.controls [data-iter5] .valuePair input[type=range]{flex:1;width:130px;min-width:65px;accent-color:#2765f6;padding:0;height:30px}
+.controls [data-iter5] .valuePair input[type=number]{width:95px;min-width:68px}
+.controls [data-dam-settings-content]{overscroll-behavior:contain}
+.controls [data-iter5] .i5-settings-advanced>summary{color:var(--i5-blue);cursor:pointer}
+.moduleView :is(.i5-sidebar,.i5-rail,.i5-mobile-menu,.i5-page-actions,.i5-page-head){display:none!important}
+.moduleView [data-native-workbench]{display:block!important;height:100vh!important}
+.moduleView .i5-main{height:100%!important;padding:10px!important;box-sizing:border-box}
+@media(max-width:620px){
+.controls .i5-setting-field:has(.valuePair){display:flex!important;align-items:stretch!important;flex-direction:column}
+.controls [data-iter5] .i5-setting-control:has(.valuePair){width:100%!important;max-width:100%!important}
+.controls [data-iter5][data-i5-embedded]{padding:0 4px!important}
+.controls [data-iter5] [data-dam-savebar]{flex-wrap:wrap}
+}
+.moduleView [data-iter5]{display:block!important;width:100%!important;height:100vh!important}
+.controls [data-iter5] .i5-mode-card .i5-setting-control>div{display:flex!important;flex-flow:column!important;align-items:stretch!important}
+.controls [data-iter5] .i5-engine-radios{width:100%!important;min-width:0!important;flex:auto!important}
+.controls [data-iter5] .i5-mode-card .i5-setting-control button{white-space:normal!important}
+.controls [data-iter5] .currentSection *{overflow-wrap:anywhere}
+@media(max-width:610px){
+.controls [data-iter5] .currentSection :is(.i5-setting-control,.i5-setting-field,[data-dam-settings-row],input,textarea,select,button,.i5-setting-control>div){max-width:100%!important;min-width:0!important;box-sizing:border-box}
+.controls [data-iter5] .i5-setting-control:has(input[type=text],input[type=password]){flex-wrap:wrap}
+.controls [data-iter5] .currentSection :is(label,button){white-space:normal!important}
+}
