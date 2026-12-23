@@ -723,8 +723,15 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 //   ① refresh 15–900/240 → 15–14400/600；② subagent 30–900/240 → 30–7200/600；
 //   ③ probe 10–300/60 → 10–3600/120；④ 三处 zh/en 提示文案同步改写（含慢模型建议与「可适当调大」措辞）。
 //   全部落在**生成源** `skins/legacy/iter5-325.js.frozen` 与手写区文案，生成区由 build-iter5-skin 重生成；
+// ★★R197 重钉（2026-12-23 · PR #615 移植 · 工作台空摘要不再反复拉起子代理）：
+//   classicLF 1,589,969 → **1,591,168**（Δ **+1,199**），sha256 49ca8ca1… → **dc12bc9c…**。
+//   归因（可复算，值取本套件自身那条 9-replace 管道 actual，非手算）：
+//   ① build-iter5-skin --check --strict = SYNC-OK ⇒ 生成区与源一致，手写区未被触碰；
+//   ② 把 lib/client.js 换回 ddf441ff 后同管道复算 = 1,589,969 / 49ca8ca1… ⇒ 本批净增 1,199 字符，
+//      与 PR 的 52 插入 / 25 删除一致 ⇒ 有意演进，非意外污染。
+//   判据意图不变（经典区不得无痕漂移）。
 //   `--check` = SYNC-OK 证明生成区与源一致 ⇒ 有意演进，非意外污染。判据意图不变（经典区不得无痕漂移）。
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "49ca8ca19b497515e0d68e636c5dd6cf5744a8247d87c22372780ac9eaabd896",   'Reviewed native-reference entry (LF-normalized) baseline')
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "dc12bc9c9db665f78ad2cb7f6de9285a16691e312898c9ffc5ad3c6e29117d26",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。
