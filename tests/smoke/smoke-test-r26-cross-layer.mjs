@@ -35,9 +35,14 @@ const consumed = (name) => SRC.indexOf("'" + name + "'") >= 0 || SRC.indexOf('"'
 //   前端已无消费者，属**预期**（宿主侧能力保留，事件视图不用它）。
 //   原意 = 「宿主暴露的参数不得被前端悄悄遗忘」——保留，但把看板专属参数列入**合法的无消费者名单**。
 const BOARD_ONLY_PARAMS = ['foldDays', 'includeArchive']
-const missing = PARAMS.filter((x) => !consumed(x) && BOARD_ONLY_PARAMS.indexOf(x) < 0)
-eq(missing.length, 0, 'A2 ★★零「宿主有参数、前端无消费者」（看板专属两参已按 D14 豁免；缺：' + (missing.join(',') || '无') + '）')
+// ★任务 C（2026-12-19）：DSH 官方 Timeline 可选只读适配入口采用已有 /state 路由的显式查询参数，
+//   第一阶段按任务书不替换生产界面、不改 lib/client.js（客户端 UI 并置留待后续阶段），
+//   因此 timelineAdapter 当前只有宿主/脚本/只读入口消费者，属**有意的服务端专用参数**。
+const SERVER_ONLY_ADAPTER_PARAMS = ['timelineAdapter']
+const missing = PARAMS.filter((x) => !consumed(x) && BOARD_ONLY_PARAMS.indexOf(x) < 0 && SERVER_ONLY_ADAPTER_PARAMS.indexOf(x) < 0)
+eq(missing.length, 0, 'A2 ★★零「宿主有参数、前端无消费者」（看板专属两参已按 D14 豁免；timelineAdapter 按任务 C 开关/只读入口豁免；缺：' + (missing.join(',') || '无') + '）')
 ok(PARAMS.filter((x) => BOARD_ONLY_PARAMS.indexOf(x) >= 0).length === 2, 'A2b ★看板专属两参仍在宿主参数表内（能力保留，只是前端不用）')
+ok(SERVER_ONLY_ADAPTER_PARAMS.every((x) => PARAMS.indexOf(x) >= 0), 'A2c ★timelineAdapter 确有宿主读取点（只读入口已接线，不是死参数）')
 ok(PARAMS.includes('includeArchive'), 'A3 includeArchive 确在宿主参数表内')
 ok(PARAMS.includes('foldDays'), 'A4 foldDays 确在宿主参数表内')
 
@@ -830,7 +835,12 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 //        REFRESH 默认 240→600 与两条上界常量 14400/3600，以及 ws-map 由写死 30s 改为读配置；
 //     ④ 上述各处配套说明注释与 clamp 口径（0/空串按「未配置」回落默认）。
 //   判据意图不变（宿主 index.js 不得无痕漂移）；本批不改 0.5 语义阈值、不改默认语义档位、不删词法回退。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'ECDAC27C94089D2C', '2026-12-19: recall semantic-arm + memory_note kind required + slow-model timeout defaults; prior locks superseded by measured candidate.')
+// ★任务 C 重钉（2026-12-19）：ECDAC27C94089D2C → 766CC63EA5E4DECA；LF 归一化长度 1709723 → 1713038（Δ +3315）。
+//   归因（本套件自身管道复算 IX = readFileSync 后 replace(/\r\n/g,'\n')）：lib/index.js 仅增任务 C 三处内容锚定接线 ——
+//   ① 新 import ./timeline-adapter.js（只读适配纯模块，不改现有链路）；② DEFAULT_CONFIG 新增 timelineAdapterEnabled: false（默认关闭）；
+//   ③ 既有 /state 路由在显式 ?timelineAdapter=1 时才调 buildTimelineAdapterViewPre 并附加 timelineAdapter 字段（未带参数响应逐字节不变）。
+//   路由数 88 / 工具数 22 / 导出面均守恒（未新增路由/工具，不改客户端）。
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '766CC63EA5E4DECA', '2026-12-19 任务 C：timelineAdapterEnabled 默认关闭 + /state 显式只读适配入口；routes/tools 守恒')
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
@@ -1094,7 +1104,8 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 // 2026-12-13 round-two candidate; suite LF-normalized IX reader actual = 1699276.
 // Delta is the reviewed P0 adapter/probe plus host plan-redraw, bounded continuation-fold and quiet-workbench wiring in lib/index.js.
 // ★2026-12-19 同批重钉（与上方 sha16 同源同批）：1703555 -> 1709723（Δ +6168）。
-const BASELINE_DEBT_R153_CHARS = 1709723
+// ★任务 C（2026-12-19）：1709723 -> 1713038（Δ +3315，timelineAdapterEnabled + /state 显式只读适配入口；路由/工具数不变）。
+const BASELINE_DEBT_R153_CHARS = 1713038
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：
