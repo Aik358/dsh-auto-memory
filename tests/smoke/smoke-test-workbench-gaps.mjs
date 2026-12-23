@@ -104,7 +104,7 @@ ck('S1 _workbenchCwd 读 config.workbenchRoot',
   ck('S1+ 归一函数存在且 verify/登记两处比较点都走归一（防字面比较回流）',
     /_canonPath\(p\) \{ return canonPath\(p\) \}/.test(idx)
     && /this\._pathKey\(cwd\) !== this\._pathKey\(this\._workbenchCwd\(\)\)/.test(idx)
-    && /this\._pathKey\(w\.path\) === wsPath/.test(idx)
+    && /this\._pathKey\(this\._workspaceDirOf\(w, wbReg\)\) === wsPath/.test(idx)
     && /_pathKey\(p\) \{ return pathKey\(p\) \}/.test(idx)
     && /export function canonPath\(p\) \{/.test(fs.readFileSync(path.join(ROOT, 'lib/file-boundary.js'), 'utf8')))
 // ★2026-09-28 口径收窄：本条原断言 `set('workbenchRoot')` **且** `key: 'workbenchRoot'` 同时成立，
@@ -127,14 +127,15 @@ ck('S6 用 registry.list() 只读判定（不产生副作用）', /wbReg\.list\(
   // ★C-1b（PR#237）：补登记由「触发式 re-register」收敛为「登记块内复用优先」。
   //   判据意图不变：**复用已有登记而不是重复 create**（原为 list 查重 + regFix.create，
   //   现为 list().find 复用 + 仅缺失时 create）。
+  // ★2026-12-23（DSH 0.4 兼容重钉）：复用与补登记查重的路径提取改走 _workspaceDirOf，比较仍统一走 _pathKey(cwd)。
   ck('S6 登记缺失时复用已有 id，缺登记才 create（不重复建）',
-    /existing = reg\.list\(\)\.find/.test(idx) && /this\._pathKey\(w\.path\) === this\._pathKey\(cwd\)/.test(idx)
+    /existing = reg\.list\(\)\.find/.test(idx) && /this\._pathKey\(this\._workspaceDirOf\(w, reg\)\) === this\._pathKey\(cwd\)/.test(idx)
     && /else if \(reg && typeof reg\.create === 'function'\)/.test(idx)
     // ★C-1b：PR#237 原判据断言补登记块被整体删除；本批**有意保留**该块（它保「复用分支」在登记缺失时
     //   也能自愈，删掉会让该路径不再自愈）⇒ 判据改为「补登记块存在且同样先查重、判据走 _pathKey、
     //   不再自写第二份 toLowerCase」。
     && /if \(!exists\) \{ const w2 = await regFix\.create/.test(idx)
-    && /this\._pathKey\(w\.path\) === this\._pathKey\(cwd\)\) \} catch \(eL\)/.test(idx)
+    && /this\._pathKey\(this\._workspaceDirOf\(w, regFix\)\) === this\._pathKey\(cwd\)\)\) \} catch \(eL\)/.test(idx)
     && !/const norm2 = \(x\) => String/.test(idx))
 ck('S6 弹窗展示第 ④ 行「工作区登记」', /④ 工作区登记/.test(cli))
 // S8：后端自动配置成功 ⇒ 居中弹窗**自动消失**（用户原话「或者等它自动配置完再消失」）
@@ -202,7 +203,16 @@ ck('S6/⑰ 工作区登记删除仅经受控入口（含三条自保判据）',
   /String\(w\.title \|\| ''\) !== '记忆中枢'/.test(idxNoCmt) &&
   /Array\.isArray\(w\.sessionIds\) \? w\.sessionIds : \[\]/.test(idxNoCmt) &&
   /if \(ids\.length > 0\) continue/.test(idxNoCmt) &&
-  /if \(!w\.path \|\| this\._pathKey\(w\.path\) === keep\) continue/.test(idxNoCmt))
+  /const wDir = this\._workspaceDirOf\(w, reg\)/.test(idxNoCmt) &&
+  /if \(!wDir \|\| this\._pathKey\(wDir\) === keep\) continue/.test(idxNoCmt))
+// ★2026-12-23（DSH 0.4 兼容重钉）：wDir 来自 _workspaceDirOf，路径比较仍走 _pathKey，三条自保判据不删不改语义。
+ck('S6/⑰ 工作区路径判据新正则当前命中 >=1 次',
+  (idxNoCmt.match(/if \(!wDir \|\| this\._pathKey\(wDir\) === keep\) continue/g) || []).length >= 1 &&
+  (idxNoCmt.match(/const wDir = this\._workspaceDirOf\(w, reg\)/g) || []).length >= 1)
+  ck('S6 复用与补登记新正则当前命中 >=1 次',
+    (idxNoCmt.match(/this\._pathKey\(this\._workspaceDirOf\(w, reg\)\) === this\._pathKey\(cwd\)/g) || []).length >= 1 &&
+    (idxNoCmt.match(/this\._pathKey\(this\._workspaceDirOf\(w, regFix\)\) === this\._pathKey\(cwd\)/g) || []).length >= 1 &&
+    (idxNoCmt.match(/this\._pathKey\(this\._workspaceDirOf\(w, wbReg\)\) === wsPath/g) || []).length >= 1)
 
 console.log('\nPASS ' + P + ' / FAIL ' + F)
 process.exit(F ? 1 : 0)

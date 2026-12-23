@@ -178,9 +178,14 @@ try {
   // ★2026-10-06 批次 V2-1：`const canonical = this._canonPath(p)` 这一**实现细节**已上移进公共工具
   //   （_pathKey 现委托 pathKey，内部仍做 canonical + win32 小写化）。判据改为钉「登记比较确实走
   //   _pathKey」+「_pathKey 委托到公共工具」——防回流语义不变。
-  ck('登记比较走归一', /this\._pathKey\(w\.path\) === wsPath/.test(idx)
+  // ★2026-12-23（DSH 0.4 兼容重钉）：登记路径改为经 _workspaceDirOf 兜底取 mainDirectory 后再走 _pathKey，判据意图不变（仍走 realpath 归一）。
+  const reWbRegPath = /this\._pathKey\(this\._workspaceDirOf\(w,\s*wbReg\)\) === wsPath/g
+  ck('登记比较走归一（经 _workspaceDirOf 取路径后过 _pathKey）', /this\._pathKey\(this\._workspaceDirOf\(w,\s*wbReg\)\) === wsPath/.test(idx)
+    && /_workspaceDirOf\(w, reg\) \{[\s\S]*?return workspaceDirOf\(w, r\)/.test(idx)
+    && /function workspaceDirOf\(w, reg\) \{[\s\S]*?envs\.mainDirectory\(eid\)/.test(idx)
     && /_pathKey\(p\) \{ return pathKey\(p\) \}/.test(idx)
     && /export function pathKey\(p\) \{/.test(boundarySrc))
+  ck('登记比较新正则当前命中 >=1 次', (idx.match(reWbRegPath) || []).length >= 1)
   ck('包含判定走归一', /path\.relative\(this\._canonPath\(dshHome\(\)\), this\._canonPath\(p\)\)/.test(idx))
   ck('新建熔断存在（同 (epoch, 原因) 连 3 败停新建）',
     /create-breaker:/.test(idx) && /_wbCreateFailStreak/.test(idx) && /count >= 3/.test(idx))
