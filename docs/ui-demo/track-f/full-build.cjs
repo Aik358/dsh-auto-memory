@@ -111,7 +111,19 @@ sub("packOrder = Object.keys(packs)", "packOrder = [...Object.keys(packs).filter
 range("  function conflict() {","function settings(target){",['task-model','desktop-tasks','tasks'].map(name=>read('studio/'+name+'.js')).join('\n'))
 range(" else if(a==='summary')modal"," else return false"," else if(a==='summary'||a==='reflect')openTask(a)")
 range("      case 'resolve':","      case 'close':","      case 'conflict': case 'append': openTask(a);break;")
-sub("function render() {$('#noteTools')","function render() {$('#memoryTask')?.remove();$('#noteTools')")
+sub("function render() {$('#noteTools')","function render() {dismissMore();clearWritePrompt();$('#memoryTask')?.remove();$('#noteTools')")
+sub("window.hostAction=a=>{\n if(dialog.open)dialog.close()",`window.hostAction=a=>{
+ if(dialog.open){
+  if(a==='settings'||$('.packHost')?.dataset.dirty==='true'&&!confirm('放弃尚未保存的功能包设置？')){
+   dialog.querySelector('button:enabled')?.focus();return
+  }
+  dialog.close()
+ }
+ dismissFlyouts()
+ if(a==='today')return window.openToday()
+ if(a==='note'&&(!canLeaveEditor()||inSettings()&&!canLeave()))return`)
+sub("function go(k) { if(inSettings()", "function go(k) { if(!canLeaveEditor())return;if(inSettings()")
+sub("case 'apply': {if(inSettings()&&!canLeave())return;", "case 'apply': {if(!canLeaveEditor()||inSettings()&&!canLeave())return;$('#memoryTask')?.remove();")
 sub("if (e.key === 'Escape') {\n      if (document.body.classList.contains('drawer'))","if (e.key === 'Escape') {\n      if($('#memoryTask')&&!$('#directoryPage')&&!document.body.classList.contains('drawer')){ $('.taskBack').click();return }\n      if (document.body.classList.contains('drawer'))")
 sub("else if(page==='graph') $('[data-a=return]').click();","else if(settingsOrigin?.dest===page)backToSettings();else if(inSettings()&&prefRoute.from) $('.prefBack').click();else if(directoryVisit)returnToDirectory();else if(page==='graph') $('[data-a=return]').click();")
 sub('</head>','<style>'+read('studio/tasks.css')+read('studio/desktop.css')+read('studio/settings.css')+'</style></head>')

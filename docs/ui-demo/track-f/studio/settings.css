@@ -2,7 +2,15 @@
 body:is([data-page=preferences],[data-page=tuning]) main>.body:has(.nativePrefs){
  display:block;flex:none;max-width:1160px;width:100%;min-width:0;margin:0 auto
 }
-.nativePrefs{max-width:none;margin:0;min-width:0}
+body:is([data-page=preferences],[data-page=tuning]) main:not(:has(#directoryPage,#memoryTask)){
+ display:flex;flex-direction:column;scrollbar-gutter:auto
+}
+body:is([data-page=preferences],[data-page=tuning]) main:not(:has(#directoryPage,#memoryTask))>.body:has(.nativePrefs){
+ flex:1;min-height:0
+}
+.nativePrefs{max-width:none;margin:0;min-width:0;display:flex;flex-direction:column;height:100%}
+.prefScroll{overflow:auto;min-height:100px;scrollbar-gutter:stable;padding:3px}
+.nativePrefs .nativeActions>span{max-height:12dvh;overflow:auto}
 .nativePrefs :is(.nativeRow,.settingsBlock,.nativeActions)[hidden]{display:none}
 .nativePrefs .prefIndex{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--am-gap,16px);overflow:visible;padding:0}
 .nativePrefs .prefIndex section{padding:14px 18px 6px}
@@ -53,13 +61,12 @@ body:is([data-page=preferences],[data-page=tuning]) main>.body:has(.nativePrefs)
 .nativePrefs .nativeRow.locatedSetting{background:var(--light);outline:1px solid var(--line);outline-offset:3px;border-radius:5px}
 .nativeRow.changed .fieldText b:after{content:' · 待保存';font-weight:400;font-size:12px;color:var(--blue)}
 .nativePrefs .nativeActions{
- position:sticky;bottom:0;margin:0;padding:10px 0;z-index:1;border:0;border-top:1px solid var(--line);
+ flex:none;margin:0;padding:10px 0;border:0;border-top:1px solid var(--line);
  border-radius:0;background:var(--paper);box-shadow:0 -6px 0 var(--paper)
 }
 .nativePrefs .nativeActions>span{padding-inline:12px}
 .nativePrefs .nativeActions button{font-size:14px}
 .nativePrefs .nativeActions .primary{margin-right:12px}
-body:has(.nativePrefs .nativeActions:not([hidden])) .msg:not(:empty){bottom:108px}
 .nativePrefs .nativeRow .fieldError{color:var(--red,#b52538)}
 .nativePrefs [aria-invalid=true]{border-color:var(--red,#b52538)}
 .nativePrefs .prefFoot{justify-content:flex-end}
@@ -79,9 +86,6 @@ body:has(.nativePrefs .nativeActions:not([hidden])) .msg:not(:empty){bottom:108p
  .nativePrefs .nativeActions{padding:8px;gap:6px}
  .nativePrefs .nativeActions>span{padding:0}
  .nativePrefs .nativeActions .primary{margin:0}
-}
-@media(max-width:700px){
- body:has(.nativePrefs .nativeActions:not([hidden])) .msg:not(:empty){bottom:132px}
 }
 @media(max-height:620px){
  .nativePrefs .prefIndex button,.settingsBlock .nativeRow{padding-block:9px}

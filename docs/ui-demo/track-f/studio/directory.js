@@ -1,3 +1,54 @@
+// The directory and task editors share one main surface. Temporarily detach
+// the caller so its live inputs, listeners and scroll position can be restored.
+const panelHistory=new WeakMap()
+const activePanel=()=>main.querySelector(':scope > :is(#directoryPage,#memoryTask)')
+function closeNoteTools(){
+ $('#noteTools')?.remove()
+ $('header [data-a=actions]')?.setAttribute('aria-expanded','false')
+}
+function dismissFlyouts(){
+ dismissMore()
+ clearWritePrompt()
+ document.body.classList.remove('drawer')
+ syncMenu()
+}
+function focusCaller(prior){
+ const target=prior?.getClientRects().length?prior:$('#top [data-a=menu]')||$('#top .brand')
+ target?.focus({preventScroll:true})
+}
+function mountPanel(el){
+ const previous=activePanel(),y=main.scrollTop,prior=document.activeElement
+ const caller=prior?.closest('#noteTools')?$('header [data-a=actions]'):prior
+ const offsets=previous?[...previous.querySelectorAll('.dirResults,.navStudio,textarea')].map(node=>[node,node.scrollTop]):[]
+ closeNoteTools()
+ previous?.remove()
+ main.append(el)
+ main.scrollTop=0
+ const back=()=>{
+  if(!el.isConnected)return
+  clearWritePrompt()
+  el.remove()
+  if(previous)main.append(previous)
+  for(const [node,top] of offsets)node.scrollTop=top
+  main.scrollTop=y
+  if(previous?.id==='directoryPage'&&!previous.contains(caller))$('#dirQuery').focus({preventScroll:true})
+  else focusCaller(caller)
+ }
+ panelHistory.set(el,{previous,back})
+ return back
+}
+function canLeaveEditor(all=true){
+ for(let el=activePanel();el;el=all&&panelHistory.get(el)?.previous){
+  if(el.dataset.dirty==='true')return confirm('放弃尚未保存的'+taskPages[el.dataset.kind].title+'修改？')
+ }
+ return true
+}
+function resumeCaller(id,kind){
+ const current=activePanel(),entry=panelHistory.get(current)
+ if(entry?.previous?.id!==id||entry.previous.dataset.kind!==kind)return false
+ if(canLeaveEditor(false))entry.back()
+ return true
+}
 let preferText=true
 // One directory visit, scoped to its destination. Opening the directory
 // manually always starts a new search. Back restores the previous one.
@@ -5,7 +56,7 @@ let directoryVisit=null,settingsOrigin=null
 // Both history and maintenance are temporary visits from a settings task.
 function visitFromSettings(dest,trigger){
  if(!inSettings()||!available(dest)||!canLeave())return
- settingsOrigin={dest,trigger,route:prefRoute,visit:directoryVisit,y:main.scrollTop}
+ settingsOrigin={dest,trigger,route:prefRoute,visit:directoryVisit,y:settingsScroller().scrollTop}
  if(dest==='storage')maintenance='backup'
  if(dest==='recall')recallView='全部'
  go(dest)
@@ -18,7 +69,7 @@ function backToSettings(){
  directoryVisit=visit
  prefRoute=route
  go(settingPage(route.key))
- main.scrollTop=y
+ settingsScroller().scrollTop=y
  root.querySelector('[data-a="'+trigger+'"]')?.focus({preventScroll:true})
 }
 function returnToDirectory(){
@@ -39,7 +90,8 @@ function returnToDirectory(){
   if($('.items'))$('.items').scrollTop=listTop
   if($('.article'))$('.article').scrollTop=articleTop
  }
- main.scrollTop=visit.originY
+ if(inSettings())settingsScroller().scrollTop=visit.originY
+ else main.scrollTop=visit.originY
  showDirectory(visit)
 }
 function directoryCrumb(){
@@ -48,21 +100,21 @@ function directoryCrumb(){
 function bindDirectoryTask(){
  const back=$('#memoryTask .taskBack')
  back.textContent='全部功能'
- back.onclick=returnToDirectory
+ back.onclick=()=>{if(canLeaveEditor(false))returnToDirectory()}
 }
 function showDirectory(resume){
- if($('#directoryPage'))return
- const prior=document.activeElement
+ dismissFlyouts()
+ if($('#directoryPage')){ $('#dirQuery').focus({preventScroll:true});return }
+ if(!resume&&resumeCaller('directoryPage'))return
  const origin=resume?.origin||page
  const readingState=resume?.readingState||(page==='library'?{
   filter,tab,reading,selected,focus,listTop:$('.items')?.scrollTop||0,articleTop:$('.article')?.scrollTop||0
  }:null)
- document.body.classList.remove('drawer');syncMenu()
  const el=document.createElement('section')
  el.id='directoryPage';el.setAttribute('aria-label','全部功能')
  el.innerHTML='<div class="dirBody"><div class="dirTop"><button id="dirBack" class="bare">‹ 返回</button><strong>全部功能</strong><input id="dirQuery" type="search" aria-label="搜索功能和设置" placeholder="搜索功能或设置" autofocus><button id="dirNames"></button></div><div class="dirResults"></div></div>'
  const y=main.scrollTop
- main.append(el);main.scrollTop=0
+ const back=mountPanel(el)
  const field=$('#dirQuery'),area=$('.dirResults'),namesButton=$('#dirNames')
  function draw(){
   const results=matchesFor(field.value)
@@ -81,12 +133,11 @@ function showDirectory(resume){
   addUnavailableTile(group.querySelector('div'),field.value)
   if(!group.querySelector('button'))group.remove()
   if(!area.children.length)area.innerHTML='<p>没有匹配的功能，试试「日志」或「备份」。</p>'
-  main.scrollTop=0
+  area.scrollTop=0
  }
  const close=()=>{
-  el.remove();main.scrollTop=y
-  if(prior?.offsetWidth)prior.focus({preventScroll:true});else $('[data-a=menu]')?.focus({preventScroll:true})
-  window.refreshOverview()
+  back()
+  if(!activePanel())window.refreshOverview()
  }
 
  $('#dirBack').onclick=close
@@ -94,7 +145,6 @@ function showDirectory(resume){
  field.oninput=draw
  el.onkeydown=e=>{
   if(e.isComposing)return
-  if(e.key==='Escape'){e.preventDefault();close()}
   if(e.target===field&&e.key==='Enter'){e.preventDefault();area.querySelector('button:enabled')?.click()}
   if(e.key==='/'&&e.target!==field){e.preventDefault();field.focus()}
   e.stopPropagation()
@@ -102,11 +152,12 @@ function showDirectory(resume){
  area.onclick=e=>{
   const b=e.target.closest('button');if(!b||b.disabled)return
   e.stopPropagation()
-  if(inSettings()&&!canLeave())return
   const id=b.dataset.a.slice(6)
+  if(id==='orderNav')return orderNav()
+  if(!canLeaveEditor()||inSettings()&&!canLeave())return
   const settingsRoute=inSettings()?prefRoute:null
-  const visit={id,origin,readingState,settingsRoute,originY:y,query:field.value,scroll:main.scrollTop,text:preferText}
-  close()
+  const visit={id,origin,readingState,settingsRoute,originY:inSettings()?settingsScroller().scrollTop:y,query:field.value,scroll:area.scrollTop,text:preferText}
+  el.remove();main.scrollTop=y
   directoryVisit=visit
   jumpTask(id)
   visit.page=page
@@ -116,7 +167,7 @@ function showDirectory(resume){
  draw()
  const last=resume&&Array.from(area.querySelectorAll('button:enabled')).find(b=>b.dataset.a==='route:'+resume.id)
  ;(last||field).focus({preventScroll:true})
- if(resume)main.scrollTop=resume.scroll
+ if(resume)area.scrollTop=resume.scroll
 }
 const taskGlyphs={
  devBudget:'M3 17a9 9 0 1 1 18 0H3zm9-3 5-5M6 12h1m5-5v1',

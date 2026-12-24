@@ -94,6 +94,7 @@ function completeAction(a,k){
  else if(a==='allSettings')openControls('engine',false,null,true)
  else if(a==='tuningIndex')openControls('dev',false,null,true)
  else if(a==='reduce'||a==='expandAll'){
+  if(!canLeaveEditor())return true
   const before=reducedView
   reducedView=a==='reduce'
   render()

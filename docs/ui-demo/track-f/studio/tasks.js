@@ -11,7 +11,6 @@ const taskPages={
  preview:{title:'导入预览',render:previewImport,model:taskModel.transfer}
 }
 function orderNav(){
- document.body.classList.remove('drawer');syncMenu()
  openTask('orderNav')
 }
 function conflict(){openTask('conflict')}
@@ -19,20 +18,19 @@ function openTask(kind){
  const spec=taskPages[kind]
  if(!spec)throw new Error('Unknown task '+kind)
  if(dialog.open)dialog.close()
- $('#memoryTask')?.remove()
- const y=main.scrollTop,prior=document.activeElement
+ dismissFlyouts()
+ const previous=activePanel()
+ if(previous?.dataset.kind===kind){previous.querySelector('h1').focus({preventScroll:true});return}
+ if(resumeCaller('memoryTask',kind))return
+ const backLabel=previous?.id==='directoryPage'?'全部功能':taskPages[previous?.dataset.kind]?.title
  const panel=document.createElement('section')
  panel.id='memoryTask';panel.dataset.kind=kind
  panel.innerHTML='<div class="pagePath" role="navigation" aria-label="页面路径">'+
  (page==='home'?'':btn('pathHome',names.home,'','bare')+'<span>›</span>')+
- '<button type="button" class="bare taskBack">'+(page==='library'&&reading?'笔记正文':names[page])+'</button><span>›</span><h1 tabindex="-1">'+spec.title+'</h1></div><div class="taskArea"></div>'
- main.append(panel);main.scrollTop=0
+ '<button type="button" class="bare taskBack">'+(backLabel||(page==='library'&&reading?'笔记正文':names[page]))+'</button><span>›</span><h1 tabindex="-1">'+spec.title+'</h1></div><div class="taskArea"></div>'
+ const closeTask=mountPanel(panel)
  const area=panel.querySelector('.taskArea')
- const closeTask=()=>{
-  panel.remove();main.scrollTop=y
-  if(prior?.isConnected)prior.focus({preventScroll:true})
- }
- panel.querySelector('.taskBack').onclick=closeTask
+ panel.querySelector('.taskBack').onclick=()=>{if(canLeaveEditor(false))closeTask()}
  panel.querySelector('h1').focus({preventScroll:true})
  spec.render({kind,area,model:spec.model?.(),close:closeTask})
 }

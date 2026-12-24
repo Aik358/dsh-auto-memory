@@ -21,7 +21,7 @@ function directory(){showDirectory()}
 let reducedView=false
 const isReduced=()=>reducedView&&!developerHome
 let overviewScroll=0
-main.addEventListener('scroll',()=>{if(page==='home')overviewScroll=main.scrollTop})
+main.addEventListener('scroll',()=>{if(page==='home'&&!activePanel())overviewScroll=main.scrollTop})
 function pageTitle(){
  if(page==='home')return '<h1 class="grow">'+names.home+'</h1>'
  return '<div class="pagePath grow" role="navigation" aria-label="页面路径">'+
@@ -58,11 +58,15 @@ document.addEventListener('click',e=>{
 
 })
 document.addEventListener('keydown',e=>{
- if(dialog.open||$('#directoryPage'))return
+ if(dialog.open||e.isComposing)return
  if(e.key==='Escape'&&$('.toolsMenu')){
   e.stopImmediatePropagation();dismissMore();$('[data-a=moreTools]')?.focus();return
  }
 
+ if(e.key==='Escape'&&!document.body.classList.contains('drawer')){
+  if($('#directoryPage')){e.preventDefault();e.stopImmediatePropagation();$('#dirBack').click();return}
+  if($('#noteTools')){e.stopImmediatePropagation();closeNoteTools();$('header [data-a=actions]')?.focus();return}
+ }
  if(e.key==='/')dismissMore()
 },true)
 document.addEventListener('focusin',e=>{

@@ -68,7 +68,13 @@ body[data-rail=compact] .taskArea{--space:16px}
 .navSample strong{display:block;margin-bottom:10px}
 .navSample span{display:flex;gap:9px;align-items:center;padding:7px 0;font-size:14px}
 #memoryTask[data-kind=orderNav] .taskArea{max-width:940px;margin:auto}
-#memoryTask[data-kind=orderNav] .taskFoot{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:10px 0}
+#memoryTask[data-kind=orderNav] .taskFoot{border-top:1px solid var(--line);margin:0;padding-top:12px;flex:none}
+@media(min-height:390px){
+ #memoryTask[data-kind=orderNav]{height:100%;display:flex;flex-direction:column}
+ #memoryTask[data-kind=orderNav] .taskArea{display:flex;flex-direction:column;width:100%;min-height:0;margin-block:0}
+ #memoryTask .navStudio{overflow:auto;scrollbar-gutter:stable;min-height:100px}
+ #memoryTask .navEditRow{scroll-margin-block:6px}
+}
 .eventWhen,.importCompare{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .eventWhen{margin-top:16px}
 .taskArea .eventWhen label+label{margin-top:0}

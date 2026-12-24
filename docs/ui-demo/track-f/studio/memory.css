@@ -1,3 +1,14 @@
+/* Put feedback in the window flow so neither text nor Undo intercepts a control. */
+body{height:100dvh;display:flex;flex-direction:column}
+body>.top{flex:none}
+body>.shell{flex:1;min-height:0}
+body>.msg:not(:empty){
+ position:static;transform:none;width:100%;max-width:none;flex:none;gap:6px 12px;
+ max-height:28dvh;overflow:auto;padding:6px 12px;font-size:13px;line-height:1.45;
+ border-radius:0;border-top:1px solid var(--line);background:var(--light);color:var(--text)
+}
+body>.msg button{color:var(--blue);background:var(--paper);border-color:var(--line);font-size:13px;padding:4px 10px}
+body.drawer>.msg:not(:empty){visibility:hidden}
 body:not(.overlay):not(.focus) .shell{grid-template-columns:clamp(138px,13vw,166px) minmax(0,1fr)}
 body:not(.overlay) aside{padding:14px 8px;gap:10px;min-height:0}
 body:not(.overlay) aside nav button{justify-content:flex-start;width:100%;gap:9px;font-size:14px;min-height:36px;padding:9px 10px;white-space:nowrap}
@@ -71,7 +82,7 @@ body[data-page=home] main{container-type:inline-size}
 }
 #directoryPage{position:fixed;inset:0;border:0;background:var(--bg);color:var(--text);padding:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:0;box-shadow:none;overflow:auto}
 #directoryPage .dirBody{max-width:1420px;margin:auto;padding:0 clamp(14px,3vw,42px) 28px}
-.dirTop{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:10px;background:var(--bg);padding:18px 0;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.dirTop{display:flex;align-items:center;gap:10px;background:var(--bg);padding:18px 0;flex-wrap:wrap;border-bottom:1px solid var(--line)}
 .dirTop strong{font-size:20px}.dirTop button{font-size:14px;padding:7px 10px}
 .dirTop input{flex:1;min-width:140px;margin-inline:12px}
 .dirResults h3{font-size:14px;color:var(--sub);margin:16px 0 9px}

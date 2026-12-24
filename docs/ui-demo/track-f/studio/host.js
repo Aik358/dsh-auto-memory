@@ -109,8 +109,7 @@ function route(action){
  if(old&&action==='settings'){advanced();return}
  old=board=false;boardOrigin=null;backDemo()
  const f=$('fresh')
- if(f.contentDocument?.getElementById('directoryPage'))f.contentDocument.getElementById('dirBack').click()
- const enter=()=>action==='today'?f.contentWindow.openToday():f.contentWindow.hostAction(action)
+ const enter=()=>f.contentWindow.hostAction(action)
  if(f.contentWindow.hostAction)enter()
  else f.addEventListener('load',enter,{once:true})
 }

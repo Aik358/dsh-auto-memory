@@ -88,8 +88,11 @@ body[data-page=storage] .body>.taskBar button[data-a^="manage:"]{padding-inline:
 @media(max-width:320px){body[data-page=storage] .body>.taskBar{grid-template-columns:repeat(3,1fr)}}
 
 main:has(#directoryPage)>:not(#directoryPage){display:none!important}
-main #directoryPage{position:static;overflow:visible;height:auto}
-main #directoryPage .dirBody{padding:0 0 16px}
+main:has(>#directoryPage){padding-block:0;scrollbar-gutter:auto}
+main #directoryPage{position:static;height:100%;min-height:0;overflow:visible}
+main #directoryPage .dirBody{height:100%;padding:0;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.dirResults{overflow:auto;scrollbar-gutter:stable;padding:0 4px 16px}
+.dirResults button{scroll-margin-block:6px}
 body[data-rail=standard]:not(.overlay):not(.focus) .shell{grid-template-columns:var(--brand-edge,190px) minmax(0,1fr)}
 body[data-rail=standard] aside nav button .navHint{display:block!important;font-size:12px}
 body[data-rail=standard] aside nav button{padding:8px 9px;min-height:54px;text-align:left}

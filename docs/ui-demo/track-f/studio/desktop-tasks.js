@@ -1,9 +1,11 @@
 function editNavigation({area,close,model}){
  let state=model.read()
+ const original=model.rows(state),panel=area.closest('#memoryTask')
  area.innerHTML='<div class="taskIntro"><h2>侧栏入口</h2><button class="bare" id="resetOrder">恢复默认</button></div><p>'+(isReduced()?'这里编辑完整导航，保存后退出精简显示。':'隐藏入口后仍可通过「全部功能」访问。调整顺序不会停用功能包。')+'</p><div class="navStudio"><section class="navRows"></section><section class="navSample"><strong>侧栏预览</strong><div></div></section></div><div class="taskFoot"><small role="status"></small><button class="bare" id="cancelOrder">取消</button><button class="primary" id="commitOrder">保存导航</button></div>'
  const rows=area.querySelector('.navRows')
  function draw(){
   const entries=model.rows(state)
+  panel.dataset.dirty=String(entries.some((entry,i)=>entry.id!==original[i].id||entry.shown!==original[i].shown))
   rows.innerHTML=entries.map(({id,title,fixed,shown},i)=>'<div class="navEditRow" data-item="'+id+'">'+icon(id)+'<strong>'+title+'</strong>'+
    (fixed?'<small>内置</small>':'<button type="button" class="switch" data-step="0" role="switch" aria-label="显示'+title+'" aria-checked="'+shown+'"></button>')+
    [-1,1].map(step=>'<button class="bare" data-step="'+step+'" aria-label="'+(step<0?'上移':'下移')+title+'" '+(!entries[i+step]?'disabled':'')+'>'+(step<0?'↑':'↓')+'</button>').join('')+'</div>').join('')
@@ -38,7 +40,10 @@ function createEvent({area,close,model}){
   area.querySelector('.writeInfo div').innerHTML=!valid?'请选择 12 月的日期':list.map(x=>'<p><b>'+esc(x.time)+'</b>　'+esc(x.title)+'</p>').join('')||'<p>当天暂无日程</p>'
   form.querySelector('button').disabled=!subject.value.trim()||!form.checkValidity()
  }
- form.oninput=sync
+ form.oninput=()=>{
+  area.closest('#memoryTask').dataset.dirty=String(!!subject.value||date.value!==model.initial||time.value!=='14:00')
+  sync()
+ }
  form.onsubmit=e=>{
   e.preventDefault()
   if(!subject.value.trim()||!form.reportValidity())return

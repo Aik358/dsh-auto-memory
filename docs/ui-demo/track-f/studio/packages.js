@@ -28,7 +28,7 @@ function settings(target){
   layout.disabled=!on(toggle)
   layout.closest('.line').querySelector('.muted').textContent=layout.disabled?'启用开发者工具后可选':'在开发者工作台中自由排列卡片'
   prompt.hidden=available('developer')||!on(toggle)
-  if(changed)$('#packStatus').textContent='待保存 · 保存后生效'
+  if(changed){box.dataset.dirty='true';$('#packStatus').textContent='待保存 · 保存后生效'}
  }
  order.onclick=()=>{
   const editing=box.classList.toggle('sorting')

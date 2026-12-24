@@ -1,5 +1,6 @@
 // Shared state for the two memory-tab editors. Nothing writes into the DSH settings window.
 let prefDraft={},savedCooldown=3,draftCooldown=null,previewScenario='human_full',customCandidateDraft=null
+const settingsScroller=()=>root.querySelector('.prefScroll')||main
 const inSettings=()=>page==='preferences'||page==='tuning'
 const savedSetting=k=>k==='activationEmitMode'?window.demoConfig.emit:window.demoConfig.config[k]
 const draftValue=k=>Object.hasOwn(prefDraft,k)?prefDraft[k]:savedSetting(k)
@@ -147,7 +148,7 @@ function moveSetting(target){
  prefRoute=target
  if(page!==dest){page=dest;render()}
  else preferenceForm(target)
- main.scrollTop=target.y||0
+ settingsScroller().scrollTop=target.y||0
  const anchor=target.focusKey&&root.querySelector('[data-pref="'+target.focusKey+'"]')
  ;(anchor||root.querySelector('.nativeTitle h2'))?.focus({preventScroll:true})
 }
@@ -168,7 +169,7 @@ function preferenceForm(target){
  const detail=()=>head+'<section class="nativeBody panel'+(professional?' devFields':'')+'" data-section="'+section+'">'+settingsContent(task)+'</section>'
  const bar='<div class="nativeActions" hidden><span role="status"></span><button type="button" id="discardPrefs">放弃待保存项</button><button class="primary" type="submit" id="savePrefs">保存修改</button></div>'
  const desk=professional&&!developerHome?btn('developer','返回开发者工作台','','bare','type="button"'):''
- root.innerHTML='<form class="nativePrefs" autocomplete="off">'+(index?settingsIndex(professional):detail())+bar+(index&&desk?'<div class="prefFoot">'+desk+'</div>':'')+'</form>'
+ root.innerHTML='<form class="nativePrefs" autocomplete="off"><div class="prefScroll">'+(index?settingsIndex(professional):detail())+(index&&desk?'<div class="prefFoot">'+desk+'</div>':'')+'</div>'+bar+'</form>'
  const form=root.querySelector('form')
  syncSettingAvailability()
  const defaults=task.blocks.flatMap(([,ids])=>ids).filter(id=>!readOnlySettings[id]).map(id=>fieldIndex[id].key)
@@ -191,12 +192,12 @@ function preferenceForm(target){
   if(result)result.textContent=bad?'请先修正参数，再查看预览。':settingsReadout(section)
  }
  function refresh(){
-  const y=main.scrollTop,opened=[...form.querySelectorAll('details')].map(d=>d.open)
+  const y=settingsScroller().scrollTop,opened=[...form.querySelectorAll('details')].map(d=>d.open)
   const focused=document.activeElement.closest('[data-id]')?.dataset.id
   preferenceForm(target)
   root.querySelectorAll('details').forEach((d,i)=>d.open=opened[i])
   if(focused)root.querySelector('[data-id="'+focused+'"] :is([aria-pressed=true],input:enabled)')?.focus({preventScroll:true})
-  main.scrollTop=y
+  settingsScroller().scrollTop=y
  }
  for(const box of form.querySelectorAll('.nativeRow')){
   const id=box.dataset.id,key=box.dataset.configKey
@@ -275,7 +276,7 @@ function preferenceForm(target){
   if(b.dataset.pref){
    const next=b.dataset.pref
    if(back&&back.key===next&&!back.index)return moveSetting(back)
-   return moveSetting({key:next,from:{...target,y:main.scrollTop,focusKey:next}})
+   return moveSetting({key:next,from:{...target,y:settingsScroller().scrollTop,focusKey:next}})
   }
   if(b.classList.contains('prefBack'))return moveSetting(back||{key:section,index:true,focusKey:section})
   const id=b.closest('[data-id]').dataset.id,v=b.dataset.value
