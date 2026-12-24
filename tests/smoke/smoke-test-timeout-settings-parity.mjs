@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const ROOT = 'D:/dam-release-3.4.10'
+const ROOT = new URL('../..', import.meta.url).pathname.replace(/^\/(?:([A-Za-z]:))/, '$1').replace(/\//g, '/')
 const mod = await import(pathToFileURL(path.join(ROOT, 'lib/index.js')).href)
 // 真构造路径：用与 la-audit/560 同款的 shim（它额外暴露 MemoryEngine 类）
 const shy = await import(pathToFileURL(path.join(ROOT, 'tests/lib/audit-engine.mjs')).href)
@@ -160,7 +160,7 @@ try {
   globalThis.setTimeout = realTimeout
   globalThis.setInterval = realInterval
   delete process.env.DSH_HOME
-  await rm(home, { recursive: true, force: true })
+  await rm(home, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 })
 }
 console.log('pass=' + pass + ' fail=' + fail)
 process.exitCode = fail ? 1 : 0

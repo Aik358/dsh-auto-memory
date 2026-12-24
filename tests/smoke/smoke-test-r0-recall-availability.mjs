@@ -184,9 +184,13 @@ async function run() {
           value: { notice: '[降级] 工作区发现覆盖不完整：R0 测试模拟 omitted 提示' }, enumerable: false,
         })
         rec.discoverWorkspaces = async () => discArr
-        const outText = await rec.recall('zz-r0-never-match-token-618', 8, undefined, 'all')
+        const outText = await rec.recall('zz-r0-never-match-token-618', 8, undefined, 'all', { legacyRecallPipeline: true })
         ok(typeof outText === 'string' && outText.includes('[降级]') && outText.includes('R0 测试模拟 omitted 提示'),
-          '#618 recall 真调用：即使零命中，输出仍包含 discoverWorkspaces 的 [降级] notice')
+          '#618 recall 真调用：旧跨区链路即使零命中，输出仍包含 discoverWorkspaces 的 [降级] notice')
+        rec.discoverWorkspaces = async () => { throw new Error('default unified recall must not scan host workspaces') }
+        const outDefault = await rec.recall('zz-r0-never-match-token-618', 8, undefined, 'all')
+        ok(typeof outDefault === 'string' && !outDefault.includes('R0 测试模拟 omitted 提示') && outDefault.includes('zz-r0-never-match-token-618'),
+          '判据更新正向反证：默认 all（统一记忆管线）不扫描宿主工作区、不跨区搜索，正常返回字符串')
       }
     } catch (eDisc) {
       ok(false, '#618 R0 工作区缓存/并发/recall 行为测试不抛异常：' + ((eDisc && eDisc.stack) || eDisc))

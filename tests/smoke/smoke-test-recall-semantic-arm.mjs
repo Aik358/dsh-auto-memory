@@ -25,7 +25,7 @@ const root = process.env.DSS_RECALL_SRC_ROOT
 
 const indexText = readFileSync(path.join(root, 'lib/index.js'), 'utf8').replace(/\r\n/g, '\n')
 const DEPS = ['l0-extract.js', 'recall-fusion.js', 'temporal-parse.js', 'evidence-agg.js',
-  'memory-importance.js', 'note-status-apply.js', 'recall-passages.js']
+  'memory-importance.js', 'note-status-apply.js', 'recall-passages.js', 'session-transcript.js', 'recall-quote.js', 'event-origin.js']
 const loaded = new Map()
 for (const dep of DEPS) loaded.set(dep, await import(pathToFileURL(path.join(root, 'lib', dep)).href))
 assert.equal(typeof loaded.get('l0-extract.js').buildL0IndexPre, 'function')

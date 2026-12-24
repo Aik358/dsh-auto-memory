@@ -55,7 +55,7 @@ ok(!gd.includes('memory_search'), '★负：不得再出现假承诺 memory_sear
 //   这条断言的**语义没变**：始终是「文案承诺必须与后端能力一致」，只是后端补上了。
 ok(gd.includes('scope="events"'), '★正：承诺 scope="events"（后端 D 批已实现，文案与能力一致）')
 const idxSrc = readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
-ok(idxSrc.includes("enum: ['all', 'handoff', 'sessions', 'archive', 'events']"), '★正：后端 scope 枚举确实含 events（文案与代码同一事实源）')
+ok(idxSrc.includes("scope: { type: 'string', enum:") && ['memory', 'all', 'events', 'handoff', 'archive', 'sessions'].every((sc) => idxSrc.includes("'" + sc + "'")), '★正：后端 scope 枚举确实含 memory/all/events 等六个值（文案与代码同一事实源）')
 
 console.log('[P2/P3] 服务端 ≡ 客户端镜像（逐键逐字；G4-6b/G4-6d 已硬锁，这里再自证一次）')
 const cliSrc = readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8')

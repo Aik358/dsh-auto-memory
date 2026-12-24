@@ -830,7 +830,14 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 //        REFRESH 默认 240→600 与两条上界常量 14400/3600，以及 ws-map 由写死 30s 改为读配置；
 //     ④ 上述各处配套说明注释与 clamp 口径（0/空串按「未配置」回落默认）。
 //   判据意图不变（宿主 index.js 不得无痕漂移）；本批不改 0.5 语义阈值、不改默认语义档位、不删词法回退。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '2E5453A6AEFEC887', '2026-12-24: Issue #616/#618 (turn-window consolidation extractor, turn-scoped pickConsolidationTextPre, bounded 1-frame zstd readFirstLine, _discoverShared single-flight + no walkLimit early stop); measured by this guard (prior sha16 F5C372A9CC8DACD4 from 2026-12-23 workspaceDirOf).')
+// ★2026-12-25 P0 分层止血重钉：IX sha16 2E5453A6AEFEC887 -> F7D3BF5A5DF355D0（prior 2E5453A6AEFEC887），LF 长度 1732258 -> 1735893（Δ +3635）。归因：recall 入口 match=quote/sessions 宽容原话早分流、all 默认不隐式调宿主 searchSessionHistory、evt 仅 eventId 时走事件页、memory 记忆层语料对齐、三处注入引导与 memory_recall schema 更新。
+// 2026-12-25 P0 二次重钉：Sol 复核后 match/expand 互斥提示与 expand 省略 eventId 自动补齐。
+// 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
+// 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
+// 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
+// 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
+// 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '1973C7F5C11A7433', '2026-12-25 P0 memory-only default & session-transcript quote wiring (prior 2E5453A6AEFEC887 from 2026-12-24 (turn-window consolidation extractor, turn-scoped pickConsolidationTextPre, bounded 1-frame zstd readFirstLine, _discoverShared single-flight + no walkLimit early stop); measured by this guard (prior sha16 F5C372A9CC8DACD4 from 2026-12-23 workspaceDirOf).')
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
@@ -1096,7 +1103,7 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 // ★2026-12-19 同批重钉（与上方 sha16 同源同批）：1703555 -> 1709723（Δ +6168）。
 // ★2026-12-23 重钉（DSH 0.4 workspace path 回归修复）：1720299 -> 1721846（Δ +1547）。归因：workspaceDirOf + _workspaceDirOf 与 8 处调用点接入（含注释），字符数由本守卫 actual 读出。
 // ★2026-12-24 重钉（#616/#618，含 GPT 终审严格 turn/end 闭合、recall 覆盖告警前置与根目录单次 readdir）：1721846 -> 1732258（Δ +10412），字符数由本守卫 actual 读出（IX = lib/index.js LF 归一化）。
-const BASELINE_DEBT_R153_CHARS = 1732258
+const BASELINE_DEBT_R153_CHARS = 1743850 // 2026-12-25 C3 lifecycle, Reinforce bridge & interpreter spawn fix (repin from guard actual)
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：

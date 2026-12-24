@@ -25,7 +25,7 @@ const sandbox = await mkdtemp(path.join(tmpdir(), 'issue45-recall-'))
 after(async () => { await rm(sandbox, { recursive: true, force: true }) })
 const diagnosticHome = path.join(sandbox, 'diagnostic-home')
 await mkdir(path.join(diagnosticHome, 'memory/evidence/events'), { recursive: true })
-const dependencies = ['l0-extract.js', 'recall-fusion.js', 'temporal-parse.js', 'evidence-agg.js', 'memory-importance.js', 'note-status-apply.js', 'recall-passages.js']
+const dependencies = ['l0-extract.js', 'recall-fusion.js', 'temporal-parse.js', 'evidence-agg.js', 'memory-importance.js', 'note-status-apply.js', 'recall-passages.js', 'session-transcript.js', 'recall-quote.js', 'event-origin.js']
 const loaded = new Map()
 for (const dep of dependencies) loaded.set(dep, await import(pathToFileURL(path.join(root, 'lib', dep)).href))
 // Fail during setup, rather than silently turning an absent dependency into a green fallback test.

@@ -364,7 +364,7 @@ await test('R-21 actual memoryRecall all/handoff and explicit chunk expansion ag
   const expanded = await engine.recall(identity, 12, null, 'all')
   assert.ok(expanded.includes('RECALL_UNIQUE_91af'))
   assert.ok(expanded.includes(f.document.revision))
-  const semanticResult = await engine.recall('recall unique', 12, null, 'all', { format: 'l0', semantic: true })
+  const semanticResult = await engine.recall('recall unique', 12, null, 'all', { format: 'l0', semantic: true, legacyRecallPipeline: true })
   assert.ok(semanticResult.includes('ledger-doc:'), semanticResult)
   const missing = await engine.recall('NO_SUCH_TOKEN_2b61', 12, null, 'all')
   assert.ok(!missing.includes('RECALL_UNIQUE_91af'))

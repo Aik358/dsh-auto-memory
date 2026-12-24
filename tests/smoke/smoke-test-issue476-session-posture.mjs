@@ -165,7 +165,11 @@ try {
     if (behavior === 'index-error') throw err406('SESSION_QUERY_INDEX_FAILED')
     return { items: [], total: behavior === 'index-empty' ? 0 : 3 }
   } }
-  const recall = (scope) => engine.recall('needle', 8, agent, scope, { format: 'l0' })
+  // P0 2026-12-25：默认 all/memory 不再隐式查询宿主会话；本段专门验收旧宿主链姿态分类，显式开启 legacy 开关。
+  // 同时新增负路径反证：默认（不带 legacy 开关）的 scope='all' 即使宿主抛错也不触碰 _sessionQuery。
+  const defaultAll = await engine.recall('needle', 8, agent, 'all', { format: 'l0' })
+  ok(hostCalls === 0 && !/历史 DSH 会话|会话全文检索|会话索引不可用/.test(defaultAll), 'G default scope=all never calls host sessionQuery') && ok([defaultAll].every(Boolean), 'G default all returns local text')
+  const recall = (scope) => engine.recall('needle', 8, agent, scope, { format: 'l0', legacyHostSessionSearch: true, ...(scope === 'all' ? { includeHostSessions: true } : {}) })
   const disabled = await recall('sessions')
   const repeated = await recall('sessions')
   const aggregate = await recall('all')

@@ -246,12 +246,12 @@ ok(SRC.includes("if (scope === 'handoff') {") && SRC.includes("if (scope === 'se
 //   判据守的是「声明完整且透传」，不是「恰好四个值」⇒ 改为**逐个断言五个值都在**，
 //   比字符串全等更贴合原意（将来再加 scope 也不会假红）。
 {
-  const enumLine = "scope: { type: 'string', enum: ['all', 'handoff', 'sessions', 'archive', 'events']"
-  const recallCall = "engine.recall(args.query, args.limit, exec.agent, args.scope || 'all', { format: args.format || 'l0', expand: args.expand, eventId: args.eventId, checkpointIndex: args.checkpointIndex, idemKey: args.idemKey })"
+  const enumLine = "scope: { type: 'string', enum: ['memory', 'all', 'events', 'handoff', 'archive', 'sessions']"
+  const recallCall = "engine.recall(args.query, args.limit, exec.agent, args.scope || 'memory', { format: args.format || 'l0', expand: args.expand, eventId: args.eventId, checkpointIndex: args.checkpointIndex, idemKey: args.idemKey, match: args.match"
   ok(SRC.includes(enumLine) && SRC.includes(recallCall), 'memory_recall 工具声明 scope 枚举（含 archive/events）并透传事件下钻字段')
   const hasRecallWire = (source) => source.includes(enumLine) && source.includes(recallCall)
   ok(!hasRecallWire(SRC.replace(recallCall, recallCall.replace(', eventId: args.eventId, checkpointIndex: args.checkpointIndex, idemKey: args.idemKey', ''))), '负路径：移除事件下钻透传时判据必红')
-  for (const sc of ['all', 'handoff', 'sessions', 'archive', 'events']) {
+  for (const sc of ['memory', 'all', 'handoff', 'sessions', 'archive', 'events']) {
     ok(SRC.includes("'" + sc + "'") && enumLine.includes("'" + sc + "'"), 'scope 枚举含 ' + sc)
   }
 }

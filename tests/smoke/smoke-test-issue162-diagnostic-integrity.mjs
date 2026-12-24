@@ -140,16 +140,16 @@ test('missing capability, missing method, successful empty and successful hit st
   host.lexicalSessionScanFallback = (...args) => { scans++; return scan(...args) }
   for (const sq of [undefined, {}]) {
     host._sessionQuery = sq
-    const output = await host.recall('needle', 8, undefined, 'sessions')
+    const output = await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
     assert.match(output, /能力未提供/)
     assert.doesNotMatch(output, /会话命中|抛错/)
   }
   host._sessionQuery = { searchSessions: async () => ({ items: [] }) }
-  const empty = await host.recall('needle', 8, undefined, 'sessions')
+  const empty = await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
   assert.match(empty, /已完成，未命中/)
   assert.doesNotMatch(empty, /未部署|抛错|兜底口径/)
   host._sessionQuery = { searchSessions: async () => ({ items: [{ header: { id: 'host-hit', createdAt: '2026-09-30' }, bestMatch: { snippet: 'needle' } }] }) }
-  const hit = await host.recall('needle', 8, undefined, 'sessions')
+  const hit = await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
   assert.match(hit, /host-hit/)
   assert.equal(scans, 0)
   assert.ok(host._degradeSink.isEmpty())
@@ -165,7 +165,7 @@ test('thrown host query uses truthful fallback and the real counters/recent, onc
   //   熔断/半开的真行为由 smoke-test-r0-recall-availability §2/§9 专门验收。
   for (let i = 1; i <= 2; i++) {
     host._sessionQueryFailAt = 0
-    const result = await host.recall('needle', 8, undefined, 'sessions')
+    const result = await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
     assert.match(result, /only-v3-data/)
     assert.match(result, /宿主会话检索抛错/)
     assert.match(result, /具体成因未确定/)
@@ -186,7 +186,7 @@ test('empty fallback reports bounded scan, and recovery carries no stale request
   const lines = await host.searchSessionHistory('needle')
   assert.equal(lines.length, 0)
   assert.match(lines.diagnostic, /扫描范围内未命中/)
-  assert.match(await host.recall('needle', 8, undefined, 'sessions'), /非全量/)
+  assert.match(await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true }), /非全量/)
   // ★2026-10-24 R0 归因（判据过期）：熔断期内**不应**放行宿主调用 —— 这正是修复的目的。
   //   先断言熔断期内的行为（可预期），再模拟「半开窗口已到」验证自愈后不带陈旧诊断。
   assert.equal(host._degradeSink.countOf('session-search'), 1, '熔断期内不再产生新的失败留痕')
@@ -194,7 +194,7 @@ test('empty fallback reports bounded scan, and recovery carries no stale request
   host._sessionQuery = { searchSessions: async () => ({ items: [] }) }
   const success = await host.searchSessionHistory('needle')
   assert.equal(success.diagnostic, undefined)
-  assert.doesNotMatch(await host.recall('needle', 8, undefined, 'sessions'), /兜底|抛错|EACCES/)
+  assert.doesNotMatch(await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true }), /兜底|抛错|EACCES/)
   assert.equal(host._degradeSink.countOf('session-search'), 1) // 熔断期外成功不再留痕，历史保留
 })
 
@@ -207,8 +207,8 @@ test('concurrent requests share history but never explanations or hits', async (
     if (query === 'failing-query') { await gate; throw secretError() }
     return { items: [{ header: { id: 'clean-host-hit' }, bestMatch: { snippet: query } }] }
   } }
-  const failure = host.recall('failing-query', 8, undefined, 'sessions')
-  const success = await host.recall('successful-query', 8, undefined, 'sessions')
+  const failure = host.recall('failing-query', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
+  const success = await host.recall('successful-query', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
   release()
   assert.match(await failure, /fallback-hit/)
   assert.doesNotMatch(success, /兜底|抛错|fallback-hit/)
@@ -218,15 +218,15 @@ test('concurrent requests share history but never explanations or hits', async (
 test('missing decoder, absent directory and root IO failure do not masquerade as empty success', async () => {
   const noDecoder = await harness({ zstdDec: false })
   noDecoder.host._sessionQuery = brokenQuery()
-  assert.match(await noDecoder.host.recall('needle', 8, undefined, 'sessions'), /缺少 zstd 解码能力，未扫描/)
+  assert.match(await noDecoder.host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true }), /缺少 zstd 解码能力，未扫描/)
   assert.equal(noDecoder.host._degradeSink.countOf('session-scan'), 0)
   const absent = await harness()
   absent.host._sessionQuery = brokenQuery()
-  assert.match(await absent.host.recall('needle', 8, undefined, 'sessions'), /目录不存在/)
+  assert.match(await absent.host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true }), /目录不存在/)
   assert.equal(absent.host._degradeSink.countOf('session-scan'), 0)
   const denied = await harness({ readdirSync: () => { throw secretError() } })
   denied.host._sessionQuery = brokenQuery()
-  const result = await denied.host.recall('needle', 8, undefined, 'sessions')
+  const result = await denied.host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
   assert.match(result, /目录读取失败，无法判断/)
   assert.doesNotMatch(result, /会话命中/)
   assert.equal(denied.host._degradeSink.countOf('session-scan'), 1)
@@ -243,7 +243,7 @@ test('scan read/decode failures aggregate once and preserve usable hits', async 
   fs.writeFileSync(bad, 'broken')
   session(home, 'usable', 'needle')
   host._sessionQuery = brokenQuery()
-  const result = await host.recall('needle', 8, undefined, 'sessions')
+  const result = await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
   assert.match(result, /usable/)
   assert.match(result, /目录\/文件读取或头部解码失败 2 次/)
   assert.equal(host._degradeSink.countOf('session-scan'), 1)
@@ -290,9 +290,9 @@ test('throwing and rejecting sinks/scanners cannot break fail-soft recall', asyn
     session(home, 'usable', 'needle')
     host._sessionQuery = brokenQuery()
     host._degradeSink = sink
-    assert.match(await host.recall('needle', 8, undefined, 'sessions'), /usable/)
+    assert.match(await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true }), /usable/)
     host.lexicalSessionScanFallback = () => { throw secretError() }
-    const output = await host.recall('needle', 8, undefined, 'sessions')
+    const output = await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
     assert.match(output, /扫描失败，无法判断/)
     absentSecrets(output)
   }
@@ -372,7 +372,7 @@ test('real debugInfo/persistence/dashboard path exposes failures and persistence
   const { home, host } = await harness()
   session(home, 'local', 'needle')
   host._sessionQuery = brokenQuery()
-  await host.recall('needle', 8, undefined, 'sessions')
+  await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
   assert.equal(host._degradeViewSnapshot().persisted, true)
   const data = await host.debugInfo()
   const degrade = data.associativeMemory.degrade
@@ -435,7 +435,7 @@ test('malformed successful host response is reported as processing failure, not 
   const { home, host } = await harness()
   session(home, 'fallback-hit', 'needle')
   host._sessionQuery = { searchSessions: async () => ({ items: {} }) }
-  const result = await host.recall('needle', 8, undefined, 'sessions')
+  const result = await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
   assert.match(result, /结果处理失败/)
   assert.doesNotMatch(result, /宿主会话检索抛错/)
   assert.match(result, /fallback-hit/)
@@ -489,20 +489,36 @@ test('normal head-budget truncation is visible and is not recorded as an unexpec
   assert.equal(observation.failedFrames, 0)
 })
 
-test('scope=all preserves empty fallback explanation without fabricating a sessions hit section', async () => {
+test('scope=all and memory never implicitly query host sessions; legacy host path still records truthful fallback once', async () => {
+  // ★2026-12-25 P0 分层止血判据更新（用户拍板 1B · 判据过期非产品缺陷）：
+  //   旧断言要求 scope=all 隐式调用 searchSessionHistory 并输出「历史 DSH 会话检索说明」。
+  //   新契约（路线 B）：默认记忆检索（memory/all）绝不碰宿主会话索引，避免坏档导致默认查记忆恒报降级；
+  //   原文检索改由显式 scope='sessions'（插件宽容原话引擎）承担。
+  //   此处保留旧宿主降级台账断言作为对照反证（显式 legacyHostSessionSearch 调用仍如实报告且只记 1 次）。
   const { home, host } = await harness()
   session(home, 'no-hit', 'unrelated')
+  let hostCalls = 0
+  host._sessionQuery = { searchSessions: async () => { hostCalls++; throw secretError() } }
   Object.assign(host, {
     listDailyLogs: async () => [], listReflections: async () => [],
     external: { search: async () => [] }, searchHandoffCorpus: async () => [],
+    discoverWorkspaces: async () => [],
   })
-  host._sessionQuery = brokenQuery()
-  const result = await host.recall('needle', 8, undefined, 'all')
-  assert.match(result, /历史 DSH 会话检索说明/)
-  assert.doesNotMatch(result, /历史 DSH 会话命中/)
-  assert.match(result, /非全量/)
+  const allRes = await host.recall('needle', 8, undefined, 'all', { format: 'l0' })
+  assert.doesNotMatch(allRes, /历史 DSH 会话检索说明|历史 DSH 会话命中/)
+  assert.equal(hostCalls, 0, 'scope=all 不得调用宿主 searchSessions')
+  assert.equal(host._degradeSink.countOf('session-search'), 0, 'scope=all 不得因宿主会话失败写降级台账')
+  const memRes = await host.recall('needle', 8, undefined, 'memory', { format: 'l0' })
+  assert.doesNotMatch(memRes, /历史 DSH 会话检索说明|历史 DSH 会话命中/)
+  assert.equal(hostCalls, 0, 'scope=memory 不得调用宿主 searchSessions')
+  assert.equal(host._degradeSink.countOf('session-search'), 0)
+  // 对照反证：显式走旧宿主诊断链时，仍然如实报告降级、不伪造命中、脱敏且只记一次
+  const legacy = await host.searchSessionHistory('needle', 8)
+  assert.equal(hostCalls, 1)
+  assert.equal(legacy.length, 0)
+  assert.match(legacy.diagnostic || '', /兜底口径/)
   assert.equal(host._degradeSink.countOf('session-search'), 1)
-  absentSecrets(result)
+  absentSecrets(allRes); absentSecrets(memRes); absentSecrets(legacy.diagnostic || '')
 })
 
 

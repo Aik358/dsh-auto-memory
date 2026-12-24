@@ -88,18 +88,19 @@ async function probe() {
   engine.recentLogTails = async () => []
   const agent = { session: { id: 'fixture-session', header: { cwd: root } } }
 
-  const l0 = await engine.recall('FIX_DEDUP_UNIQUE', 12, agent, 'all', { format: 'l0' })
+  // legacyRecallPipeline: 本套件 MUT-dedupe-removed 专测 index.js 旧链 seenR4Chunks 关系式；新统一 R4 管线由 smoke-test-recall-unified-e2e.mjs 覆盖
+  const l0 = await engine.recall('FIX_DEDUP_UNIQUE', 12, agent, 'all', { format: 'l0', legacyRecallPipeline: true })
   check(count(l0, 'FIX_DEDUP_UNIQUE') === 1, 'scope=all L0 same section occurs once')
   check(l0.includes('ledger-doc:'), 'L0 keeps stable chunk identity')
-  const full = await engine.recall('FIX_DEDUP_UNIQUE', 12, agent, 'all', { format: 'full' })
+  const full = await engine.recall('FIX_DEDUP_UNIQUE', 12, agent, 'all', { format: 'full', legacyRecallPipeline: true })
   check(count(full, 'FIX_DEDUP_UNIQUE') === 1, 'scope=all full same section occurs once :: ' + full)
-  const sections = await engine.recall('FIX_DEDUP_UNIQUE FIX_SECOND_SECTION', 12, agent, 'all', { format: 'l0' })
+  const sections = await engine.recall('FIX_DEDUP_UNIQUE FIX_SECOND_SECTION', 12, agent, 'all', { format: 'l0', legacyRecallPipeline: true })
   check(count(sections, 'FIX_DEDUP_UNIQUE') === 1 && count(sections, 'FIX_SECOND_SECTION') === 1, 'distinct sections are not deduplicated away')
-  const legacy = await engine.recall('LEGACY_CONTROL', 12, agent, 'all', { format: 'full' })
+  const legacy = await engine.recall('LEGACY_CONTROL', 12, agent, 'all', { format: 'full', legacyRecallPipeline: true })
   check(count(legacy, 'LEGACY_CONTROL') === 1, 'legacy control remains single')
   const selected = await engine.readLedgerDocForPre(fixture.handoffDir)
   check(selected.ok && selected.chunks.length > 1, 'current document and sections available')
-  const expanded = await engine.recall(selected.chunks[0].chunkId, 12, agent, 'all')
+  const expanded = await engine.recall(selected.chunks[0].chunkId, 12, agent, 'all', { legacyRecallPipeline: true })
   check(expanded.includes(selected.chunks[0].text) && expanded.includes(selected.document.revision), 'chunk expansion keeps current text and revision')
 
   const api = '/api/dsh-auto-memory/'
