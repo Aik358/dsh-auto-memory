@@ -9,7 +9,12 @@ body>.msg:not(:empty){
 }
 body>.msg button{color:var(--blue);background:var(--paper);border-color:var(--line);font-size:13px;padding:4px 10px}
 body.drawer>.msg:not(:empty){visibility:hidden}
-body:not(.overlay):not(.focus) .shell{grid-template-columns:clamp(138px,13vw,166px) minmax(0,1fr)}
+body:not(.overlay):not(.focus) .shell{grid-template-columns:var(--rail-width,190px) minmax(0,1fr)}
+body.floating.overlay.drawer aside,body.overlay.drawer aside{width:min(var(--rail-width,190px),94vw);min-width:0;padding-inline:8px}
+body.floating.overlay.drawer aside{left:max(12px,calc(var(--brand-edge) + 58px - var(--rail-width)))}
+body.overlay.drawer aside nav button{padding-inline:8px;gap:8px;font-size:14px}
+body.overlay.drawer aside .navPrefs{padding-block:4px}
+body.overlay.drawer aside nav{overflow-y:auto;min-height:0}
 body:not(.overlay) aside{padding:14px 8px;gap:10px;min-height:0}
 body:not(.overlay) aside nav button{justify-content:flex-start;width:100%;gap:9px;font-size:14px;min-height:36px;padding:9px 10px;white-space:nowrap}
 body:not(.overlay) aside nav{display:flex;flex-direction:column;gap:4px}

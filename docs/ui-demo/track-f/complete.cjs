@@ -36,7 +36,7 @@ module.exports=function complete({src,read,sub,range,data}){
  range("tool('find', '查找功能', 'search')","const nav = (keys) =>", `btn('moreTools','•••','','bare moreTools','title="更多操作与设置" aria-label="更多操作" aria-expanded="false"');`)
  sub("menu.title = open ? '收起导航' : '展开导航';", "menu.title = open ? '收起导航' : '导航与功能搜索（/）';")
  sub("if(completeAction(a,k)","if(a==='moreTools'){showMore();return true}if(completeAction(a,k)")
- sub("if (document.body.matches('.floating.drawer') && !e.target.closest('aside,dialog,[data-a=menu]'))","if (document.body.matches('.floating.drawer') && !e.target.closest('aside,dialog,[data-a=menu],[data-a=pin]'))")
+
 
  sub("(page === 'home' ? btn('customize', '自定义显示', 'advanced', 'bare') : '') +","")
  sub("h.insertAdjacentHTML('beforeend',btn('actions','•••','','bare','aria-label=\"更多操作\"'))","")

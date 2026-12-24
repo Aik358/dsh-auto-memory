@@ -4,7 +4,7 @@ function registerTools(){
  catalog.push(['开发者工具',Object.entries(devLinks).map(([id,[label,hint]])=>['settings',id,label,'开发者参数 开发者工具 调参 高级设置 '+hint])])
 
  for(const group of catalog)group[1]=group[1].filter(r=>!['packs','board','customize'].includes(r[1]))
- catalog[3][1].unshift(['settings','appearance','外观设置','导航密度 侧栏 图标 紧凑 布局 预设 自定义显示 首页显示 皮肤 主题 插画 赛博朋克 深色'],['settings','allSettings','记忆偏好','全部设置 完整设置 所有设置 详细配置 原版参数 投递时机'])
+ catalog[3][1].unshift(['settings','appearance','外观设置','导航密度 导航宽度 侧栏宽度 固定侧栏 固定导航 取消固定 按需展开 随窗口 浮动 图标 紧凑 布局 预设 自定义显示 首页显示 皮肤 主题 插画 赛博朋克 深色'],['settings','allSettings','记忆偏好','全部设置 完整设置 所有设置 详细配置 原版参数 投递时机'])
 }
 function sortedRows(group,rows,query){
  if(group==='开发者工具'&&!available('developer'))return []

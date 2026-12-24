@@ -15,7 +15,7 @@ const catalog=[
  ['skills','pending','技能审批','观察与审批 待批准'],['skills','activeSkills','已启用技能','已生效 停用'],['team','team','团队协作','成员 分组 分工'],
  ['storage','stats','用量统计','使用情况 空间 统计'],['storage','archive','恢复归档','找回 还原 旧日志 已归档'],['storage','backup','备份与清理','缓存 创建备份 清理缓存'],['storage','transfer','导入与导出','迁移 导出本工作区 预览差异 JSON'],['storage','index','检查索引','重新扫描 修复 stale 诊断']]],
  ['个性偏好',[
- ['settings','packs','功能包与模型','DSH 设置 插件 启用 关闭 本地模型 写入权限'],['home','customize','首页显示','自定义显示 皮肤 赛博朋克 主题'],['home','orderNav','编辑导航','排序 固定 侧栏']]]
+ ['settings','packs','功能包与模型','DSH 设置 插件 启用 关闭 本地模型 写入权限'],['home','customize','首页显示','自定义显示 皮肤 赛博朋克 主题'],['home','orderNav','编辑导航','排序 隐藏 显示 侧栏入口']]]
 ]
 let fromTask=null,day=18,seq=0,skillView='全部',recallView='全部',maintenance='backup',repaired=false,scan=false,imported=false
 const days={17:[{id:'y1',title:'核对笔记来源',time:'16:20'}],19:[{id:'t1',title:'确认阅读布局',time:'10:00'}]}

@@ -5,9 +5,11 @@
   --strip-height:54px;
   --brand-edge:190px;
   --status-height:51px;
-  --strip-start:calc(var(--brand-edge) + 88px);
+  --strip-start:calc(var(--brand-edge) + 6px);
   --strip-end:72px;
  }
+ body.overlay:not(.focus){--strip-start:calc(var(--brand-edge) + 50px)}
+ body[data-rail=standard]:not(.overlay):not(.focus){--brand-edge:var(--rail-width)}
  body:not(.overlay):not([data-rail=icons]) aside{padding-block:8px 0;gap:6px}
  body:not(.overlay):not([data-rail=icons]) aside .navPrefs{min-height:var(--status-height);padding-top:0}
  body[data-rail=standard]:not(.overlay) aside nav{gap:2px}
@@ -28,7 +30,7 @@
   gap:8px;
   z-index:2;
  }
- /* The controls stay put when the rail is unpinned or changes density. */
+ /* A docked rail leaves no empty pin or toggle slots in the title bar. */
  body:not(.focus) #top{padding-left:0}
  body:not(.focus) #top .brand{
   width:var(--brand-edge);padding-left:18px;justify-content:flex-start;

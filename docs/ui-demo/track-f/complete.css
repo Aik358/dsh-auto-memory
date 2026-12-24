@@ -27,7 +27,6 @@ header .exitGraph svg{display:none}
 .packRow button{font-size:14px;padding:6px}
 }
 @media(max-width:425px){body[data-page=library] header .completeLink{display:none}}
-#top .navToggle[aria-expanded=false]+.pinToggle[aria-pressed=false]{display:none}
 #top .moreTools{letter-spacing:2px;width:38px;height:34px;padding:0}
 #top .moreTools[aria-expanded=true]{background:var(--tint);color:var(--blue)}
 .toolsMenu{position:fixed;top:48px;right:14px;display:grid;z-index:12;padding:6px;min-width:174px;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px #17264a22}
@@ -42,7 +41,6 @@ aside.browsing .taskIndex section>div{display:block!important}
 aside.browsing .taskIndex button{width:100%;display:flex;white-space:normal;font-size:14px;padding:7px 8px}
 aside.browsing .taskIndex button span{overflow-wrap:anywhere}
 aside.browsing .taskIndex h3{margin-top:3px}
-.floating.overlay.drawer aside{width:258px}
 .floating.overlay.drawer aside.browsing{height:min(660px,calc(100dvh - 70px))}
 aside nav,aside .taskIndex{min-height:0;overflow:auto;scrollbar-width:thin}
 aside .navPrefs{flex:none}

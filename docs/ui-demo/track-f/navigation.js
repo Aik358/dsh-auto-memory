@@ -1,9 +1,52 @@
-let railMode
+let railMode,railDock='floating'
 const shortViewport=matchMedia('(max-height:619px)')
+const wideViewport=matchMedia('(min-width:1120px)')
+const railFixed=()=>!narrow.matches&&(railDock==='fixed'||railDock==='auto'&&wideViewport.matches)
+const railSizes={
+ standard:{min:172,max:248,normal:190},
+ compact:{min:138,max:200,normal:146},
+ icons:{normal:58}
+}
+const railWidths={}
 function syncRailDensity(){
- document.body.dataset.rail=railMode||(shortViewport.matches?'compact':'standard')
+ const mode=railMode||(shortViewport.matches?'compact':'standard')
+ const size=railSizes[mode],width=railWidths[mode]??size.normal
+ document.body.dataset.rail=mode
+ document.body.style.setProperty('--rail-width',width+'px')
+ const slider=$('#railWidth')
+ if(!slider)return
+ for(const b of root.querySelectorAll('[data-look=rail]'))b.setAttribute('aria-pressed',String(b.value===mode))
+ for(const b of root.querySelectorAll('[data-dock]'))b.setAttribute('aria-pressed',String(b.dataset.dock===railDock))
+ $('#railMeasure').hidden=mode==='icons'
+ $('#dockHint').textContent=narrow.matches?'当前窗口较窄，导航会临时浮动。':({
+  floating:'点击 Auto Memory 旁的图标展开，选好页面后收起。',
+  auto:railFixed()?'当前空间充足，侧栏已固定。窗口变窄时自动收起。':'当前空间有限，导航按需展开。窗口变宽时自动固定。',
+  fixed:'侧栏常驻，标题栏隐藏展开键。窄窗口仍可临时展开。'
+ })[railDock]
+ if(mode!=='icons'){
+  slider.min=size.min;slider.max=size.max;slider.value=width
+  $('#railValue').textContent=width+' px'
+  $('#railReset').disabled=width===size.normal
+ }
+}
+function railControls(){
+ return '<div class="railControls"><div class="dockRow"><b>导航方式</b><div role="group" aria-label="导航方式">'+
+  [['floating','按需展开'],['auto','随窗口'],['fixed','固定侧栏']].map(([id,label])=>'<button type="button" data-dock="'+id+'">'+label+'</button>').join('')+
+  '</div><small id="dockHint"></small></div>'+
+  '<div id="railMeasure"><label for="railWidth">侧栏宽度</label><input type="range" id="railWidth" step="2"><output id="railValue" for="railWidth"></output><button type="button" class="bare" id="railReset">恢复默认</button></div></div>'
+}
+function bindRailControls(){
+ for(const b of root.querySelectorAll('[data-dock]'))b.onclick=()=>{
+  railDock=b.dataset.dock
+  document.body.classList.remove('drawer')
+  shell()
+ }
+ $('#railWidth').oninput=e=>{railWidths[document.body.dataset.rail]=e.target.valueAsNumber;syncRailDensity()}
+ $('#railReset').onclick=()=>{delete railWidths[document.body.dataset.rail];syncRailDensity();$('#railWidth').focus({preventScroll:true})}
+ syncRailDensity()
 }
 shortViewport.addEventListener('change',syncRailDensity)
+wideViewport.addEventListener('change',()=>{if(railDock==='auto')shell()})
 function navSearch(){
  const side=$('aside')
  syncRailDensity()

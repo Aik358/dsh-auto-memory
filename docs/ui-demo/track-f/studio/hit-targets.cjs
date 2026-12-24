@@ -1,5 +1,5 @@
 // Pointer hit testing, including action feedback that can cover unrelated fields.
-const {chromium}=require('playwright-core'),assert=require('node:assert/strict'),path=require('node:path')
+const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 ;(async()=>{
  const browser=await chromium.launch({executablePath:process.env.DSH_BROWSER})
  try{
@@ -39,7 +39,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   if(check.length)errors.push([id,check])
  }
  await p.click('#settings');await act('toggle:developer');await act('apply')
- await act('menu');await act('pin')
+ await require('./set-dock.cjs')(f)
  for(const width of [1366,1536,1280,820,390]){
   await p.setViewportSize({width,height:width===1536?900:width===1280?610:750})
   await p.click('#list')

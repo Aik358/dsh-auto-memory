@@ -12,7 +12,7 @@ const dest=process.env.DEMO_DIR
  if(before)await p.selectOption('#scenario','decline');else await p.click('#scenario [value=decline]')
  await p.click('#memory')
  const f=p.frame({name:'fresh'}),act=a=>f.locator('[data-a="'+a+'"]:visible').first().click()
- await act('menu');await act('pin')
+ if(before){await act('menu');await act('pin')}else await require('./set-dock.cjs')(f)
  for(const [w,h,key] of (before?[[1280,610,'before']]:[[1280,610,'after'],[1600,950,'wide'],[1366,768,'laptop'],[1160,600,'medium'],[580,670,'narrow'],[390,750,'phone'],[1280,610,'pinned']])){
  await p.setViewportSize({width:w,height:h});await p.mouse.move(2,2);await p.waitForTimeout(130)
  const data=await f.evaluate(()=>{
@@ -26,7 +26,7 @@ const dest=process.env.DEMO_DIR
  if(!before){
  const shot=async key=>{await p.waitForTimeout(310);await p.screenshot({path:path.join(dest,key+'.png')})}
  for(const mode of ['fixed','floating']){
- if(mode==='floating'){await act('pin');await act('menu');await shot('drawer')}
+ if(mode==='floating'){await require('./set-dock.cjs')(f,'floating');await act('menu');await shot('drawer')}
  assert.equal(await f.locator('aside input,aside .navModes').count(),0)
  const tops=await f.locator('.navPrefs button').evaluateAll(bs=>bs.map(b=>b.getBoundingClientRect().top))
  assert.equal(tops.length,2);assert.equal(tops[0],tops[1])

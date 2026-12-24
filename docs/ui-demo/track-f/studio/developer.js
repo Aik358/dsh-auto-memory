@@ -67,13 +67,14 @@ function appearancePage(){
  const themes=[['light','浅色','明亮蓝白','paletteLight'],['dark','深色','低亮度阅读','paletteDark'],['cyber','赛博朋克','深蓝与霓虹青','paletteCyber']]
  const cards=['graph','calendar','recall','skills','team','storage'].filter(available)
  const daily='<h2>日常首页内容</h2><p class="deskHint" id="dailyHint">'+(isReduced()?'正在精简显示。调整首页内容将退出精简显示。':'隐藏后仍可从全部功能进入。')+'</p><div class="cardChoices">'+cards.map(k=>'<button data-visible="'+k+'" aria-pressed="'+!hidden.has(k)+'">'+names[k]+'</button>').join('')+'</div>'
- root.innerHTML='<div class="appearance">'+(available('developer')?'<h2>记忆首页</h2>'+homeChoices():'')+'<h2>侧栏与列表密度</h2>'+choices('rail',rail,railMode||document.body.dataset.rail)+
+ root.innerHTML='<div class="appearance">'+(available('developer')?'<h2>记忆首页</h2>'+homeChoices():'')+'<h2>导航与列表</h2>'+choices('rail',rail,railMode||document.body.dataset.rail)+railControls()+
  (available('developer')?'<h2>专业布局</h2>'+choices('desk',layouts,deskMode)+
  '<div class="lookActions">'+(layoutPack?'<button id="layoutEdit">编辑布局</button>':'')+btn('developer','查看工作台 →','','bare')+'</div>':'')+
  '<h2>记忆页主题</h2>'+choices('theme',themes,palette)+
  (developerHome?'':daily+'<h2>接续卡片插画</h2><div class="cardChoices"><button data-art="off" aria-pressed="'+!theme.contains('ridgeArt')+'">无插画</button><button data-art="on" aria-pressed="'+theme.contains('ridgeArt')+'">远山</button></div>')+
  '<p class="deskHint">选中即生效，仅保留到本次演示结束。</p></div>'
  bindHomeChoices(root,true)
+ bindRailControls()
  for(const b of root.querySelectorAll('[data-visible]'))b.onclick=()=>{
   const k=b.dataset.visible
   if(isReduced()){
@@ -88,7 +89,7 @@ function appearancePage(){
   for(const c of b.parentElement.children)c.setAttribute('aria-pressed',String(c===b))
  }
  for(const b of root.querySelectorAll('[data-look]'))b.onclick=()=>{
-  if(b.dataset.look==='rail'){railMode=b.value;document.body.dataset.rail=railMode}
+  if(b.dataset.look==='rail'){railMode=b.value;syncRailDensity()}
   else if(b.dataset.look==='theme'){theme.toggle('dark',b.value==='dark');theme.toggle('cyber',b.value==='cyber')}
   else deskMode=b.value
   for(const option of b.parentElement.children)option.setAttribute('aria-pressed',String(option===b))

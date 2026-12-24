@@ -10,7 +10,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  await p.click('#memory')
  const f=p.frame({name:'fresh'}),act=a=>f.locator('[data-a="'+a+'"]:visible').first().click()
  await p.click('#settings');await act('toggle:developer');await act('apply')
- await act('menu');await act('pin')
+ await require('./set-dock.cjs')(f)
  await act('developer')
  const shot=async k=>{await p.waitForTimeout(260);await p.screenshot({path:path.join(process.env.DEMO_DIR,k+'.png')})}
  const appearance=async()=>{await act('moreTools');await act('appearance')}

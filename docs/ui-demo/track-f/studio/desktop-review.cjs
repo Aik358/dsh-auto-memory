@@ -61,7 +61,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  await f.click('.homePrompt [data-home=dev]');await act('apply');await shot('developer')
  for(const id of ['dev','devBudget','devRetention','devSkill','devHandoff','devSearch','devCadence','devJobs','devConnection','devSync']){await route(id);await shot(id)}
  for(const id of ['snapshot','external','activeSkills','daily','reviews','prefs','project']){await route(id);await shot(id)}
- await act('menu');await act('pin');await shot('pinned')
+ await require('./set-dock.cjs')(f);await act('library');await shot('pinned')
  assert.deepEqual(errors,[])
  console.log('PASS desktop views',n)
  }finally{await browser.close()}
