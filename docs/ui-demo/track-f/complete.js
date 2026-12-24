@@ -1,14 +1,27 @@
 window.demoConfig={emit:'canary-explicit'}
 const devLinks=Object.fromEntries(advancedTasks.flatMap(([,rows])=>rows.map(([key,title,hint])=>[key,[title,hint]])))
 function registerTools(){
- catalog.push(['开发者工具',Object.entries(devLinks).map(([id,[label,hint]])=>['settings',id,label,'开发者参数 开发者工具 调参 高级设置 '+hint])])
+ catalog.push(['开发者工具',[
+  ['developer','developer','开发者工作台','开发者工具 运行详情 性能监控 调参 高级设置 开发者参数'],
+  ...Object.entries(devLinks).map(([id,[label,hint]])=>['settings',id,label,'开发者参数 开发者工具 调参 高级设置 '+hint])
+ ]])
 
  for(const group of catalog)group[1]=group[1].filter(r=>!['packs','board','customize'].includes(r[1]))
  catalog[3][1].unshift(['settings','appearance','外观设置','导航密度 导航宽度 侧栏宽度 固定侧栏 固定导航 取消固定 按需展开 随窗口 浮动 图标 紧凑 布局 预设 自定义显示 首页显示 皮肤 主题 插画 赛博朋克 深色'],['settings','allSettings','记忆偏好','全部设置 完整设置 所有设置 详细配置 原版参数 投递时机'])
 }
 function sortedRows(group,rows,query){
- if(group==='开发者工具'&&!available('developer'))return []
- const entries=rows.filter(r=>available(r[0])&&(!devLinks[r[1]]||canUseTask(r[1])))
+ const entries=[],locked=new Set()
+ for(const row of rows){
+  const [key,id]=row
+  if(!available(key)){
+   if(locked.has(key)||!packOrder.includes(key))continue
+   locked.add(key)
+   // One searchable package tile covers all its actions. Never expose raw
+   // field names or render the professional forms until they are enabled.
+   const aliases=rows.filter(r=>r[0]===key).map(r=>r.slice(2).join(' ')).join(' ')
+   entries.push([key,key,packTitle(key),'未启用 功能包 开启 '+aliases+' '+descriptions[key]])
+  }else if(!devLinks[id]||canUseTask(id))entries.push(row)
+ }
  if(query&&['个性偏好','开发者工具'].includes(group)){
   const professional=group==='开发者工具'
   if(!professional)for(const task of Object.values(settingsTasks)){
@@ -42,6 +55,7 @@ function settingDestination(id){
  }
  if(id.startsWith('group_'))return '记忆偏好'
  if(id==='allSettings')return '查找、记录和共享方式'
+ if(id==='developer')return '运行详情与性能监控'
  return devLinks[id]?.[1]
 }
 function summaryFor(k){

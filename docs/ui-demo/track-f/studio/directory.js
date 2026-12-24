@@ -124,9 +124,11 @@ function showDirectory(resume){
   namesButton.disabled=!!field.value
   area.innerHTML=catalog.map(([name],i)=>results[i]||i===2?'<section data-section="'+i+'"><h3>'+name+'</h3><div>'+results[i]+'</div></section>':'').join('')
   area.querySelectorAll('button').forEach(b=>{
+   const [action,id]=b.dataset.a.split(':')
    const name=b.querySelector('b').textContent
-   b.title=name+' · '+b.querySelector('em').textContent;b.setAttribute('aria-label',b.title)
-   const path=taskGlyphs[b.dataset.a.slice(6)]
+   const hint=action==='enablePack'?' · 未启用，前往 DSH 设置中的功能包':''
+   b.title=name+' · '+b.querySelector('em').textContent+hint;b.setAttribute('aria-label',b.title)
+   const path=action==='route'&&taskGlyphs[id]
    if(path)b.querySelector('svg').innerHTML='<path d="'+path+'"/>'
   })
   const group=area.querySelector('[data-section="2"]')
@@ -145,14 +147,24 @@ function showDirectory(resume){
  field.oninput=draw
  el.onkeydown=e=>{
   if(e.isComposing)return
-  if(e.target===field&&e.key==='Enter'){e.preventDefault();area.querySelector('button:enabled')?.click()}
+  if(e.target===field&&e.key==='Enter'){
+   e.preventDefault()
+   const first=area.querySelector('button:enabled')
+   if(first?.dataset.a.startsWith('route:'))first.click()
+   else first?.focus()
+  }
   if(e.key==='/'&&e.target!==field){e.preventDefault();field.focus()}
   e.stopPropagation()
  }
  area.onclick=e=>{
   const b=e.target.closest('button');if(!b||b.disabled)return
   e.stopPropagation()
-  const id=b.dataset.a.slice(6)
+  const [action,id]=b.dataset.a.split(':')
+  if(action==='enablePack'){
+   if(packOrder.includes(id)&&!available(id))settings(id)
+   return
+  }
+  if(action!=='route')return
   if(id==='orderNav')return orderNav()
   if(!canLeaveEditor()||inSettings()&&!canLeave())return
   const settingsRoute=inSettings()?prefRoute:null
@@ -165,9 +177,11 @@ function showDirectory(resume){
  }
  if(resume){preferText=resume.text;field.value=resume.query}
  draw()
- const last=resume&&Array.from(area.querySelectorAll('button:enabled')).find(b=>b.dataset.a==='route:'+resume.id)
- ;(last||field).focus({preventScroll:true})
+ const last=resume&&Array.from(area.querySelectorAll('button:enabled')).find(b=>
+  resume.pack?b.dataset.pack===resume.pack:b.dataset.a==='route:'+resume.id)
  if(resume)area.scrollTop=resume.scroll
+ ;(last||field).focus({preventScroll:true})
+ if(last&&resume.pack)last.scrollIntoView({block:'nearest'})
 }
 const taskGlyphs={
  devBudget:'M3 17a9 9 0 1 1 18 0H3zm9-3 5-5M6 12h1m5-5v1',

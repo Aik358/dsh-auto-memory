@@ -25,8 +25,9 @@ function matchesFor(value){
  const query=value.toLowerCase().replace(/[？?\s]/g,'')
  const terms=[query,query.replace(/我想|我要|帮我|一下|哪里|在哪|怎么|如何|查找|^查|^找|^看|的/g,'')].filter(Boolean)
  return catalog.map(([,rows])=>rows.filter(([key,id,label,words])=>!query||terms.some(t=>(label+' '+words+' '+(names[key]||'')).toLowerCase().replace(/\s/g,'').includes(t))).map(([key,id,label])=>{
- const desc=settingDestination(id)||(key==='settings'&&id!=='packs'?(id==='appearance'?'主题、布局与导航密度':'记忆偏好'):'')||(available(key)?(names[key]||(key==='board'?'DSH 页签':'DSH 设置')):'未启用 · 前往设置')
- return btn('route:'+id,'<span><b>'+label+'</b><em>'+desc+'</em></span>',key==='settings'?'advanced':key==='board'?'note':key,'bare')
+ if(!available(key))return packageTile(key)
+ const desc=settingDestination(id)||(key==='settings'?(id==='appearance'?'主题、布局与导航密度':'记忆偏好'):names[key])
+ return btn('route:'+id,'<span><b>'+label+'</b><em>'+desc+'</em></span>',key==='settings'?'advanced':key==='board'?'note':key,'bare',key in packs?'data-pack="'+key+'"':'')
  }).join(''))
 }
 const toolsRow=html=>'<div class="taskBar">'+html+'</div>'

@@ -1,39 +1,36 @@
 # Auto Memory 3.5 · F 线白板反馈与记忆工作台原型
 
-**优先下载 [F-full.html](F-full.html)**，双击即可离线运行。群分享包中的同一文件名为 Auto-Memory-Full.html。右上角切换 3.4.10 与新版，左下角对照小工作台与记忆收件箱。DSH 外框为模拟界面，仅使用示例数据。
+**[打开 V1.1 离线原型文件](F-full.html)**，在 GitHub 文件页下载原始文件，用桌面浏览器打开。右上角可切换 3.4.10 与新版，左下角可对照小工作台和记忆助手。[V1 冻结版](https://github.com/HY-pt/dsh-auto-memory/raw/e3e1ea83c15c51477e442f2cb97b0ce2a9c4f845/docs/ui-demo/track-f/F-full.html) 仍可单独下载。
 
-[功能对照与试用任务](WALKTHROUGH.md) · [设计语言逐项验收](DESIGN-REVIEW.md)
+这是模拟的 DSH 桌面环境。数据仅保留在本次演示中，刷新后重置。原型不读写本机记忆，不调用模型，尚未在真实宿主中联调。
 
-## 当前整合版
+## V1.1 试用路径
 
-- 点击 Auto Memory 返回工作总览。旁边的导航图标同时提供常用页面、全部功能与搜索，按 / 直接查找。桌面端展开后就近固定或解除。右上角「•••」收纳当前页操作、明暗切换和 DSH 设置。
-- 首次启用五个演示功能包，共九个导航页面。总览的精简显示只改变入口和首页，功能仍可搜索。启停功能包请到 DSH 设置。
-- 在记忆关系中点击节点切换中心，点连线标签查看依据与两端笔记，Esc 逐级返回。关联为预设样例。白板反馈、设置和示例数据随整页刷新重置。
-- 30 个常用任务可查找。为保留复杂度，完整操作与全部设置复用 3.4.10 的 React 界面，包含 10 个业务模块、12 个设置分区与 121 条字段搜索映射。部分控件按配置条件出现，部分动作仅展示界面。简化页与完整操作的状态未完全同步。无真实业务写入、模型调用或真实宿主验证。
+1. **从目录直接编辑导航。** 在「记忆」里展开导航，打开「全部功能」，搜索「日志」。再次展开导航并点「编辑」，可直接保存或取消，返回原来的搜索结果。在任务中暂时打开目录，返回时保留草稿。按 Esc 逐层返回。
+2. **把空间留给正文。** 从记忆页右上角「••• → 外观设置」选择按需展开、随窗口或固定侧栏。标准显示名称和说明，紧凑只显示名称和图标，两者分别记住宽度。仅图标使用固定窄栏。固定时收起标题栏的导航按钮，窄窗口临时改为浮动。
+3. **通过任务查找功能包。** 在 DSH 设置停用日程管理，回到记忆页按 `/` 搜索「添加日程」。灰卡会定位到对应开关，手动启用并保存后返回搜索结果，可直接添加日程或撤销。未启用的功能包不占常用导航和首页。标有「未接入」的模块无法操作，在用户视图隐藏。
+4. **对照两种首页。** 在「全部功能」找「开发者工具」，启用时可保留日常总览，也可换成开发者工作台。工作台显示运行状态，调参另有入口。六个演示功能包全部开启后，目录提供 38 个直接入口。
 
-![新版工作总览](review/home.png)
+### 构建与检查
 
-![导航与搜索共用一个浮层](review/nav.png)
-
-![点击阅读布局后以该节点为中心](review/layout.png)
-
-### 复现与检查
-
-在当前目录使用 Node 24，准备公开发行包 `@a9i5k4/dsh-auto-memory@3.4.10` 的解压目录、含 React 与 React DOM 18.3.1 的 node_modules。使用绝对路径。构建会生成两个中间文件 F-suite.html 和 F-focus.html，只需分发 F-full.html。最终 HTML 内附原包和 React 许可。
+在本目录使用 Node 24，已有的 `F-suite.html` 用于旧版对照。将公开发行包 `@a9i5k4/dsh-auto-memory@3.4.10` 解压后，把包含 `package.json` 的目录作为参数传入。构建生成中间文件 `F-focus.html`，只需分发 `F-full.html`。
 
 ```sh
-node bundle.cjs --check
-node suite.cjs /path/to/package /path/to/node_modules
 node full-build.cjs /path/to/package
 ```
 
-测试需可解析 playwright-core，并通过 DSH_BROWSER 指定 Edge 或 Chromium 可执行文件。截图写入运行命令的目录，建议从临时目录传入脚本和产物的绝对路径。三组测试均在 Windows 的 Edge 离线环境通过。
+浏览器测试需能加载 `playwright-core`，将 `DSH_BROWSER` 设为 Edge 或 Chromium 可执行文件路径，将 `DEMO_DIR` 指向已有的临时截图目录。在当前目录执行下列脚本，检查面板切换、控件命中、导航布局、功能包状态和完整入口。导航组合测试会在 45 种布局中分别走一遍保存和取消。
 
 ```sh
-node verify-full.cjs F-full.html
-node verify-complete.cjs F-full.html
-node verify-neighborhood.cjs F-full.html
+node studio/panel-switching.cjs
+node studio/hit-targets.cjs
+node studio/rails.cjs
+node studio/navigation-layouts.cjs
+node studio/package-directory.cjs
+node studio/verify.cjs
 ```
+
+[早期功能对照与试用任务](WALKTHROUGH.md) · [设计语言逐项验收](DESIGN-REVIEW.md)
 
 ## 历史单页原型与方案对照
 

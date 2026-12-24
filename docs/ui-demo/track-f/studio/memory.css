@@ -8,7 +8,8 @@ body>.msg:not(:empty){
  border-radius:0;border-top:1px solid var(--line);background:var(--light);color:var(--text)
 }
 body>.msg button{color:var(--blue);background:var(--paper);border-color:var(--line);font-size:13px;padding:4px 10px}
-body.drawer>.msg:not(:empty){visibility:hidden}
+/* Keep the notice's footprint while a modal pauses it, even at the end of a scrolled list. */
+body.drawer>.msg:not(:empty),body>dialog[open]~.msg:not(:empty){display:flex;visibility:hidden}
 body:not(.overlay):not(.focus) .shell{grid-template-columns:var(--rail-width,190px) minmax(0,1fr)}
 body.floating.overlay.drawer aside,body.overlay.drawer aside{width:min(var(--rail-width,190px),94vw);min-width:0;padding-inline:8px}
 body.floating.overlay.drawer aside{left:max(12px,calc(var(--brand-edge) + 58px - var(--rail-width)))}
@@ -96,10 +97,22 @@ body[data-page=home] main{container-type:inline-size}
 .dirResults button.bare:hover,.dirResults button.bare:focus-visible{border-color:var(--blue);background:var(--tint)}
 .dirResults svg{color:var(--blue);width:20px;height:20px;flex:none}
 .dirResults em{font-style:normal;font-size:12px;color:var(--sub);display:block;margin-top:3px}
+.dirResults button.lockedPack{
+ color:var(--sub);background:color-mix(in srgb,var(--sub) 7%,var(--paper));
+ border:1px dashed color-mix(in srgb,var(--sub) 40%,var(--paper))
+}
+.dirResults .lockedPack svg{color:inherit}
+.dirResults .lockedPack em{display:none}
+.dirResults .lockedPack small{display:block;margin-top:3px;font-size:12px;font-weight:500}
+.dirResults .offlineTile em{display:block}
+.dirResults .lockedPack:is(:hover,:focus-visible) small{color:var(--blue)}
 .dirResults span{overflow-wrap:anywhere}.dirResults b{font-weight:550}
 #dirNames{display:none}
 @media(max-width:850px){.dirResults section>div{grid-template-columns:repeat(auto-fill,minmax(114px,1fr))}.dirResults em{display:none}.dirResults button.bare{min-height:48px;font-size:13px;gap:6px;padding:6px}.dirTop input{margin:0}}
-@media(max-width:520px){#dirNames{display:inline-flex;margin-left:auto}.dirTop input{order:4;flex-basis:100%}.dirResults.compact section>div{grid-template-columns:repeat(auto-fill,minmax(47px,1fr))}.dirResults.compact button.bare{justify-content:center}.dirResults.compact span{display:none}.dirTop{padding:10px 0}.dirResults h3{margin:10px 0 6px}.dirResults.compact svg{width:22px;height:22px}}
+@media(max-width:520px){#dirNames{display:inline-flex;margin-left:auto}.dirTop input{order:4;flex-basis:100%}.dirResults.compact section>div{grid-template-columns:repeat(auto-fill,minmax(47px,1fr))}.dirResults.compact button.bare{justify-content:center}.dirResults.compact span{display:none}.dirTop{padding:10px 0}.dirResults h3{margin:10px 0 6px}.dirResults.compact svg{width:22px;height:22px}
+ .dirResults.compact button:is(.lockedPack,.offlineTile){grid-column:span 2;flex-direction:column;gap:2px}
+ .dirResults.compact :is(.lockedPack,.offlineTile) span{display:block;font-size:12px;text-align:center}
+ .dirResults.compact :is(.lockedPack small,.offlineTile em){font-size:11px;margin:0}}
 
 body aside .navPrefs{display:grid;grid-template-columns:1.55fr 1fr;gap:2px;margin-top:auto}
 body aside .navPrefs button.bare{justify-content:center;min-height:36px;padding:5px 0;white-space:nowrap;font-size:13px}

@@ -66,6 +66,7 @@ const isReduced=()=>reducedView&&!developerHome
 let overviewScroll=0
 main.addEventListener('scroll',()=>{if(page==='home'&&!activePanel())overviewScroll=main.scrollTop})
 function pageTitle(){
+ if(page==='home'&&directoryVisit?.id==='developer')return '<div class="pagePath grow">'+btn('directoryBack','全部功能','','bare')+'<span>›</span><h1>'+names.home+'</h1></div>'
  if(page==='home')return '<h1 class="grow">'+names.home+'</h1>'
  return '<div class="pagePath grow" role="navigation" aria-label="页面路径">'+
  (page==='graph'&&!directoryVisit?btn('return',names[originReading?.page||graphOrigin]||names.home,'','bare exitGraph','title="返回来源页面"'):btn('pathHome',names.home,'','bare','title="返回工作总览"' ))+directoryCrumb()+

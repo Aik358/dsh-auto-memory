@@ -102,12 +102,15 @@ const dest=process.env.DEMO_DIR||__dirname, target=process.argv[2]||'F-full.html
  await dir();await f.fill('#dirQuery','冷却');await act('route:dev');await f.waitForSelector('.devFields')
  await p.waitForTimeout(450);await shot('dev');await act('pathHome')
  console.log('PASS board, feedback, mail, viewport, graph, directory, settings')
- const targets={appearance:'appearance',browse:'library',daily:'library',prefs:'library',project:'library',reviews:'library',graph:'graph',recall:'recall',append:'library',reflect:'library',conflict:'library',summary:'home',handoff:'handoff',snapshot:'handoff',external:'handoff',calendar:'calendar',newEvent:'calendar',pending:'skills',activeSkills:'skills',team:'team',stats:'storage',archive:'storage',backup:'storage',transfer:'storage',index:'storage',allSettings:'preferences',orderNav:'origin',dev:'tuning',devBudget:'tuning',devRetention:'tuning',devSkill:'tuning',devHandoff:'tuning'}
+ const targets={appearance:'appearance',browse:'library',daily:'library',prefs:'library',project:'library',reviews:'library',graph:'graph',recall:'recall',append:'library',reflect:'library',conflict:'library',summary:'home',handoff:'handoff',snapshot:'handoff',external:'handoff',calendar:'calendar',newEvent:'calendar',pending:'skills',activeSkills:'skills',team:'team',stats:'storage',archive:'storage',backup:'storage',transfer:'storage',index:'storage',allSettings:'preferences',orderNav:'origin',developer:'developer',dev:'tuning',devBudget:'tuning',devRetention:'tuning',devSkill:'tuning',devHandoff:'tuning'}
  for(const key of ['devSearch','devCadence','devJobs','devConnection','devSync'])targets[key]='tuning'
  for(const [key,page] of Object.entries(targets)){
  await dir();assert.equal(await f.locator('.dirResults button:enabled').count(),Object.keys(targets).length)
  await act('route:'+key)
- if(key.startsWith('dev')){
+ if(key==='developer'){
+  assert(await f.isVisible('.tuneLink'))
+  assert.equal(await f.locator('.nativeBody,dialog[open]').count(),0)
+ }else if(page==='tuning'){
   assert.equal(await f.getAttribute('.nativeBody','data-section'),key)
   assert(await f.isVisible('.devRow'))
   assert.equal(await f.locator('.nativeBody select,.nativeBody iframe').count(),0)
