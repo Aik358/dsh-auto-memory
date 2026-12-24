@@ -93,14 +93,6 @@ main #directoryPage{position:static;height:100%;min-height:0;overflow:visible}
 main #directoryPage .dirBody{height:100%;padding:0;display:grid;grid-template-rows:auto minmax(0,1fr)}
 .dirResults{overflow:auto;scrollbar-gutter:stable;padding:0 4px 16px}
 .dirResults button{scroll-margin-block:6px}
-body[data-rail=standard] aside nav button .navHint{display:block!important;font-size:12px}
-body[data-rail=standard] aside nav button{padding:8px 9px;min-height:54px;text-align:left}
-body:not([data-rail=standard]) aside .navHint,body:not([data-rail=icons]) aside .navPrefs svg{display:none!important}
-body[data-rail=icons] aside{width:58px!important;min-width:0!important;padding:6px!important}
-body[data-rail=icons] aside button span{display:none}
-body[data-rail=icons] aside nav button,body[data-rail=icons] aside .navPrefs button{justify-content:center;padding:6px;width:100%;min-width:0}
-body[data-rail=icons] aside .navPrefs{grid-template-columns:1fr}
-body[data-rail=icons] aside svg{width:19px;height:19px}
 body[data-page=preferences] main{display:flex;flex-direction:column}
 body[data-page=preferences] main .body,.body .fullPanel{display:flex;flex-direction:column;min-height:0;flex:1}
 .body .fullPanel #suiteSection{flex:1;width:100%;min-height:170px;border:0;border-radius:12px;background:var(--paper)}

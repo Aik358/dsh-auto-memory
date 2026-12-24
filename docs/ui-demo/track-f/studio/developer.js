@@ -59,7 +59,7 @@ function appearancePage(){
  const choices=(group,list,current)=>'<div class="lookChoices">'+list.map(([value,label,hint,style])=>
   '<button data-look="'+group+'" value="'+value+'" aria-pressed="'+(current===value)+'"><span class="lookPreview '+style+'" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>'+label+'</b><small>'+hint+'</small></button>'
  ).join('')+'</div>'
- const rail=[['standard','标准','名称和用途说明','sampleStandard'],['compact','紧凑','侧栏保留名称，笔记与功能包列表更紧凑','sampleCompact'],['icons','仅图标','留出更多阅读空间','sampleIcons']]
+ const rail=[['standard','标准','名称和用途说明','sampleStandard'],['compact','紧凑','侧栏保留名称，笔记与功能包列表更紧凑','sampleCompact'],['icons','仅图标','固定时只显示图标，按需展开时使用网格','sampleIcons']]
  const layouts=[['标准专业','标准专业','质量、投递与后台状态',''],['性能监控','性能监控','上下文用量与耗时分布','sampleUsage'],['深度调试','深度调试','优先展示召回追踪','sampleTrace']]
  if(savedDesk&&layoutPack)layouts.push(['我的布局','我的布局',savedDesk.length+' 个自选模块','sampleCustom'])
  const theme=document.documentElement.classList
@@ -89,7 +89,7 @@ function appearancePage(){
   for(const c of b.parentElement.children)c.setAttribute('aria-pressed',String(c===b))
  }
  for(const b of root.querySelectorAll('[data-look]'))b.onclick=()=>{
-  if(b.dataset.look==='rail'){railMode=b.value;syncRailDensity()}
+  if(b.dataset.look==='rail')setRailMode(b.value)
   else if(b.dataset.look==='theme'){theme.toggle('dark',b.value==='dark');theme.toggle('cyber',b.value==='cyber')}
   else deskMode=b.value
   for(const option of b.parentElement.children)option.setAttribute('aria-pressed',String(option===b))

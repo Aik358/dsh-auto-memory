@@ -9,11 +9,7 @@
   --strip-end:72px;
  }
  body.overlay:not(.focus){--strip-start:calc(var(--brand-edge) + 50px)}
- body[data-rail=standard]:not(.overlay):not(.focus){--brand-edge:var(--rail-width)}
- body:not(.overlay):not([data-rail=icons]) aside{padding-block:8px 0;gap:6px}
- body:not(.overlay):not([data-rail=icons]) aside .navPrefs{min-height:var(--status-height);padding-top:0}
- body[data-rail=standard]:not(.overlay) aside nav{gap:2px}
- body[data-rail=standard]:not(.overlay) aside nav button{padding-block:6px;min-height:50px}
+ body:not(.overlay):not(.focus){--brand-edge:max(190px,var(--rail-width))}
  body:not(.focus) main{padding-top:var(--am-gap)}
  body[data-page]:not(.focus) main>header,
  body:not(.focus) #memoryTask>.pagePath{
@@ -30,13 +26,14 @@
   gap:8px;
   z-index:2;
  }
- /* A docked rail leaves no empty pin or toggle slots in the title bar. */
+ /* The fixed rail's chevron fits inside the existing brand strip. */
  body:not(.focus) #top{padding-left:0}
  body:not(.focus) #top .brand{
   width:var(--brand-edge);padding-left:18px;justify-content:flex-start;
   flex:none;margin-right:6px;position:relative
  }
- body[data-rail=standard]:not(.overlay):not(.focus) #top .brand::after{
+ body:not(.overlay):not(.focus) #top .brand{padding:0 5px 0 0;gap:2px}
+ body:not(.overlay):not(.focus) #top .brand::after{
   content:"";position:absolute;right:0;height:22px;border-right:1px solid var(--line)
  }
  body:not(.focus) main>header :is(h1,.pagePath h1),

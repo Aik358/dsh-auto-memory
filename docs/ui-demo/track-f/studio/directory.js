@@ -13,7 +13,7 @@ function dismissFlyouts(){
  syncMenu()
 }
 function focusCaller(prior){
- const target=prior?.getClientRects().length?prior:$('#top [data-a=menu]')||$('#top .brand')
+ const target=prior?.getClientRects().length?prior:$('#top [data-a=menu]')||$('#top [data-a=home]')
  target?.focus({preventScroll:true})
 }
 function mountPanel(el){
@@ -23,12 +23,14 @@ function mountPanel(el){
  closeNoteTools()
  previous?.remove()
  main.append(el)
+ syncRailLocation()
  main.scrollTop=0
  const back=()=>{
   if(!el.isConnected)return
   clearWritePrompt()
   el.remove()
   if(previous)main.append(previous)
+  syncRailLocation()
   for(const [node,top] of offsets)node.scrollTop=top
   main.scrollTop=y
   if(previous?.id==='directoryPage'&&!previous.contains(caller))$('#dirQuery').focus({preventScroll:true})
