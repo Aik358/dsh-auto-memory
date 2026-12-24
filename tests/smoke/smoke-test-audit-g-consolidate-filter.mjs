@@ -175,8 +175,8 @@ console.log('[audit-G-filter] D [USER] 门槛真执行（端到端）')
       header: { id: 'audit-g-agent-session', cwd: path.join(ws, 'proj') },
       surface: { nodes: [0, 1] },
       events: [
-        { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '审计批次 G：自动沉淀要把 [USER] 候选挡住，不能直接写全局用户级记忆，必须先进待确认区等人工确认，这条用户消息本身足够长以通过最小字符门槛校验。' }] } },
-        { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: '已实现解析层确定性过滤与 [USER] 写入门槛，三处裸写改为原子写；验证：过滤纯函数同输入 5 次一致，门槛端到端落待确认区。' }] } } },
+        { type: 'turn/start', data: { turn: 1 } }, { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '审计批次 G：自动沉淀要把 [USER] 候选挡住，不能直接写全局用户级记忆，必须先进待确认区等人工确认，这条用户消息本身足够长以通过最小字符门槛校验。' }] } },
+        { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: '已实现解析层确定性过滤与 [USER] 写入门槛，三处裸写改为原子写；验证：过滤纯函数同输入 5 次一致，门槛端到端落待确认区。' }] } } }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
       ],
     },
   }

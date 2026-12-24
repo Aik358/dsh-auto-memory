@@ -133,8 +133,8 @@ const makeAgent = (id, cwd) => ({
     header: { id: id + '-session', cwd },
     surface: { nodes: [0, 1] },
     events: [
-      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: 'user work for ' + id + ' with a sufficiently detailed implementation task that must be consolidated. This task involves several sub-steps, debugging failures with concrete logs, and final verification notes that should be recorded into today memory log for later reference and reuse' }] } },
-      { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: 'assistant result for ' + id + ' with the completed implementation details and verification summary. The fix was confirmed by tests, the root cause documented, and the follow-up actions recorded so the next session can continue without redoing the investigation' }] } } },
+      { type: 'turn/start', data: { turn: 1 } }, { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: 'user work for ' + id + ' with a sufficiently detailed implementation task that must be consolidated. This task involves several sub-steps, debugging failures with concrete logs, and final verification notes that should be recorded into today memory log for later reference and reuse' }] } },
+      { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: 'assistant result for ' + id + ' with the completed implementation details and verification summary. The fix was confirmed by tests, the root cause documented, and the follow-up actions recorded so the next session can continue without redoing the investigation' }] } } }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
     ],
   },
 })

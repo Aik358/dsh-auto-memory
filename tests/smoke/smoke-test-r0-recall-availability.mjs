@@ -14,7 +14,7 @@
  *   - 把 TTL 改成 0 ⇒ 熔断失效 ⇒ 必红
  */
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -110,24 +110,91 @@ async function run() {
   ok(recallBody.includes('if (sessionLines.diagnostic)'), 'recall displays fallback scope even with zero session hits')
   ok(!/this\._sessionQueryFailAt/.test(recallBody), 'aggregate recall does not report stale state from another request')
 
-  console.log('[R0] 6. 工作区发现缓存复用')
-  ok(/_wsCache && Date\.now\(\) - this\._wsCache\.at < 5 \* 60 \* 1000/.test(recallBody), 'recall 内联与 refresh() 同口径的 5 分钟缓存判定')
-  ok(/this\._wsCache = \{ at: Date\.now\(\), list: cwds \}/.test(recallBody), 'recall 会回填 _wsCache')
-
-  console.log('[R0] 7. 真行为：缓存命中时不再调用 discoverWorkspaces')
+  console.log('[R0] 6. 工作区发现缓存复用（#618：收口到 discoverWorkspaces，集中 5 分钟 TTL + 视图隔离）')
+  ok(/await this\.discoverWorkspaces\(\)/.test(recallBody), '#618：recall 跨工作区段委托给 await this.discoverWorkspaces()')
+  ok(!/this\._wsCache\s*=/.test(recallBody) && !/_wsCache/.test(recallBody), '#618：recall 不再自带 this._wsCache 内联回填/判定（统一收口到 discoverWorkspaces）')
   {
-    const state = { disc: 0, scanned: [] }
-    const ctx = {
-      _wsCache: { at: Date.now(), list: ['D:/other-ws'] },
-      discoverWorkspaces: async () => { state.disc++; return ['D:/other-ws'] },
-      projectDirOf: (cwd) => 'PD::' + cwd,
-      listDailyLogs: async () => [],
+    const prevDshHome = process.env.DSH_HOME
+    const isoHome = path.join('C:/Users/JH Z/AppData/Local/Temp', 'r0-i618-home-' + process.pid + '-' + Date.now())
+    mkdirSync(path.join(isoHome, 'sessions'), { recursive: true })
+    process.env.DSH_HOME = isoHome
+    try {
+      const { MemoryEngine } = await import('../lib/audit-engine.mjs')
+      const engine = new MemoryEngine()
+      let scanCalls = 0
+      const origScan = engine._discoverWorkspacesScan.bind(engine)
+      engine._discoverWorkspacesScan = async () => { scanCalls++; return origScan() }
+      // 用真实最小目录跑一次扫描，再测 TTL 内不新增扫描
+      const r1 = await engine.discoverWorkspaces()
+      eq(scanCalls, 1, '#618 TTL：第一次 discoverWorkspaces() 触发 1 次底层扫描')
+      const r2 = await engine.discoverWorkspaces()
+      eq(scanCalls, 1, '#618 TTL：5 分钟 TTL 内第二次 discoverWorkspaces() 0 次新增扫描')
+      ok(Array.isArray(r1) && Array.isArray(r2) && r1.join('|') === r2.join('|'), '#618 TTL：两次返回内容相同')
+
+      // 返回数组隔离：push / pop 不污染缓存快照
+      r1.push('mutated-entry')
+      r2.pop()
+      const r3 = await engine.discoverWorkspaces()
+      eq(scanCalls, 1, '#618 缓存隔离：读取 TTL 缓存不新增扫描')
+      ok(!r3.includes('mutated-entry') && r3.join('|') === r1.slice(0, -1).join('|'),
+        '#618 缓存隔离：修改调用方拿到的数组（push/pop）不污染共享缓存快照')
+
+      // force=true 触发新扫描
+      const r4 = await engine.discoverWorkspaces({ force: true })
+      eq(scanCalls, 2, '#618 force：discoverWorkspaces({ force: true }) 在无在飞扫描时触发 1 次新扫描')
+      ok(Array.isArray(r4) && r4.join('|') === r3.join('|'), '#618 force：重扫返回一致的列表')
+      void origScan
+
+      // [R0] 7 并发去重：_discoverWorkspacesScan 外包延迟计数，5 并发只扫 1 次
+      console.log('[R0] 7. 真行为：并发去重（in-flight 复用）与 recall 降级提示透传')
+      {
+        const conc = new MemoryEngine()
+        let innerCalls = 0
+        const realScan = conc._discoverWorkspacesScan.bind(conc)
+        conc._discoverWorkspacesScan = async () => {
+          innerCalls++
+          await new Promise((r) => setTimeout(r, 30))
+          return realScan()
+        }
+        const results = await Promise.all([
+          conc.discoverWorkspaces(), conc.discoverWorkspaces(), conc.discoverWorkspaces(),
+          conc.discoverWorkspaces(), conc.discoverWorkspaces(),
+        ])
+        eq(innerCalls, 1, '#618 并发去重：5 个并发 discoverWorkspaces() 底层扫描计数恰好为 1（got=' + innerCalls + '）')
+        ok(results.every((arr) => Array.isArray(arr) && arr.join('|') === results[0].join('|')), '#618 并发去重：5 个调用方拿到一致结果')
+      }
+
+      // recall 在零命中且 discoverWorkspaces 带 discoveryMeta.notice 时仍输出 [降级]
+      {
+        const rec = new MemoryEngine()
+        rec.config.handoffEnabled = false
+        rec.config.ledgerDocEnabled = false
+        rec.resolvePaths = async () => ({
+          ws: isoHome, projectDir: path.join(isoHome, 'mem'), reflectDir: path.join(isoHome, 'mem', 'reflections'),
+          notesPath: path.join(isoHome, 'mem', 'MEMORY.md'), userFile: path.join(isoHome, 'user-MEMORY.md'),
+          logPath: path.join(isoHome, 'log.md'), handoffDir: path.join(isoHome, 'handoff'), planPath: path.join(isoHome, 'handoff', 'PLAN.md'),
+        })
+        rec.searchHandoffCorpus = async () => []
+        rec.listDailyLogs = async () => []
+        rec.listReflections = async () => []
+        rec.searchSessionHistory = async () => []
+        rec.external = { search: async () => [] }
+        const discArr = ['D:/nonexistent-ws-r0']
+        Object.defineProperty(discArr, 'discoveryMeta', {
+          value: { notice: '[降级] 工作区发现覆盖不完整：R0 测试模拟 omitted 提示' }, enumerable: false,
+        })
+        rec.discoverWorkspaces = async () => discArr
+        const outText = await rec.recall('zz-r0-never-match-token-618', 8, undefined, 'all')
+        ok(typeof outText === 'string' && outText.includes('[降级]') && outText.includes('R0 测试模拟 omitted 提示'),
+          '#618 recall 真调用：即使零命中，输出仍包含 discoverWorkspaces 的 [降级] notice')
+      }
+    } catch (eDisc) {
+      ok(false, '#618 R0 工作区缓存/并发/recall 行为测试不抛异常：' + ((eDisc && eDisc.stack) || eDisc))
+    } finally {
+      if (prevDshHome === undefined) delete process.env.DSH_HOME
+      else process.env.DSH_HOME = prevDshHome
+      try { rmSync(isoHome, { recursive: true, force: true }) } catch (_) {}
     }
-    // 只验证「缓存命中 ⇒ 不调用 discoverWorkspaces」这一段的行内逻辑，用最小真执行
-    const snippet = recallBody.slice(recallBody.indexOf('let cwds'), recallBody.indexOf('for (const cwd of cwds)'))
-    const probe = new Function('return async function () {' + snippet + '; return { cwds } }')()
-    const out = await probe.call(ctx)
-    ok(Array.isArray(out.cwds) && out.cwds[0] === 'D:/other-ws', '缓存命中时直接复用列表')
   }
 
 

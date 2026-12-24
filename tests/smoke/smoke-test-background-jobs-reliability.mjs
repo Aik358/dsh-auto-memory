@@ -44,11 +44,14 @@ if (childDirectory) {
   }
   const setupContext = (e) => {
     const runtime = { pendingConsolidations: [] }, writes = []
+    user.session.events.length = 0
+    user.session.events.push({ type: 'turn/start', data: { turn: 17 } })
     for (const role of ['user', 'assistant']) {
       user.session.events.push({ type: role + '/message', data: { message: {
         role, content: [{ type: 'text', text: ('A stable fixture sentence for ' + role + '. ').repeat(7) }],
       } } })
     }
+    user.session.events.push({ type: 'turn/end', data: { turn: 17, reason: { kind: 'completed' } } })
     Object.defineProperty(e, 'autoStats', { value: { count: 0 } })
     Object.assign(e, {
       runtimeFor: () => runtime, refresh: async () => {}, memToday: () => '2026-12-03',

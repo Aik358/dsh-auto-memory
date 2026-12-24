@@ -492,10 +492,12 @@ The built-in JS semantic tier (e5-small q0, ~130MB) needs the `@huggingface/tran
 ```bash
 # approve the onnxruntime-node / sharp native install scripts, then reinstall transformers
 pnpm approve-builds
-pnpm add @huggingface/transformers
+pnpm add @huggingface/transformers@4.3.2
 ```
 
 Restart `dsh web` — the welcome tour's semantic-engine step auto-detects readiness (SHA256 verify + inference self-test).
+
+> Since this release the bundled dependency is pinned to `@huggingface/transformers@4.3.2` (which depends on `sharp ^0.35.4`, i.e. `sharp >=0.35.4`), compatible with `dsh-vision-router`'s optional peer `sharp >=0.35.3 <1`. If an earlier profile installed a root-level `sharp 0.34.x` via transformers 3.x that conflicts with other plugins, reinstall/update your profile dependencies after upgrading and **fully quit and restart the DSH host** (so already-loaded native `sharp`/ONNX modules are released before reloading). If another package in the profile still requires `sharp 0.34.x`, set `overrides: { sharp: '0.35.6' }` in the profile root `pnpm-workspace.yaml` and reinstall (note: in pnpm 10+ overrides belong at the top level of `pnpm-workspace.yaml`; pnpm 11 ignores `package.json#pnpm`, and overrides inside an individual plugin's `package.json` are never read).
 
 Three retrieval tiers, switchable in Settings → Semantic engine:/n/n- **Lexical (C1, 0GB)** — the always-on floor, BM25 over full text.
 - **Built-in semantic (C2, ~130MB)** — the default, auto-downloaded on first launch. Recall is layered (L0 summaries + rank-space fusion), so long memories no longer get truncated by the model's token limit.

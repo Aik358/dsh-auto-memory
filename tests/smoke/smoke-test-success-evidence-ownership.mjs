@@ -18,7 +18,8 @@ try{for(const scenario of ['session-feed','duplicate-feed','unrelated-turn','tru
  const home=path.join(base,scenario);await mkdir(home);process.env.DSH_HOME=home
  const engine=new MemoryEngine();engine.configLoaded=true
  Object.assign(engine.config,{memoryRoot:path.join(home,'memory'),userMemoryDir:path.join(home,'user'),memoryAnchorEnabled:true,memoryHubEnabled:true,associativeMemoryEnabled:true,contextBridgeEnabled:true,contextSinkMode:'fake',pythonBackendEnabled:false,globalBriefEnabled:false,l0IndexEnabled:false,autoConsolidate:true,autoConsolidateMinChars:80,autoConsolidateDailyMax:50,episodicMinSegments:50})
- const ws=path.join(home,'ws'),agents=Object.fromEntries(['A','B','C'].map(id=>[id,{id,session:{id,header:{cwd:ws},events:[{type:'user/message',data:{message:{role:'user',content:[{type:'text',text:'Investigate and implement the requested deployment procedure with retained rollback artifacts. '.repeat(2)}]}}},{type:'assistant/message',data:{message:{role:'assistant',content:[{type:'text',text:'Completed the requested implementation and verified repeatable local build and rollback steps. '.repeat(2)}]}}}]}}]))
+ const turnEvents=()=>{const evs=[];for(let t=1;t<=3;t++){evs.push({type:'turn/start',data:{turn:t}});evs.push({type:'user/message',data:{message:{role:'user',content:[{type:'text',text:'Investigate and implement the requested deployment procedure with retained rollback artifacts. '.repeat(2)}]}}});evs.push({type:'assistant/message',data:{message:{role:'assistant',content:[{type:'text',text:'Completed the requested implementation and verified repeatable local build and rollback steps. '.repeat(2)}]}}});evs.push({type:'turn/end',data:{turn:t,reason:{kind:'completed'}}})}return evs}
+ const ws=path.join(home,'ws'),agents=Object.fromEntries(['A','B','C'].map(id=>[id,{id,session:{id,header:{cwd:ws},events:turnEvents()}}]))
  await mkdir(ws,{recursive:true});const paths=await engine.resolvePaths(agents.A);assert.equal((await engine.docStore.append(paths.notesPath,'## Deployment\nDeploy using pnpm build; retain rollback artifacts and verify health.')).ok,true,'actual source document append')
  const corpus=new CorpusRegistry({sidecarDir:path.join(home,'memory/index/files')}).get(buildSourceCatalog({workspaceKey:ws,workspaceMemoryPath:paths.notesPath})).snapshot,rec=corpus.records[0]
  const saved=path.join(home,'procedures.json'),procs=createProcedureStorePre({io:{load:()=>null,save:s=>fs.writeFileSync(saved,JSON.stringify(s))}}),episodic=createEpisodicStorePre()
@@ -34,7 +35,7 @@ try{for(const scenario of ['session-feed','duplicate-feed','unrelated-turn','tru
  const consolidate=async(sid,turn)=>{
   const rt=engine.runtimeFor(agents[sid]);rt.lastConsolidateAt=0
   // Model boundary only: real consolidateTurn gating, episodic append, source selection and event persistence run.
-  engine.runSubagent=async()=>'(无)'
+  engine.runSubagent=async()=>'(无)';engine.runSubagentOutcomePre=async()=>({kind:'ok',text:'(无)'})
   await engine.withAgent(agents[sid],()=>engine.consolidateTurn(turn,agents[sid]));await drain()
  }
  try{

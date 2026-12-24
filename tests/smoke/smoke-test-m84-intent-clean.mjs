@@ -11,7 +11,7 @@
 //   T8 (2026-09-14 issue#30) 新增实录污染形态:system-reminder 块 / long_term_memory 块 /
 //      「Current DSH file policy:」策略行 —— 整条注入跳过、拼条剥离捞回、真人引用不误吞
 // 纯函数测试:零 IO、零网络、零真实记忆接触。
-const { pickConsolidationTextPre, stripInjectedBlockPre, isInjectedContextTextPre } = await import('../../lib/intent-clean.js')
+const { pickConsolidationTextPre, stripInjectedBlockPre, isInjectedContextTextPre } = await import(process.env.DAM_INTENT_CLEAN_MODULE || '../../lib/intent-clean.js')
 
 let pass = 0; let fail = 0
 function ok(cond, name) { if (cond) { pass++; console.log('  ok - ' + name) } else { fail++; console.error('  FAIL - ' + name) } }
@@ -122,6 +122,57 @@ console.log('[T8] issue#30 新增实录污染形态:system-reminder / long_term_
   // T8-5 三种新形态混合 + 旧形态混合 → 仍取真人问题
   const msgs = [U(SNAPSHOT), U(POLICY), U(REAL_Q), A(ANSWER), U(REMINDER), U(LTM)]
   eq(pickConsolidationTextPre(msgs).userText, REAL_Q, 'T8-5 新旧形态混合乱序 → 取真人问题')
+}
+
+console.log('[T9] issue#616 sourceKind 三级来源优先级 + assistant 纯空白防护')
+{
+  const S = (text, kind) => ({ role: 'user', eventType: 'user/message', text, sourceKind: kind })
+  // 1. 真人问题之后跟裸 time-context / dsh-ops 注入 → 注入 sourceKind 一律跳过
+  const TIME_CTX = 'Time sampled while preparing turn 2, step 1: 2026-12-24T17:55:00+08:00'
+  const OPS_GUIDE = 'dsh-ops:batching-guidance — batch independent tool calls together for efficiency'
+  eq(pickConsolidationTextPre([S(REAL_Q, 'user'), S(TIME_CTX, 'time-context'), S(OPS_GUIDE, 'dsh-ops:batching-guidance'), A(ANSWER)]).userText,
+    REAL_Q, 'T9-1 [U(REAL_Q), time-context, dsh-ops:batching-guidance] 仍取真人问题 REAL_Q')
+
+  // 2. 未知显式 kind / agent-message / subagent-settled / 空串等排在真人后面 → 不覆盖 REAL_Q
+  for (const kind of ['some-bridge-kind', 'agent-message', 'subagent-settled', '']) {
+    eq(pickConsolidationTextPre([S(REAL_Q, 'user'), S('synthetic payload for ' + (kind || '<empty-kind>'), kind), A(ANSWER)]).userText,
+      REAL_Q, 'T9-2 显式 sourceKind=' + JSON.stringify(kind) + ' 排在真人后不覆盖 REAL_Q')
+  }
+  const ALL_INJECT_KINDS = ['dsh-ops', 'ptc-mode', 'runtime-context', 'skill-catalog', 'model-selection', 'session-auto-resume', 'auto-memory']
+  for (const kind of ALL_INJECT_KINDS) {
+    eq(pickConsolidationTextPre([S(REAL_Q, 'user'), S('non-empty injected body of ' + kind, kind)]).userText,
+      REAL_Q, 'T9-2b 已知非 user kind ' + kind + ' 被跳过')
+  }
+
+  // 3. 本轮只有注入（无真人 user） → userText === ''
+  eq(pickConsolidationTextPre([S('Time sampled while preparing turn 1, step 1: 2026-12-24T17:52:09+08:00', 'time-context'), A(ANSWER)]).userText,
+    '', 'T9-3 本轮只有 time-context + assistant 时 userText 为空')
+  eq(pickConsolidationTextPre([S(OPS_GUIDE, 'dsh-ops:batching-guidance'), S('agent report', 'agent-message'), A(ANSWER)]),
+    { userText: '', assistantText: ANSWER }, 'T9-3b 本轮只有 dsh-ops / agent-message 时 userText 为空、assistant 保留')
+
+  // 4. 显式 user（tier 2）与缺省 sourceKind（tier 1）混合 → 显式 user 优先，即使缺省排在它后面
+  eq(pickConsolidationTextPre([S('QQ 真人问题：帮我把发布流程再核对一遍', 'user'), U('缺省来源的后续追问'), A(ANSWER)]).userText,
+    'QQ 真人问题：帮我把发布流程再核对一遍', 'T9-4 显式 user 不被后面的缺省 sourceKind 覆盖')
+  eq(pickConsolidationTextPre([U('先到的缺省来源'), S('后到的显式 user 真人发言', 'user'), U('再后面的缺省来源'), A(ANSWER)]).userText,
+    '后到的显式 user 真人发言', 'T9-4b 显式 user 优先于前后的缺省来源')
+  eq(pickConsolidationTextPre([S('第一条显式 user', 'user'), S('第二条显式 user', 'user'), U('尾部缺省')]).userText,
+    '第二条显式 user', 'T9-4c 同 tier(2) 内仍取最后一条非空真人消息')
+  eq(pickConsolidationTextPre([U('第一条缺省'), U('第二条缺省'), S('尾部 time-context', 'time-context')]).userText,
+    '第二条缺省', 'T9-4d 同 tier(1) 内取最后一条且不受注入影响')
+  eq(pickConsolidationTextPre([U('缺省来源真人'), S('  ', 'user'), S('<system-reminder>\n纯注入块\n</system-reminder>', 'user')]).userText,
+    '缺省来源真人', 'T9-4e tier 2 的空白/纯注入候选不覆盖已选候选（tier1 或先前 tier2）')
+
+  // 5. 同轮尾部 assistant 纯空白不覆盖前面有效正文
+  eq(pickConsolidationTextPre([S(REAL_Q, 'user'), A(ANSWER), { role: 'assistant', eventType: 'assistant/message', text: '   ' }]),
+    { userText: REAL_Q, assistantText: ANSWER }, 'T9-5 尾部 assistant 纯空白不覆盖前面的 ANSWER')
+  eq(pickConsolidationTextPre([S(REAL_Q, 'user'), A(ANSWER), A('\n\t  \r\n')]).assistantText,
+    ANSWER, 'T9-5b 尾部 assistant 换行制表空白也不覆盖 ANSWER')
+
+  // 6. 真人引用 <system-reminder> 讨论文本（sourceKind='user'）仍不被误删（复用 T8 用例文本）
+  eq(pickConsolidationTextPre([S('这段 <system-reminder>提醒</system-reminder> 为什么反复出现？', 'user')]).userText,
+    '这段 <system-reminder>提醒</system-reminder> 为什么反复出现？', 'T9-6 显式 user 引用 system-reminder 讨论文本不被误删')
+  eq(pickConsolidationTextPre([S('帮我看看这段配置：\n> <system-reminder>\n> Updated instructions for file policy\n> </system-reminder>\n上面的 reminder 策略合理吗？', 'user'), S('Current runtime context. This snapshot supersedes earlier runtime context.', 'time-context')]).userText,
+    '帮我看看这段配置：\n> <system-reminder>\n> Updated instructions for file policy\n> </system-reminder>\n上面的 reminder 策略合理吗？', 'T9-6b 显式 user 引用块内 system-reminder 且尾部跟 time-context → 保留真人文本')
 }
 
 console.log('\n[M84] ' + pass + ' passed, ' + fail + ' failed')
