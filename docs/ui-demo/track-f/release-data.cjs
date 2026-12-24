@@ -29,6 +29,17 @@ module.exports=function releaseData(dir){
   const label=client.match(new RegExp('\\b'+key+": '([^']+)'"))?.[1]||key
   fields[key]={key,section:'team',label}
  }
+ for(const [id,f] of Object.entries(fields)){
+  const row=part.split("field(t('"+id+"')")[1]?.split('\n')[0]||''
+  for(const attr of ['min','max','step']){
+   const n=row.match(new RegExp('\\b'+attr+': ([0-9.]+)'))?.[1]
+   if(n)f[attr]=Number(n)
+  }
+  const translation=client.split('        '+id+": ['")[1]?.split('\n')[0]
+  const hint=translation?.split("', '")[2]
+  if(hint&&hint.length<115&&!hint.includes('<'))f.hint=hint
+ }
+ fields.fExclude={key:'injectExcludeSources',section:'window',label:'排除来源',hint:'每行一个记忆 ID 或分类。不会删除原文件。'}
  if(!fields.fAssocEngine||!config.injectBudgetChars)throw Error('Release settings not found')
  return {fields,config,promptSections:SECTION_KEYS,promptSectionMust:['plan-update-request','water-advisory'],
  deliveryPolicy:legacyToPolicy(config),deliveryPolicyCapabilities:{schemaVersion:2,presets:PRESETS,modules:MODULE_REGISTRY,previewPartial:true}}

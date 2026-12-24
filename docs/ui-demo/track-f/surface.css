@@ -27,3 +27,19 @@
 .controls [data-iter5] .i5-setting-control:has(input[type=text],input[type=password]){flex-wrap:wrap}
 .controls [data-iter5] .currentSection :is(label,button){white-space:normal!important}
 }
+
+/* Advanced controls need a full row even when the basic cards fit side by side. */
+.controls [data-iter5] .currentSection > details.i5-settings-advanced{grid-column:1/-1;min-width:0;background:white;border:1px solid #dce8fc;border-radius:12px;padding:10px 14px}
+.controls [data-iter5] details.i5-settings-advanced>summary{font-size:15px;font-weight:600;padding-block:5px}
+.controls [data-iter5] details.i5-settings-advanced [data-i5-field]{padding:4px 8px;scroll-margin-block:48px 80px}
+.controls [data-iter5] details.i5-settings-advanced .i5-setting-copy label{font-size:15px;font-weight:550}
+.controls [data-iter5] details.i5-settings-advanced [data-dam-hint]{font-size:13px;line-height:1.55;margin-top:4px}
+.controls [data-iter5] [data-dam-settings-content]{padding-bottom:76px!important;scroll-padding-bottom:65px}
+@media(min-width:720px){
+ .controls [data-iter5] details.i5-settings-advanced .i5-setting-field:not([data-wide=true]){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(245px,36%);gap:22px;align-items:center;padding-block:12px!important}
+ .controls [data-iter5] details.i5-settings-advanced .i5-setting-control{width:100%!important;min-width:0!important;max-width:100%!important;justify-content:flex-end}
+}
+@media(max-width:719px){
+ .controls [data-iter5] .currentSection.i5-engine-grid{grid-template-columns:minmax(0,1fr)!important}
+ .controls [data-iter5] .currentSection > details.i5-settings-advanced{padding:6px}
+}

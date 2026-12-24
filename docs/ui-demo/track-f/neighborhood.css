@@ -12,6 +12,12 @@
 .mapPanel .graph.explore{height:clamp(350px,calc(100dvh - 412px),790px);overflow:auto;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--blue) 7%,transparent),transparent 61%),radial-gradient(var(--line) .9px,transparent 1px) 0 0/19px 19px,var(--paper)}
 .focus .mapPanel .graph.explore{height:clamp(355px,calc(100dvh - 320px),900px)}
 .constellation{margin:auto;position:relative;top:max(0px,0%);isolation:isolate;max-width:none}
+.growth .wires{stroke-width:2.3;opacity:.8}
+.constellation.growth .point{border-radius:24px}
+.constellation.growth .point:not(.center)::before{content:'';width:8px;height:8px;background:var(--blue);border-radius:50%;position:absolute;left:-5px}
+.constellation.growth .point.shared::before{background:var(--teal)}
+.constellation.growth .point.near::before{background:var(--violet)}
+@container (max-width:420px){.constellation.growth .point.center small{display:none}}
 .wires{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--blue);stroke-width:1.65;opacity:.68}
 .wires .shared{stroke:var(--teal)}
 .wires .near{stroke:var(--violet);stroke-dasharray:4 5}

@@ -1,5 +1,5 @@
 if(integrated){
- document.body.classList.add(window.name==='controls'?'controls':'moduleView')
+  document.body.classList.add(window.name==='controls'?'controls':'moduleView')
  const target=frameElement.route
  const $=q=>document.querySelector(q)
  const each=(q,cb)=>document.querySelectorAll(q).forEach(cb)
@@ -10,7 +10,7 @@ if(integrated){
   each('[data-i5-field]',row=>{
    const raw=row.dataset.i5Field,label=row.querySelector('label')?.textContent
    const info=Object.values(releaseDemo.fields).find(f=>f.original===raw||f.label===label)
-   if(info)row.dataset.configKey=info.key
+   if(info){row.dataset.configKey=info.key;if(target.excluded?.includes(info.key))row.style.setProperty("display","none","important")}
   })
  }
  function reveal(el){
@@ -50,10 +50,14 @@ if(integrated){
   if(!section('engine'))return false
   mark()
   each('details.i5-settings-advanced>summary',s=>{
-   if(!s.closest('.i5-setup-card'))s.textContent='开发者工具 · 更多参数'
+   if(!s.closest('.i5-setup-card'))s.textContent='更多偏好'
   })
   window.selectSection(target.key,target.field)
-  if(target.dev)reveal(section('engine').querySelector('details:not(.i5-setup-card).i5-settings-advanced [data-i5-field]'))
+  if(target.dev&&!target.field){
+   const field=section('engine').querySelector('details:not(.i5-setup-card).i5-settings-advanced [data-i5-field]')
+   reveal(field)
+   field?.closest('details').scrollIntoView({block:'start'})
+  }
   return true
  }
  const observer=new MutationObserver(()=>{if(ready())observer.disconnect()})
