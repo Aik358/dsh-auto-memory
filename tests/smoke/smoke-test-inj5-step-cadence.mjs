@@ -66,7 +66,7 @@ function mkProbe(cfg = {}) {
     turnBoundaryKeyPre: () => 'turn:1',
     requestIdPre: () => scope().key,
     renderReflectionRequest: () => '',
-    config: { snapshotMinGapRounds: 10, snapshotTieredInject: true, slimEveryRounds: 3, snapshotReinjectOnCompact: true, ...cfg },
+    config: { fullGapFullEnabled: true, snapshotMinGapRounds: 10, snapshotTieredInject: true, slimEveryRounds: 3, snapshotReinjectOnCompact: true, ...cfg },
   }
   const F = new Function('engine', 'agent', 'gap', 'snap', 'slimText', 'diag', 'createHash', 'parseGapRoundsPre', '_currentHumanRequestPre', FIN_SRC + '\n' + body)
   const emit = (type, data) => history.push({ type, data, seq: history.length + 1 })

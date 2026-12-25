@@ -1879,7 +1879,8 @@
           }), t('fExcludeHint')),
           field(t('fDays'), h('input', { 'data-dam-slot': 'form', 'data-dam-input': '', type: 'number', min: 1, max: 14, value: cfg.recentDaysInjected, onChange: function (e) { set('recentDaysInjected', Number(e.target.value) || 1) } }), t('fDaysHint')),
           field(t('fExtBudget'), h('span', { 'data-dam-legacy-readonly': 'externalInjectionChars' }, String(cfg.externalInjectionChars === undefined ? 1400 : cfg.externalInjectionChars)), t('fExtBudgetHint')),
-          field(t('fSnapGap'), h('input', { 'data-dam-slot': 'form', 'data-dam-input': '', 'data-dam-policy-legacy-key': 'snapshotMinGapRounds', type: 'number', min: 0, max: 50, value: cfg.snapshotMinGapRounds === undefined ? 40 : cfg.snapshotMinGapRounds, onChange: function (e) { if (!policyOwnsLegacy('snapshotMinGapRounds')) set('snapshotMinGapRounds', normalizeGapRounds(e.target.value, 40)) } }), t('fSnapGapHint')),
+          field(t('fFullGapFullEnabled'), h('input', { type: 'checkbox', 'data-dam-key': 'fullGapFullEnabled', checked: cfg.fullGapFullEnabled === true, onChange: function (e) { set('fullGapFullEnabled', e.target.checked) } }), t('fFullGapFullEnabledHint')),
+          field(t('fSnapGap') + (cfg.fullGapFullEnabled === true ? '' : t('fFullGapFullEnabledOffTag')), h('input', { 'data-dam-slot': 'form', 'data-dam-input': '', 'data-dam-policy-legacy-key': 'snapshotMinGapRounds', type: 'number', min: 0, max: 50, value: cfg.snapshotMinGapRounds === undefined ? 40 : cfg.snapshotMinGapRounds, onChange: function (e) { if (!policyOwnsLegacy('snapshotMinGapRounds')) set('snapshotMinGapRounds', normalizeGapRounds(e.target.value, 40)) } }), t('fSnapGapHint')),
           // ★2026-10-13（用户裁定）：精简版节奏单键 —— 与服务端 DEFAULT_CONFIG 的 slimEveryRounds 对应；
           //   fullEverySlims（「攒够 N 次精简才放行完整版」的间接门槛）已废弃删除：
           //   完整版节奏现在由 snapshotMinGapRounds（每 N 轮一次完整版）+ 真人轮强制 决定，不再有独立门槛键。
@@ -1890,7 +1891,7 @@
           //   为什么是列表而非「每 N% 一次」：压缩阈值 70-80%，实际到不了 75% ⇒ 间隔写法会
           //   在 70% 附近产生「刚触发就压缩」的无用注入。
           //   填 '0' / 'off' = 禁用（F1 只由首轮/接话/压缩触发）。
-          field(t('fInjectWaterPct'), h('input', { 'data-dam-slot': 'form', 'data-dam-input': '', 'data-dam-policy-legacy-key': 'fullInjectWaterPct', type: 'text', placeholder: '25', value: cfg.fullInjectWaterPct === undefined ? '25' : String(cfg.fullInjectWaterPct), onChange: function (e) { if (!policyOwnsLegacy('fullInjectWaterPct')) set('fullInjectWaterPct', String(e.target.value || '').trim() || '25') } }), t('fInjectWaterPctHint')),
+          field(t('fInjectWaterPct'), h('input', { 'data-dam-slot': 'form', 'data-dam-input': '', 'data-dam-policy-legacy-key': 'fullInjectWaterPct', type: 'text', placeholder: 'off', value: cfg.fullInjectWaterPct === undefined ? 'off' : String(cfg.fullInjectWaterPct), onChange: function (e) { if (!policyOwnsLegacy('fullInjectWaterPct')) set('fullInjectWaterPct', String(e.target.value || '').trim() || 'off') } }), t('fInjectWaterPctHint')),
           field(t('fInjectSemanticChars'), h('input', { 'data-dam-slot': 'form', 'data-dam-input': '', type: 'number', min: 200, max: 4000, value: cfg.fullInjectSemanticChars === undefined ? 800 : cfg.fullInjectSemanticChars, onChange: function (e) { set('fullInjectSemanticChars', Number(e.target.value) || 800) } }), t('fInjectSemanticCharsHint')),
           field(t('fReinjectOnCompact'), h('input', { type: 'checkbox', checked: cfg.snapshotReinjectOnCompact !== false, onChange: function (e) { set('snapshotReinjectOnCompact', e.target.checked) } }), t('fReinjectOnCompactHint')),
           // ★2026-09-30（C2 · 用户裁定：设置面必须全量，不得缺项）——注入预算/白板账本/水位四组键，

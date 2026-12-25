@@ -79,8 +79,10 @@ console.log('=== S 结构层：授予身份必须与「已授予」标记同批�
   const tailGrant = CODE.match(/diag\('tiered inject: → 完整版（兜底）'\)[\s\S]{0,900}?_stepGrantedFp\s*=\s*snap/g) || []
   ok(tailGrant.length === 1,
     'S1-a0 ★兜底出口（gap=0）必须同批落下授予身份 —— 否则该请求第二帧会再给一次完整版（实测 ' + tailGrant.length + ' 处）')
-  ok(fpGrant.length === 4,
-    'S1-a1 授予身份落点 = 3 决策点 + 1 兜底出口记账（实测 ' + fpGrant.length + '）')
+  // 2026-12-26 判据计数订正：4 个决策点（_grantByGap 主授予 + 同请求 _stepGrantedFp 幂等复读 + _postCompactPending 压缩旁路
+  //   + st._snapFp===undefined 首次注入落点）+ 1 个兜底出口记账 = 5（此前注释写「3 决策点」漏算了压缩旁路那一处）。
+  ok(fpGrant.length === 5,
+    'S1-a1 授予身份落点 = 4 决策点 + 1 兜底出口记账（实测 ' + fpGrant.length + '）')
   ok(paired.length === fpGrant.length,
     'S1-b ★每个落点都同批落下授予身份（配对 ' + paired.length + ' / 落点 ' + fpGrant.length + '）')
   ok(clears.length >= 1 && clearsIdentity,
@@ -112,7 +114,8 @@ function host(opts = {}) {
   const st = { _slimStep: 0, _slimCount: 0, _humanFullKey: undefined, _snapFp: undefined,
     _snapLogFp: '', _snapRound: 0, _snapLastRound: 0 }
   if (opts.humanPending) { st._humanPending = true; st._humanConsumedKey = 'prior-request' }
-  const config = { snapshotMinGapRounds: gap, snapshotTieredInject: true, slimEveryRounds: 15,
+  // 2026-12-26：普通间隔补发由 fullGapFullEnabled 显式布尔开启（默认 false）。本组测「按间隔重新授予」节奏，显式开启之。
+  const config = { fullGapFullEnabled: true, snapshotMinGapRounds: gap, snapshotTieredInject: true, slimEveryRounds: 15,
     snapshotReinjectOnCompact: true }
   const events = [], agent = { session: { events } }
   const scope = () => deliveryRequestScope(events)

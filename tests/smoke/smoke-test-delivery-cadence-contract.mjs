@@ -120,7 +120,7 @@ test('ordinary 100-step run uses the new 40/15 fallbacks and commits only allowe
   const fullSteps = [], slimSteps = [];
   for (let step = 1; step <= 100; step++) {
     state._stepSeq = step;
-    const decision = call({ state, config: {}, requestKey: 'run:' + step });
+    const decision = call({ state, config: { fullGapFullEnabled: true }, requestKey: 'run:' + step });
     assert.equal(decision.isHuman, false);
     if (decision.fullGranted) {
       fullSteps.push(step);
@@ -139,11 +139,11 @@ test('ordinary 100-step run uses the new 40/15 fallbacks and commits only allowe
 test('new default boundaries differ from 20/8 while explicit zero and one keep their intent', () => {
   assert.equal(decide({ state: real({ _stepSeq: 20 }) }).fullGranted, false);
   assert.equal(decide({ state: real({ _stepSeq: 39 }) }).fullGranted, false);
-  assert.equal(decide({ state: real({ _stepSeq: 40 }) }).fullGranted, true);
+  assert.equal(decide({ state: real({ _stepSeq: 40 }) }).fullGranted, false); assert.equal(decide({ state: real({ _stepSeq: 40 }), config: { fullGapFullEnabled: true } }).fullGranted, true);
   assert.equal(decide({ state: real({ _stepSeq: 8 }) }).slimAllowed, false);
   assert.equal(decide({ state: real({ _stepSeq: 14 }) }).slimAllowed, false);
   assert.equal(decide({ state: real({ _stepSeq: 15 }) }).slimAllowed, true);
-  assert.equal(decide({ config: { snapshotMinGapRounds: 0 } }).fullGranted, true);
+  assert.equal(decide({ config: { snapshotMinGapRounds: 0 } }).fullGranted, false); assert.equal(decide({ config: { snapshotMinGapRounds: 0, fullGapFullEnabled: true } }).fullGranted, true);
   const everyStep = decide({ config: { snapshotMinGapRounds: 999, slimEveryRounds: 1 } });
   assert.equal(everyStep.fullGranted, false);
   assert.equal(everyStep.slimAllowed, true);
@@ -163,17 +163,16 @@ test('human and human-water grants bypass ordinary cadence without changing thei
   assert(human.grants.includes('human-turn'));
   const water = decide({ state: { ...state, waterPct: 26 }, config,
     signals: { isHuman: true } });
-  assert.equal(water.fullGranted, true);
-  assert.equal(water.isHuman, true);
-  assert.deepEqual(water.grants, ['water-25']);
-  assert.equal(water.observed.waterFireAt, 25);
+  assert.equal(water.fullGranted, true); assert.deepEqual(water.grants, ['human-turn']);
+  const waterOn = decide({ state: { ...state, waterPct: 26 }, config: { ...config, fullInjectWaterPct: '25' }, signals: { isHuman: true } });
+  assert.deepEqual(waterOn.grants, ['water-25']); assert.equal(waterOn.observed.waterFireAt, 25);
   const noHuman = decide({ state: { ...state, waterPct: 99 }, config });
   assert.equal(noHuman.fullGranted, false);
   assert.equal(noHuman.isHuman, false);
 });
 
-test('water defaults remain 25; parser preserves explicit 25,50/off/0/custom values', () => {
-  assert.deepEqual(cadence.parseWaterThresholds(undefined), [25]);
+test('water default is off (2026-12-26 ruling); parser preserves explicit 25,50/off/0/custom values', () => {
+  assert.deepEqual(cadence.parseWaterThresholds(undefined), []);
   assert.deepEqual(cadence.parseWaterThresholds('25,50'), [25, 50]);
   assert.deepEqual(cadence.parseWaterThresholds('off'), []);
   assert.deepEqual(cadence.parseWaterThresholds('0'), []);

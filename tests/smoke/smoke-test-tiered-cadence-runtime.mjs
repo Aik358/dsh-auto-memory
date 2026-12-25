@@ -75,7 +75,7 @@ function mkEngine(opts = {}) {
     stateFor: () => st, runtimeFor: () => ({ contextVersion: 0 }),
     turnBoundaryKeyPre: () => st._tk, requestIdPre: () => scope().key,
     renderReflectionRequest: () => '',
-    config: { snapshotMinGapRounds: 5, snapshotTieredInject: true, slimEveryRounds: 3, snapshotReinjectOnCompact: true, ...opts.cfg },
+    config: { fullGapFullEnabled: true, snapshotMinGapRounds: 5, snapshotTieredInject: true, slimEveryRounds: 3, snapshotReinjectOnCompact: true, ...opts.cfg },
   }
   const emit = (type, data) => events.push({ seq: events.length + 1, type, data })
   const F = new Function('engine', 'agent', 'gap', 'snap', 'slimText', 'diag', 'createHash', 'parseGapRoundsPre', '_currentHumanRequestPre', FIN_SRC + NL + SEG)

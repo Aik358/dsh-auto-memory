@@ -91,7 +91,8 @@ export async function startDeliveryHost() {
       MemoryEngine.prototype.loadConfigSync = load
       globalThis.setTimeout = timeout; globalThis.setInterval = interval
     }
-    assert(engine && contexts.has(dynamicName) && contexts.has('dsh:m6-reference-tail-pre') && hooks.has('agent/pre-step'))
+    // 2026-12-26：M6 尾注已脱离 systemPrompt.context，改由 agent/pre-step 独立消息投递（负向锁：绝不再出现在 context 桶）
+    assert(engine && contexts.has(dynamicName) && !contexts.has('dsh:m6-reference-tail-pre') && hooks.has('agent/pre-step'))
     // Keep the real registered M6 context renderer, while allowing one request-local deterministic
     // tail to appear between the pre-step proposal and the model-admitted refresh.
     if (engine._activationHost && typeof engine._activationHost.renderTailFor === 'function') {
@@ -183,18 +184,21 @@ export async function startDeliveryHost() {
         const context = { agent, scope: agent, signal: new AbortController().signal,
           modelSelection: { provider: 'synthetic', model: 'fixture' } }
         if (options.m6AtProposal) m6ByAgent.set(agent, options.m6AtProposal)
+        // Real lifecycle: pendingReflection is persisted/loaded by refresh() before agent/pre-step runs.
+        if (options.notificationBeforePreStep) state.pendingReflection = options.notificationBeforePreStep
         const draftSections = assemble({ ...context, toolSet })
         const draftText = mainText(draftSections, events)
         const draft = proposal(draftSections)
         const decision = await hooks.get('agent/pre-step')({ agent, turn, step, messages,
-          signal: context.signal, modelSelection: context.modelSelection }, async () => ({
-          kind: 'enter', messages: draft ? [...messages, draft] : messages,
-        }))
+          signal: context.signal, modelSelection: context.modelSelection }, async () => {
+          if (options.m6DuringPreStep) m6ByAgent.set(agent, options.m6DuringPreStep)
+          return { kind: 'enter', messages: draft ? [...messages, draft] : messages }
+        })
         assert.equal(decision.kind, 'enter')
         if (options.compactDuringPreStep) emit('compaction/summary', { turn })
         emit('step/start', { turn, step })
         options.beforeRefresh?.()
-        if (options.m6DuringPreStep) m6ByAgent.set(agent, options.m6DuringPreStep)
+        if (options.m6DuringRefresh) m6ByAgent.set(agent, options.m6DuringRefresh)
         if (options.notificationDuringPreStep) state.pendingReflection = options.notificationDuringPreStep
         const final = assemble(context)
         if (options.repeat) assert.deepEqual(assemble(context), final, 'a repeated render of the same request must be byte-identical')
@@ -219,9 +223,20 @@ export async function startDeliveryHost() {
         m6ByAgent.delete(agent)
         const text = mainText(retained, events)
         const firstPostText = mainText(final, events)
-        const m6Text = retained.find(s => s.name === 'dsh:m6-reference-tail-pre')?.text || ''
+        // M6 现在作为独立 auto-memory 消息在 pre-step push 进 decision.messages，sections 保存未包裹的原文
+        let m6Text = '', noticeText = ''
+        for (const msg of (decision.messages || [])) {
+          const src = msg && msg.source
+          if (src && src.kind === 'auto-memory' && src.channel === 'dsh:m6-reference-tail-pre') {
+            const hit = (src.sections || []).find(sec => sec && sec.name === 'dsh:m6-reference-tail-pre')
+            if (hit && typeof hit.text === 'string') m6Text = hit.text
+          } else if (src && src.kind === 'auto-memory' && src.channel === 'dsh:auto-memory-notice-pre') {
+            const txt = Array.isArray(msg.content) ? msg.content.map(b => (b && b.text) || '').join('').replace(/^<system-reminder>\s*|\s*<\/system-reminder>$/g, '') : ''
+            if (txt) noticeText += (noticeText ? '\n' : '') + txt
+          }
+        }
         return { kind: kindOf(text), text, draftText, draftSections, firstPostText, sections: retained,
-          m6Text, changed: Boolean(snapshot), mainText: sections => mainText(sections, events) }
+          m6Text, noticeText, changed: Boolean(snapshot), mainText: sections => mainText(sections, events) }
       }
       // Session-level probe over the same event log the request probes read, so a suite can drive
       // one synthetic delivery and read the projection without opening a model request.

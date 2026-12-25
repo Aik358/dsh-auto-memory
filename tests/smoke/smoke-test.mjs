@@ -84,7 +84,8 @@ if (registeredTools.length !== 22) throw new Error('expected 21 tools (… + v4-
 // ★R158（2026-10-31）：80 → 82（新增 team-pause / team-upgrade）。
 if (registeredRoutes.length !== 89) throw new Error('expected 89 routes, got ' + registeredRoutes.length)
 if (sections.length !== 1) throw new Error('expected 1 prompt section (static rules)')
-if (contexts.length !== 2) throw new Error('expected 2 dynamic contexts (memory snapshot + m6 reference tail surface), got ' + contexts.length)
+// 2026-12-26：M6 尾注改由 agent/pre-step 独立消息投递（不再注册 dsh:m6-reference-tail-pre context 面）。
+if (contexts.length !== 1) throw new Error('expected 1 dynamic context (memory snapshot; M6 recall tail moved to agent/pre-step), got ' + contexts.length)
 
 // ---- tool shape ----
 const log = registeredTools.find((t) => t.name === 'memory_log')

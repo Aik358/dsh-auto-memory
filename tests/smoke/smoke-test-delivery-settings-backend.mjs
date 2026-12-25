@@ -21,7 +21,9 @@ const source = await fs.readFile(process.env.DAM_DELIVERY_P1_SOURCE || new URL('
 const engine = new MemoryEngine();
 engine.refresh = async () => {};
 const initial = { ...engine.config, memoryRoot: path.join(home, 'memory/workspaces'),
-  userMemoryDir: path.join(home, 'memory'), fullInjectWaterPct: '25,50', snapshotMinGapRounds: 20, slimEveryRounds: 8 };
+  userMemoryDir: path.join(home, 'memory'), fullInjectWaterPct: '25', snapshotMinGapRounds: 20, slimEveryRounds: 8 };
+// Model a genuine pre-migration legacy config (do not let DEFAULT_CONFIG's new version stamps masquerade as user-customized post-v3 values)
+delete initial.snapshotGapDefaultsVersion; delete initial.slimEveryDefaultsVersion; delete initial.waterPctDefaultsVersion;
 await fs.mkdir(path.dirname(engine._configPath), { recursive: true });
 await fs.writeFile(engine._configPath, JSON.stringify(initial));
 const parseHandler = (marker, extra = {}) => {
@@ -57,11 +59,11 @@ test('01 synchronous startup independently migrates full, slim and old water onc
   const disk = JSON.parse(await fs.readFile(engine._configPath, 'utf8'));
   assert.equal(disk.snapshotMinGapRounds, 40);
   assert.equal(disk.slimEveryRounds, 15);
-  assert.equal(disk.fullInjectWaterPct, '25');
-  assert.equal(disk.snapshotGapDefaultsVersion, 3);
-  assert.equal(disk.slimEveryDefaultsVersion, 2);
-  assert.equal(disk.waterPctDefaultsVersion, 1);
-  assert.equal(disk.waterPctDefaultsMigration.code, 'waterPct-old-default-migrated');
+  assert.equal(disk.fullInjectWaterPct, 'off');
+  assert.equal(disk.snapshotGapDefaultsVersion, 4);
+  assert.equal(disk.slimEveryDefaultsVersion, 3);
+  assert.equal(disk.waterPctDefaultsVersion, 2);
+  assert.equal(disk.waterPctDefaultsMigration.code, 'waterPct-default-disabled-20261226');
   const stable = await fs.readFile(engine._configPath, 'utf8');
   engine.loadConfigSync();
   assert.equal(await fs.readFile(engine._configPath, 'utf8'), stable);
@@ -76,44 +78,62 @@ test('02 explicit full=0 and slim=1 persist their own version-only upgrades', as
   assert(changed.includes('slimEveryDefaultsVersion'));
   engine.upgradeWaterPctDefaultPre(raw);
   assert.equal(engine.config.fullInjectWaterPct, 'off');
-  assert.equal(engine.config.waterPctDefaultsVersion, 1);
+  assert.equal(engine.config.waterPctDefaultsVersion, 2);
   await fs.writeFile(engine._configPath, JSON.stringify(engine.config));
   const disk = JSON.parse(await fs.readFile(engine._configPath, 'utf8'));
   assert.deepEqual(engine.upgradeSnapshotGapDefaultPre(disk), []);
   assert.deepEqual(engine.upgradeWaterPctDefaultPre(disk), []);
 });
 test('03 water changes only exact unstamped old default; stamped double/off/0/custom remain', () => {
-  for (const value of ['25', 'off', '0', '20,70', '25, 50']) {
+  for (const value of ['off', '0', '20,70', '25, 50']) {
     const raw = { fullInjectWaterPct: value };
     engine.config = { ...raw };
     engine.upgradeWaterPctDefaultPre(raw);
     assert.equal(engine.config.fullInjectWaterPct, value);
   }
-  const raw = { fullInjectWaterPct: '25,50', waterPctDefaultsVersion: 1 };
-  engine.config = { ...raw };
-  assert.deepEqual(engine.upgradeWaterPctDefaultPre(raw), []);
+  for (const legacyVal of ['25', undefined]) {
+    const raw = legacyVal === undefined ? {} : { fullInjectWaterPct: legacyVal };
+    engine.config = { ...raw };
+    engine.upgradeWaterPctDefaultPre(raw);
+    assert.equal(engine.config.fullInjectWaterPct, 'off', 'unstamped old default migrates to off');
+  }
+  for (const customVal of ['25,50', '50', '30']) {
+    const cr = { fullInjectWaterPct: customVal };
+    engine.config = { ...cr };
+    engine.upgradeWaterPctDefaultPre(cr);
+    assert.equal(engine.config.fullInjectWaterPct, customVal, 'custom/explicit list preserved');
+  }
+  for (const customArr of [[50], [30], [25, 50]]) {
+    const pV = { schemaVersion: 2, presetId: 'human_full', triggers: { waterPct: customArr, fullGapRounds: 40 } };
+    const pol = engine.upgradeWaterPctDefaultPre({ fullInjectWaterPct: customArr.join(',') === '25' ? '25' : customArr.join(','), deliveryPolicy: { ...pV, modules: {} } });
+  }
+  const stamped = { fullInjectWaterPct: '25,50', waterPctDefaultsVersion: 2 };
+  engine.config = { ...stamped };
+  assert.deepEqual(engine.upgradeWaterPctDefaultPre(stamped), []);
   assert.equal(engine.config.fullInjectWaterPct, '25,50');
+  // Unstamped explicit '25,50' is preserved too (not exact legacy default '25')
+  const rawDouble = { fullInjectWaterPct: '25,50' }; engine.config = { ...rawDouble }; engine.upgradeWaterPctDefaultPre(rawDouble); assert.equal(engine.config.fullInjectWaterPct, '25,50');
 });
 test('04 async startup uses the same disk-original migration and persists stamp', async () => {
   await fs.writeFile(engine._configPath, JSON.stringify(initial));
   await engine.loadConfig();
   const disk = JSON.parse(await fs.readFile(engine._configPath, 'utf8'));
-  assert.equal(disk.fullInjectWaterPct, '25');
+  assert.equal(disk.fullInjectWaterPct, 'off');
   assert.equal(disk.slimEveryRounds, 15);
   assert.equal(disk.snapshotMinGapRounds, 40);
-  assert.equal(disk.waterPctDefaultsVersion, 1);
+  assert.equal(disk.waterPctDefaultsVersion, 2);
 });
 test('04b water-only metadata upgrade persists exactly once without full/slim upgrades', async () => {
   const raw = { ...initial, snapshotMinGapRounds: 40, slimEveryRounds: 15,
-    snapshotGapDefaultsVersion: 3, slimEveryDefaultsVersion: 2, fullInjectWaterPct: '25,50' };
+    snapshotGapDefaultsVersion: 4, slimEveryDefaultsVersion: 3, fullInjectWaterPct: '25', policyTriggerDefaultsVersion: 1 };
   delete raw.waterPctDefaultsVersion;
   delete raw.waterPctDefaultsMigration;
   await fs.writeFile(engine._configPath, JSON.stringify(raw));
   await engine.loadConfig();
   const disk = JSON.parse(await fs.readFile(engine._configPath, 'utf8'));
-  assert.equal(disk.fullInjectWaterPct, '25');
-  assert.equal(disk.waterPctDefaultsVersion, 1);
-  assert.equal(disk.waterPctDefaultsMigration.code, 'waterPct-old-default-migrated');
+  assert.equal(disk.fullInjectWaterPct, 'off');
+  assert.equal(disk.waterPctDefaultsVersion, 2);
+  assert.equal(disk.waterPctDefaultsMigration.code, 'waterPct-default-disabled-20261226');
   const stable = await fs.readFile(engine._configPath, 'utf8');
   await engine.loadConfig();
   assert.equal(await fs.readFile(engine._configPath, 'utf8'), stable);
@@ -134,7 +154,7 @@ test('05 policy saving after stable startup changes only deliveryPolicy; invalid
   await engine.saveConfig({ deliveryPolicy: null });
   assert.equal(Object.hasOwn(engine.config, 'deliveryPolicy'), false);
   assert.equal(Object.hasOwn(JSON.parse(await fs.readFile(engine._configPath, 'utf8')), 'deliveryPolicy'), false);
-  assert.equal(legacyToPolicy(engine.config).triggers.waterPct.join(','), '25');
+  assert.equal(legacyToPolicy(engine.config).triggers.waterPct.join(','), ''); // 2026-12-26 default waterPct off
 });
 test('06 preview route enforces local POST and strict request without invoking providers', async () => {
   let reads = 0;
@@ -206,7 +226,7 @@ test('10 shipped apply really registers the local preview handler and it execute
   });
   // RECOVERY 2026-12-21: +delivery-history GET route ⇒ 88→89.
   assert.equal(routes.length, 89); assert.equal(tools.length, 22);
-  assert.equal(effects.length, 2); assert.equal(slots.length, 3);
+  assert.equal(effects.length, 2); assert.equal(slots.length, 2); // 2026-12-26 M6 moved from systemPrompt.context to agent/pre-step
   const route = routes.find(r => r.path === API.deliveryPreview);
   assert(route && typeof route.handler === 'function');
   const req = Readable.from([Buffer.from(JSON.stringify({ policy: PRESETS.run_slim, tier: 'run_slim' }))]);

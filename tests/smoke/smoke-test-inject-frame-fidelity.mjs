@@ -22,7 +22,7 @@ if (start < 0 || stop <= start) throw Error('Decision section not found for stru
 const SEG = SRC.slice(start, stop + end.length)
 const host = await startDeliveryHost()
 try {
-  const session = (gap = 10) => host.session({ runTierInjectEnabled: true, snapshotMinGapRounds: gap, slimEveryRounds: 3 })
+  const session = (gap = 10) => host.session({ runTierInjectEnabled: true, fullGapFullEnabled: true, snapshotMinGapRounds: gap, slimEveryRounds: 3 })
   const run = (s, msgs = []) => s.request(msgs, { repeat: true, toolStep: true })
   const isFull = r => r.kind === 'full' && r.text.includes(markers.card)
 

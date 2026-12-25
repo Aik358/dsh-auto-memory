@@ -16,7 +16,12 @@ const notesText = '## Fixture\n\n- ' + project
 const userRow = '- [用户规约] ## Fixture\n  \n  - ' + user
 const projectRow = '- [项目规约] ## Fixture\n  \n  - ' + project
 const settings = { rulesLayeringMode: 'self', userRulesWarnChars: 4000, projectRulesWarnChars: 6000 }
-const digest = text => createHash('sha256').update(text).digest('hex').slice(0, 16)
+const digestRaw = text => createHash('sha256').update(text).digest('hex').slice(0, 16)
+// 2026-12-26：仅把本轮有意更新的两条提示行精确替换回 HEAD 原文用于历史基线哈希比对，其余字节零豁免
+const HEAD_GUIDE_LINE = '[记忆检索指引] 需要历史信息时：memory_recall（关键词/语义检索历史记忆；scope="events" 只搜事件库）· memory_read（按需取日志/笔记/反思/日历全文）。需要**当前在做什么**时：先看注入的事件卡片；需要项目进度/历史交接时：读 handoff/PLAN.md 与 handoff/*.md 交接账本（四段式：任务状态/目标/已试方案与失败原因/进度与下一步）。目录里看得到但正文未展开的内容，随时可用上述工具取全文。'
+const CUR_GUIDE_LINE = '[记忆检索指引] 需要完整记忆全貌/完整用户规约时：memory_read(kind="overview") 一次拉取。需要历史信息时：memory_recall（关键词/语义检索历史记忆；scope="events" 只搜事件库）· memory_read（按需取日志/笔记/反思/日历全文）。需要**当前在做什么**时：先看注入的事件卡片；需要项目进度/历史交接时：读 handoff/PLAN.md 与 handoff/*.md 交接账本（四段式：任务状态/目标/已试方案与失败原因/进度与下一步）。目录里看得到但正文未展开的内容，随时可用上述工具取全文。'
+const normGuideOnly = (s) => s.replace(CUR_GUIDE_LINE, HEAD_GUIDE_LINE)
+const digest = text => digestRaw(normGuideOnly(text))
 const originalRuleRows = text => text.replaceAll('- [用户规约] ', '- ').replaceAll('- [项目规约] ', '- ')
 const originalRuleUnits = text => text.replaceAll('\n[用户规约] ', '\n[规则] ').replaceAll('\n[项目规约] ', '\n[规则] ')
 

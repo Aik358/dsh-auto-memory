@@ -634,11 +634,11 @@ function Iter5PolicySettings(props) {
         field(L('精简帧间隔', 'Slim interval'), numberControl('slimEveryRounds', draft.triggers.slimEveryRounds, function (raw) {
           changePolicy(function (next) { next.triggers.slimEveryRounds = raw === '' ? '' : Number(raw) })
         }, 0, undefined, L('精简帧间隔', 'Slim interval')), L('默认 15；显式 0/1 保留。', 'Default 15; explicit 0/1 values are preserved.'), false),
-        field(L('完整帧间隔', 'Full interval'), numberControl('fullGapRounds', draft.triggers.fullGapRounds, function (raw) {
+        field(L('普通补发间隔（模型请求步）', 'Ordinary interval (model steps)'), numberControl('fullGapRounds', draft.triggers.fullGapRounds, function (raw) {
           changePolicy(function (next) { next.triggers.fullGapRounds = raw === '' ? '' : Number(raw) })
-        }, 0, undefined, L('完整帧间隔', 'Full interval')), L('默认 40；水位触发仍要求真人轮。', 'Default 40; water triggers still require a human turn.'), false),
+        }, 0, undefined, L('普通补发间隔', 'Ordinary interval')), L('默认关闭、不推荐开启（总开关「普通间隔补发完整记忆」默认关闭）；填 0 表示每步都发而不是关闭。', 'Disabled by default and not recommended (master switch fullGapFullEnabled is off by default). 0 means every step, not off.'), false),
         field(L('水位默认值', 'Water default'), h('span', { className: 'i5-policy-value' }, (draft.triggers.waterPct || []).join(',') || L('关闭', 'Off')),
-          L('默认只启用 25；可在“触发”页面调整阈值。', '25 is enabled by default; edit thresholds on the Triggers page.'), false)),
+          L('默认关闭（off，不推荐开启）；需要时可在“触发”页面手动填写阈值。', 'Off by default (not recommended); enter thresholds on the Triggers page only if needed.'), false)),
       h('section', { className: 'i5-policy-section' }, h('h3', null, L('内容档与特殊触发映射', 'Content tiers & special triggers')),
         h('ul', { className: 'i5-policy-map-list' }, mapping.map(function (pair) {
           return h('li', { key: pair[0] }, h('code', null, pair[0]), h('span', null, '→'), h('span', null, pair[1]))
@@ -886,7 +886,7 @@ function Iter5PolicySettings(props) {
         field(L('压缩后触发', 'Post-compaction trigger'), selectControl('triggers.postCompact', triggers.postCompact, ['always', 'off'], function (event) {
           changePolicy(function (next) { next.triggers.postCompact = event.target.value })
         }), previewTrigger, false),
-        field(L('水位阈值', 'Water thresholds'), h('input', { id: inputId('triggers.waterPct'), type: 'text', placeholder: '25',
+        field(L('水位阈值', 'Water thresholds'), h('input', { id: inputId('triggers.waterPct'), type: 'text', placeholder: 'off',
           value: waterInput === null ? (triggers.waterPct || []).join(',') : waterInput, 'aria-label': L('水位百分比阈值', 'Water percentage thresholds'),
           onChange: function (event) {
             var text = String(event.target.value || '')

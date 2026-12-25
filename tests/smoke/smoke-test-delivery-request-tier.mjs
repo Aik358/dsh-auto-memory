@@ -135,6 +135,7 @@ test('a busy event stream keeps the current request identity across more than 40
   }
 })
 
+
 test('first-ever compression between proposal and admission delivers the new rebuild immediately', async () => {
   const s = host.session()
   const row = await s.request([agentNotice()], { compactDuringPreStep: true, repeat: true })
@@ -144,23 +145,35 @@ test('first-ever compression between proposal and admission delivers the new reb
   expect(await s.request([]), 'reminder')
 })
 
-test('M6 and a one-time notification that arrive after proposal reach their named model sections', async () => {
+test('M6 arrives via pre-step as an independent message and never mutates main snapshot sections', async () => {
   const s = host.session({ runTierInjectEnabled: true })
   const first = await s.request([human()])
   const tail = 'Source: Workspace memory\nReference: evidence-A\nSource: Workspace memory\nReference: evidence-B'
   const notice = { date: '2026-11-23', text: 'fixture-post-proposal-notification' }
-  const row = await s.request([human()], { m6DuringPreStep: tail, notificationDuringPreStep: notice, repeat: true })
+  const row = await s.request([human()], { m6DuringPreStep: tail, notificationBeforePreStep: notice, repeat: true })
   assert.equal(row.draftText, first.text)
-  assert(!row.draftSections.some(section => section.name === 'dsh:m6-reference-tail-pre'))
+  assert(!row.draftSections.some(section => section.name === 'dsh:m6-reference-tail-pre'), 'M6 never enters main snapshot sections')
+  assert(!row.text.includes(tail), 'tail is never merged into the main memory block')
   assert(!row.draftText.includes(notice.text))
   expect(row, 'human-slim')
-  assert(row.text.includes(notice.text), 'once-only reflection notice must survive into the admitted main section')
-  assert.equal(row.m6Text, tail, 'the independent tail is admitted in this request')
+  // 一次性提醒（昨日反思 + 唤回条数）全部走独立 auto-memory 消息，主快照精简版保持字节恒定、不横跳：
+  assert.equal(row.m6Text, tail, 'the independent tail body is admitted via pre-step verbatim (preserving Verify closing line contract)')
+  assert(!row.text.includes('已自动想起') && !row.text.includes('fixture-post-proposal-notification'), 'one-shot hints never enter main section')
+  assert.equal(row.firstPostText, row.text, 'admitted main section is byte-identical')
+  assert(row.noticeText.includes('fixture-post-proposal-notification'), 'once-only reflection notice is delivered via independent auto-memory notice message')
   const next = await s.request([human()])
   expect(next, 'human-slim')
-  assert.match(next.text, /已自动想起 2 条/)
-  assert(!next.text.includes(notice.text))
+  assert.equal(next.text, row.text, 'slim main section is byte-identical on the next request (zero ping-pong)')
+  assert(next.noticeText === '', 'reflection notice is consumed once via independent notice, not repeated')
   assert.equal(next.m6Text, '')
+  // ② 即便 refresh 阶段存在尾注候选，主快照渲染器也绝不把尾注拼进主快照
+  const late = await s.request([human()], { m6DuringRefresh: tail, repeat: true })
+  assert(!late.sections.some(section => section.text.includes(tail)), 'late tail never leaks into main sections')
+  assert.equal(late.m6Text, '')
+  // ③ 下一步 pre-step 前已就绪的 packet 在该步作为独立消息投递，且仍不进主快照
+  const nextStep = await s.request([human()], { m6AtProposal: tail, repeat: true })
+  assert.equal(nextStep.m6Text, tail, 'packet staged before next pre-step is delivered via pre-step on that step')
+  assert(!nextStep.sections.some(section => section.text.includes(tail)), 'delivered tail still stays out of main sections')
 })
 
 test('a recall observation made by the proposal tail survives to the current human admission', async () => {
@@ -168,11 +181,14 @@ test('a recall observation made by the proposal tail survives to the current hum
   const first = await s.request([human()])
   const tail = 'Source: Project memory\nReference: proposal-A\nSource: Project memory\nReference: proposal-B'
   const row = await s.request([human()], { m6AtProposal: tail, repeat: true })
-  assert.equal(row.draftText, first.text, 'the main proposal precedes the current M6 observation')
-  assert.equal(row.draftSections.find(section => section.name === 'dsh:m6-reference-tail-pre')?.text, tail)
+  assert.equal(row.draftText, first.text, 'M6 never alters the main snapshot draft (no ping-pong)')
+  assert(!row.draftSections.some(section => section.name === 'dsh:m6-reference-tail-pre'))
   expect(row, 'human-slim')
-  assert.match(row.firstPostText, /已自动想起 2 条/)
-  assert.equal(row.m6Text, tail)
+  assert.equal(row.m6Text, tail, 'proposal-stage recall observation is delivered via pre-step verbatim')
+  const again = await s.request([human()], { repeat: true })
+  expect(again, 'human-slim')
+  assert.equal(again.text, row.text, 'main slim section stays byte-identical across consecutive slim deliveries')
+  assert.equal(again.changed, false, 'host RuntimeContextProjection deepEqual suppresses duplicate slim snapshot (no append)')
 })
 
 test('disabling post-compaction reinjection leaves the ordinary run reminder', async () => {

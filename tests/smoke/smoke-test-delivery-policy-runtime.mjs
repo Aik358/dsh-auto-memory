@@ -123,9 +123,23 @@ const approvedInscription = current.DEFAULT_PROMPT_LAYERS.snapshotInscription;
 const runInscription = '\n' + approvedInscription.replaceAll('{date}', '2026-11-18') + current.DEFAULT_PROMPT_LAYERS.snapshotInscriptionArchive;
 // Run the historic cadence with the currently approved text so byte diffs isolate the run switch.
 // Keep the archived inscription identical too, so this test isolates the run-switch diff rather than unrelated releases to either static inscription layer.
+// 2026-12-26: lock exact new literals and normalize only the exact two known old->new prompt-layer strings.
+const OLD_GUIDE = historical.DEFAULT_PROMPT_LAYERS.snapshotSlimGuide;
+const NEW_GUIDE = current.DEFAULT_PROMPT_LAYERS.snapshotSlimGuide;
+assert.equal(OLD_GUIDE === NEW_GUIDE, false);
+assert(NEW_GUIDE.includes('memory_read(kind="overview")'));
+assert(current.DEFAULT_PROMPT_LAYERS.snapshotSlimNote.includes('memory_read(kind="overview")'));
+assert(!current.DEFAULT_PROMPT_LAYERS.snapshotSlimNote.includes('每 {n} 轮给出一次'));
+const normSlimLines = (txt) => txt.split('\n').map(line => {
+  if (line === '\n' + OLD_GUIDE || line === OLD_GUIDE) return NEW_GUIDE;
+  if (/^\n?\[记忆系统 · 精简注入\] 完整记忆快照每 \d+ 轮给出一次；本轮为精简版，只保留记忆系统状态、检索指引与唤回通知。$/.test(line)) return current.DEFAULT_PROMPT_LAYERS.snapshotSlimNote;
+  return line;
+}).join('\n');
 const baselineInscription = { promptLayerOverrides: {
   snapshotInscription: approvedInscription,
   snapshotInscriptionArchive: current.DEFAULT_PROMPT_LAYERS.snapshotInscriptionArchive,
+  snapshotSlimNote: current.DEFAULT_PROMPT_LAYERS.snapshotSlimNote,
+  snapshotSlimGuide: current.DEFAULT_PROMPT_LAYERS.snapshotSlimGuide,
 } };
 const runMemoryMarker = 'RUN-MEMORY-FIXTURE';
 
@@ -279,7 +293,7 @@ test('Batch 5 suppresses both run snapshots by default and restores byte-identic
   const workspace = '/fixture/batch5';
   const receipt = [];
   for (const deliveryMode of modes) {
-    const config = { deliveryPolicy: policy({ deliveryMode, triggers: { fullGapRounds: 4, waterPct: [] } }) };
+    const config = { fullGapFullEnabled: true, deliveryPolicy: policy({ deliveryMode, triggers: { fullGapRounds: 4, waterPct: [] } }) };
     const exercise = (host, settings) => {
       const { engine, st, run } = fixture(host, settings, { actual: true, workspace });
       const emitted = [];
@@ -431,8 +445,7 @@ test('01 HEAD and A1 emit byte-identical FSSS output on four consecutive humans'
   //   · 6c1018ce —— gap=0 不再重复授予完整帧
   //   ⇒ 判据订正为：**扣掉已登记的有意差异后**必须逐字节等价。
   //   这样既保留「除登记项外行为不变」的原强度，又不会因为有意演进长期常红。
-  const stripRegisteredDeltas = rows => rows.map(r => r
-    .replace(/\n\[精简快照 · 第 \d+ 次\]/g, ''));
+  const stripRegisteredDeltas = rows => rows.map(r => normSlimLines(r.replace(/\n\[精简快照 · 第 \d+ 次\]/g, ''))); // 2026-12-26 exact wording normalization (locked by asserts above)
   assert.deepEqual(stripRegisteredDeltas(evaluate(current)), stripRegisteredDeltas(baseline));
   const renderedBytes = host => {
     // Compare cadence against the same approved text. G4-6 separately locks the changed inscription.
@@ -446,7 +459,7 @@ test('01 HEAD and A1 emit byte-identical FSSS output on four consecutive humans'
   };
   // 2026-12-23: 与 01 同因 —— 基线 96bfded8 之后有过**有意改动**（移除 slim 计数器 `[精简快照 · 第 N 次]`、
   //   gap=0 不再重复授予）。扣掉该登记差异后仍要求逐字节等价，保留原强度。
-  const stripCounter = rows => rows.map(r => r.replace(/\n\[精简快照 · 第 \d+ 次\]/g, ''));
+  const stripCounter = rows => rows.map(r => normSlimLines(r.replace(/\n\[精简快照 · 第 \d+ 次\]/g, ''))); // 2026-12-26 exact wording normalization
   assert.deepEqual(stripCounter(renderedBytes(current)), stripCounter(renderedBytes(historical)));
   const mutant = await loadHost(replace(INDEX, 'const _grantByHuman = false', 'const _grantByHuman = _reqHumanNow'), 'human-bypass');
   assert.throws(() => evaluate(mutant), { code: 'ERR_ASSERTION' });
@@ -455,7 +468,7 @@ test('01 HEAD and A1 emit byte-identical FSSS output on four consecutive humans'
 
 test('02 direct [] remains closed in production and 25.5 is a real trigger', async t => {
   assert.deepEqual(parseWaterThresholds([]), []);
-  for (const value of [undefined, null, '', 'bad']) assert.deepEqual(parseWaterThresholds(value), [25]);
+  for (const value of [undefined, null, '', 'bad']) assert.deepEqual(parseWaterThresholds(value), []);
   assert.deepEqual(legacyToPolicy({ fullInjectWaterPct: '25.5' }).triggers.waterPct, [25.5]);
   for (const illegal of [[0], [100.01], [25.555], [25.5, 25.5], ['25.5']]) {
     assert.throws(() => policy({ triggers: { waterPct: illegal } }), /waterPct/);
@@ -588,8 +601,9 @@ test('05 trigger reader is saved only; the host preserves legacy values and defa
     return [0, 1, 2, 3].map(n => mark(run({ snap: FULL + '\n' + n }))).join('');
   };
   assert.equal(play(current, old), 'FSSS');
-  assert.equal(play(current, { ...old, deliveryPolicy: saved }), 'FFFF');
-  const assertCadence = host => assert.equal(play(host, { ...old, deliveryPolicy: policy({
+  assert.equal(play(current, { ...old, fullGapFullEnabled: true, deliveryPolicy: saved }), 'FFFF');
+  assert.equal(play(current, { ...old, deliveryPolicy: saved }), 'F---');
+  const assertCadence = host => assert.equal(play(host, { ...old, fullGapFullEnabled: true, deliveryPolicy: policy({
     triggers: { fullGapRounds: 2, slimEveryRounds: 1, waterPct: [], tieredInject: true },
   }) }), 'FSFS');
   assertCadence(current);
@@ -609,7 +623,7 @@ test('05 trigger reader is saved only; the host preserves legacy values and defa
   assert.deepEqual(slimProgress(current, { deliveryPolicy: policy({ triggers: {
     fullGapRounds: 999, slimEveryRounds: 1, waterPct: [],
   } }) }), [1, 2, 3, 4]);
-  const defaultFull = fixture(current, { ...old, snapshotMinGapRounds: undefined });
+  const defaultFull = fixture(current, { ...old, fullGapFullEnabled: true, snapshotMinGapRounds: undefined });
   const fullSteps = [];
   for (let step = 1; step <= 41; step++) {
     if (mark(defaultFull.run({ snap: FULL + '\n' + step })) === 'F') fullSteps.push(step);
@@ -623,8 +637,10 @@ test('05 trigger reader is saved only; the host preserves legacy values and defa
   }
   assert.deepEqual(slimSteps, [1, 16], 'the old slim interval defaults to 15 in the host callback');
   const defaultWater = fixture(current, { ...old, fullInjectWaterPct: undefined });
-  assert.equal([0, 0.26, 0.51].map(ratio => mark(defaultWater.run({ ratio }))).join(''), 'FFS');
-  assert.equal(defaultWater.st._waterPctFired, 25, 'the old water defaults to 25 in the host callback');
+  assert.equal([0, 0.26, 0.51].map(ratio => mark(defaultWater.run({ ratio }))).join(''), 'FSS');
+  const defaultWaterExplicit = fixture(current, { ...old, fullInjectWaterPct: '25' });
+  assert.equal([0, 0.26, 0.51].map(ratio => mark(defaultWaterExplicit.run({ ratio }))).join(''), 'FFS');
+  assert.equal(defaultWaterExplicit.st._waterPctFired, 25);
   const hang = (host, config) => {
     const F = fixture(host, { ...old, runTierInjectEnabled: true, hangCompensateEnabled: false, ...config });
     F.engine.isUnattendedNow = () => true;

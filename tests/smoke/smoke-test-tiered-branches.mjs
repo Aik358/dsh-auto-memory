@@ -46,7 +46,7 @@ let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log("  ok - " + m) } else { fail++; console.log("  FAIL - " + m) } }
 const mk = (cfg) => {
   const st = { _slimStep:0,_lastSlimCounted:0,_slimCount:0,_humanFullKey:undefined,_snapFp:undefined,_snapLogFp:"",_snapRound:0,_snapLastRound:0,_tk:"" }
-  const CFG = Object.assign({ snapshotMinGapRounds:5, snapshotTieredInject:true, slimEveryRounds:3, snapshotReinjectOnCompact:true }, cfg||{})
+  const CFG = Object.assign({ fullGapFullEnabled:true, snapshotMinGapRounds:5, snapshotTieredInject:true, slimEveryRounds:3, snapshotReinjectOnCompact:true }, cfg||{})
   const GAP_DEF = Number(CFG.snapshotMinGapRounds) >= 0 ? Number(CFG.snapshotMinGapRounds) : 5
   const events = [], agent = { session: { events } }
   const scope = () => deliveryRequestScope(events)

@@ -79,7 +79,7 @@ function mk(over) {
     humanTurnSeqPre: a => deliveryRequestScope(a.session.events).humanSeq ?? null,
     renderReflectionRequest: () => '',
     requestIdPre: a => deliveryRequestScope(a.session.events).key,
-    config: Object.assign({ snapshotMinGapRounds: 10, snapshotTieredInject: true, fullEverySlims: 10, slimEveryRounds: 3, snapshotReinjectOnCompact: true }, over || {}),
+    config: Object.assign({ fullGapFullEnabled: true, snapshotMinGapRounds: 10, snapshotTieredInject: true, fullEverySlims: 10, slimEveryRounds: 3, snapshotReinjectOnCompact: true }, over || {}),
   }
   const F = new Function('engine', 'agent', 'gap', 'snap', 'slimText', 'diag', 'createHash', 'parseGapRoundsPre', '_currentHumanRequestPre', FIN_SRC + String.fromCharCode(10) + body + ';')
   const agent = { session: { events: [] } }
@@ -183,7 +183,7 @@ console.log('=== T7 守卫：修复标记必须在位（防回退）===')
   'T7-a：外层与 step 节流都优先读已保存策略；缺策略才解析旧 slimEveryRounds')
   ok(/slimThrottleOkPre|markSlimEmitPre/.test(SRC), 'T7-b：节流原语在位')
   ok(/snapshotMinGapRounds: DEFAULT_SNAPSHOT_MIN_GAP_ROUNDS,/.test(SRC), 'T7-c：默认值引用常量（非硬编码 5）')
-  ok(/upgradeSnapshotGapDefaultPre\(rawCfg\) \{/.test(SRC), 'T7-d：强制覆盖迁移方法在位')
+  ok(/upgradeSnapshotGapDefaultPre\(rawCfg\) \{/.test(SRC), 'T7-d：出厂默认迁移方法在位（2026-12-26 起改为默认覆盖、非默认保留）')
   ok(/this\.upgradeSnapshotGapDefaultPre\(parsed\)/.test(SRC), 'T7-e：迁移已接进配置加载链（否则恒不执行）')
 }
 console.log('')

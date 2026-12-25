@@ -4,6 +4,49 @@ All notable changes to dsh-auto-memory.
 
 ---
 
+## [Unreleased] — 2026-12-26 · 记忆注入瘦身：尾注独立投递与「默认项迁移、非默认保留」
+
+### ⚠️ 升级配置变更与迁移规则（省 token 专项，请老用户阅读）
+
+本次升级对**出厂默认值**做了一次性带版本戳的配置迁移，原则是：**「仍是默认值的选项 → 覆盖为新默认（帮你省 token）；已改成非默认值的选项 → 视为你的明确自定义，一律保留不动」**。
+
+- **普通间隔补发完整记忆（`fullGapFullEnabled` / `snapshotMinGapRounds` / `deliveryPolicy.triggers.fullGapRounds`）**
+  - 新增总开关 `fullGapFullEnabled`，出厂默认 **`false`（关闭，设置页标注「默认关闭 · 不推荐开启」）**。普通间隔不再自动重发 60KB 级完整记忆快照；完整版只在**新对话首帧一次**与**上下文压缩后（`post_compact`）一次**自动投递（`handoff_carry` 交接档保留）。
+  - 注意：旧语义中 `snapshotMinGapRounds = 0` 表示「每个模型请求 step 都尝试发完整版」而不是「关闭」，因此关闭功能用 `fullGapFullEnabled: false` 表达；显式设为 `0` 的用户配置在本次迁移中保留原值。
+  - 迁移规则（按磁盘版本戳区分是否已迁过旧默认）：对**尚未跑过旧 v3 强制迁移**（`snapshotGapDefaultsVersion` < 3 或缺省）的配置，仅当 `snapshotMinGapRounds` 是历史出厂默认值 **5、10、20、40**（或缺省）时迁移为新默认 **40**；非默认值（0、7、30 等）保留。对**已经跑过旧 v3 强制迁移**（版本戳 ≥ 3）的用户，此后出现的任何非 40 值都视为你手动选择的值，**一律保留**。`deliveryPolicy.triggers.fullGapRounds` 同理（仅对普通对象 triggers 中的历史默认值 5/10/20/40 迁为 40）。单位均为**模型请求 step 数（不是对话轮数）**。
+  - 版本戳：`snapshotGapDefaultsVersion` 升至 `4`，`policyTriggerDefaultsVersion` 新增为 `1`。只迁移一次——迁移完成后你若手动改回 5 或任何旧值，绝不再被覆盖。
+- **精简记忆注入间隔（`slimEveryRounds` / `deliveryPolicy.triggers.slimEveryRounds`）**
+  - **尚未跑过旧 v2 强制迁移**（`slimEveryDefaultsVersion` < 2 或缺省）的配置中，历史出厂默认 **3、8、15**（或缺省）统一迁移为当前新默认 **15**。
+  - **已跑过旧 v2 强制迁移后的手动设置保留**：若你的磁盘版本戳已 ≥ 2（旧迁移已执行过），此后手动改回的 **3、8** 等值会被识别为显式偏好而**保留不动**；同理 `1、2、5、20` 等非默认值也绝不覆盖。
+  - 版本戳：`slimEveryDefaultsVersion` 升至 `3`，独立守卫，不与其他迁移共用版本号。
+- **F1 上下文水位阈值补发完整记忆（`fullInjectWaterPct` / `deliveryPolicy.triggers.waterPct`）**
+  - 出厂默认改为 **`off`（关闭，`waterPct: []`）**，不再默认在 25% 水位跨线时补发完整快照。
+  - 迁移规则：顶层 `fullInjectWaterPct` 仅当原值为 **`"25"` 或缺省**时迁移为 `"off"`；显式列表 **`"25,50"`、`"50"`、`"30"` 等自定义档位保留不变**。持久化 `deliveryPolicy.triggers.waterPct` 仅当精确等于旧默认 **`[25]`**（或缺省）时迁为 **`[]`**；**`[30]`、`[50]`、`[25,50]` 等自定义数组保留不变**。
+  - 版本戳：`waterPctDefaultsVersion` 升至 `2`，迁移一次后显式改回 `"25"` 不会被二次覆盖。
+- **配置卫生与文档说明清理**
+  - 清理代码注释与模型精简提示中残留的「默认 5 / fallback 20 / 每 N 轮给一次完整版」过时措辞；精简帧提示如实说明「完整记忆快照仅在新对话首帧与上下文压缩后自动给出」，并指引模型需要全貌时主动调用 `memory_read(kind="overview")`。
+
+### 核心行为变化
+
+- **M6 唤回尾注改为 `agent/pre-step` 独立消息投递（根治「尾注乒乓连带主快照重发」）**
+  - 移除 `systemPrompt.context` 中的 `dsh:m6-reference-tail-pre` 注册（尾注不再拼进主快照 sections），改在 `agent/pre-step` 瀑布末端向非空 `decision.messages` 追加 `createUserMessage`，与官方 `dsh-time-context` 同机制。该机制为官方宿主原生能力，**无需修改宿主本体**。
+  - 原理：官方 `RuntimeContextProjection` 只认 `source.kind === "runtime-context"`；尾注使用 `source: { kind: "auto-memory", plugin: "auto-memory", channel: "dsh:m6-reference-tail-pre", form: "snapshot", sections: [...] }`，主快照内容保持不变时宿主自动去重、不再整包重发。
+  - 界面显示：官方前端对 `source.kind !== "user"` 的消息统一渲染为「**上下文注入 · auto-memory**」上下文卡片（绿色「上下文」标签），**不会显示为用户消息气泡**；插件「投递历史」面板原生识别 `m6` 通道记录。
+  - 安全守卫：仅在 `decision.kind === "enter"`、**`decision.messages.length > 0`（空批次绝不 push，防止循环终止步落盘却不入当次模型请求）**、非子代理会话、未 abort 且同一 `(turn, step)` 未投递过时调用 `renderTailFor`；空批次不提前消耗 `markDelivered`。
+  - 防自我回流：M2 观察器在 `ingestSessionEventRecord` 中推进 `nativeCursor` 后跳过 `source.kind === "auto-memory"` 或 `source.plugin` 含 `auto-memory` 的消息，不生成观察素材。
+- **主快照去一次性变动源（消除同形态精简帧 2,424 ↔ 2,514 横跳重发）**
+  - 移除精简版 `renderSlimSnapshotPre` 里只出现一帧的一次性「本轮已自动想起 N 条」动态行（保留静态唤回声明 `snapshotSlimRecallNote`）；M6 尾注正文保持 `renderTailFor` 原样输出（不附加尾行，严格保留 packet 的固定 Verify 收尾契约），由独立消息自身完整呈现。
+  - 移除 `renderMemoryDynamic` 里一次性消费 `planUpdatePending` 的白板待更新块，改由 `pre-step` 投递独立的一次性提醒消息（`source.kind='auto-memory'`, `channel='dsh:auto-memory-notice-pre'`, `form='notice'`，官方 UI 同样显示为「上下文注入 · auto-memory」卡片）。同时投递前备份、异常回滚 `planUpdatePending` / `reflectionShownSession` 一次性消费状态，保证绝不静默漏投，且尊重 `promptSectionToggles['plan-update-request']` 开关。
+  - 结果：非授予步骨架提醒与精简版各自字节恒定，宿主 `RuntimeContextProjection` 自动去重，不再因一次性块出现/消失而整包重发。
+- **消除发布包对 `@deepseek-ai/dsh-llm` 顶层静态裸导入的安装风险**
+  - 官方 profile 默认 `autoInstallPeers: false`，且 `tools/release.mjs` 生成的发布包 `peerDependencies` 仅含 `@deepseek-ai/cordis`、不携带 `node_modules`。此前 `lib/index.js` 顶层静态 `import { createUserMessage } from '@deepseek-ai/dsh-llm'` 在未映射该包的安装环境下会直接导致插件加载阶段抛 `ERR_MODULE_NOT_FOUND`。
+  - 改为运行时优先动态 `import()` 获取宿主工厂，失败时使用与宿主 `createMessage` 完全一致（字段顺序、`role`、深冻结、`randomUUID()` id）的本地实现兜底。新增 `tests/smoke/smoke-test-prestep-stable-delivery.mjs` 锁定全新安装与投递不变量。
+- **新增主动查看完整记忆全貌入口 `memory_read(kind="overview")`**
+  - AI 可随时调用一次拉取等同完整记忆包的用户规约 / 项目笔记 / 交接白板 / 账本 / 事件 / 画像全文；自取工作区路径（不依赖注入时 `state.ws` 是否就绪），纯只读：完整保存并恢复运行时投递草稿、回执、档位、序号与 `_recallStats` 计量，不影响自动投递节流。
+- **`independent-delivery.js` 明确标注为预留接口**
+  - 在文件头与 import 处注明「预留给官方团队未来原生适配，未适配前严禁接线、不要删除」，逻辑代码未改动。
+
+
 ## [3.4.10] — 2026-12-13 · Patch: subagent settlement, limited fold, quiet workbench, PLAN finalization
 
 Baseline: public tag `v3.4.9` (`9de89105`). This patch contains only #602–#606 and the regression/adaptation changes they require. Development-branch work (delivery policy changes, workbench UI beyond #605, and other in-progress lines) is deliberately excluded.

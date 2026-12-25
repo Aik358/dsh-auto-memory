@@ -59,7 +59,8 @@ let applyErr = null
 try { await mod.apply(host.ctx, {}) } catch (e) { applyErr = e }
 ok(!applyErr, "[真apply] apply(ctx) 无抛错", applyErr ? String(applyErr.message).slice(0, 120) : "")
 ok(host.reg.tools.length === 22, "[真apply] 注册 22 个工具", "实测 " + host.reg.tools.length)
-ok(host.reg.contexts.length === 2, "[真apply] 注册 2 个 systemPrompt.context", "实测 " + host.reg.contexts.length)
+// ★2026-12-26：M6 唤回尾注改由 agent/pre-step 作为独立 auto-memory 消息投递，systemPrompt.context 只保留主快照 dsh:auto-memory-pre 一个注册。
+ok(host.reg.contexts.length === 1, "[真apply] 注册 1 个 systemPrompt.context（M6 已移入 pre-step 独立消息）", "实测 " + host.reg.contexts.length)
 ok(host.reg.sections.length === 1, "[真apply] 注册 1 个 systemPrompt.section", "实测 " + host.reg.sections.length)
 // ★2026-12-22 判据更新 88 → 89：**判据过期，非缺陷**。
 //   88 是 f7e76283（#606 upgrade-cancel）时的口径；此后 398714f9「delivery-history 后端接线」新增了

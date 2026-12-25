@@ -64,10 +64,10 @@ if (typeof parsePct === "function") {
   ok(eq(parsePct("25;50"), [25, 50]), "A-4 分号 -> [25,50]")
   ok(eq(parsePct("25 50"), [25, 50]), "A-5 空格 -> [25,50]")
   ok(eq(parsePct("25,25,50"), [25, 50]), "A-6 去重 -> [25,50]")
-  ok(eq(parsePct(""), [25]), "A-7 空串 -> 回落默认 [25]（AD1 裁定：50 档默认关闭）")
-  ok(eq(parsePct(null), [25]), "A-8 null -> 回落默认 [25]（AD1）")
-  ok(eq(parsePct(undefined), [25]), "A-9 undefined -> 回落默认 [25]（AD1）")
-  ok(eq(parsePct("abc,xyz"), [25]), "A-10 全非法 -> 回落默认 [25]（AD1）")
+  ok(eq(parsePct(""), []), "A-7 空串 -> 回落默认 []（2026-12-26 裁定：水位阈值补发默认关闭）")
+  ok(eq(parsePct(null), []), "A-8 null -> 回落默认 []（2026-12-26 默认关闭）")
+  ok(eq(parsePct(undefined), []), "A-9 undefined -> 回落默认 []（2026-12-26 默认关闭）")
+  ok(eq(parsePct("abc,xyz"), []), "A-10 全非法 -> 回落默认 []（2026-12-26 默认关闭）")
   ok(eq(parsePct("0"), []), "A-11 填 0 -> 禁用 []（负路径）")
   ok(eq(parsePct("off"), []), "A-12 填 off -> 禁用 []")
   ok(eq(parsePct("OFF"), []), "A-13 OFF 大小写不敏感")
@@ -144,7 +144,7 @@ if (dcStart >= 0) {
   }
 }
 const dcBody = dcStart >= 0 ? idxSrc.slice(dcStart + 1, dcEnd) : ""
-ok(/^\s{2}fullInjectWaterPct\s*:\s*.25./m.test(dcBody), "C-1 DEFAULT_CONFIG 缺省为 25（AD1 裁定：50 档默认关闭）")
+ok(/^\s{2}fullInjectWaterPct\s*:\s*.off./m.test(dcBody), "C-1 DEFAULT_CONFIG 缺省为 off（2026-12-26 用户裁定：F1 水位补发默认关闭）")
   // ★加强（AD1）：缺省改 25 后，必须同时证明**显式 25,50 仍是双档** —— 否则「默认关闭」会掩盖「双档失效」
   ok(eq(parsePct("25,50"), [25, 50]), "C-1b 显式 \"25,50\" 仍为双档（默认关闭 ≠ 禁用）")
   ok(eq(parsePct("0"), []) && eq(parsePct("off"), []), "C-1c off/0 仍禁用")
@@ -161,7 +161,7 @@ ok(copyCount === 1, "C-4 文案表 1 处（iter5SettingCopy 单定义，两档�
 const refCount = (clientSrc.split("fSnapGap: [").length - 1)
 ok(refCount === copyCount, "C-4b 与既有键 fSnapGap 同形（都是单定义）", "fSnapGap=" + refCount + " vs 新键=" + copyCount)
 const hintCount = (clientSrc.split("fInjectWaterPctHint").length - 1)
-ok(hintCount === 3, "C-5 三面都引用 hint", "实测 " + hintCount)
+ok(hintCount === 5, "C-5 三面都引用 hint（3 处控件 + 2 处 I18N 定义）", "实测 " + hintCount)
 
 let syncOk = false
 try {
