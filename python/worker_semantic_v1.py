@@ -174,7 +174,7 @@ def _vec_file(ws_ref, scope):
 class SemanticWorker(base.Worker):
     def __init__(self, expect_epoch, dsh_home, embedding_config):
         super().__init__(expect_epoch, dsh_home)
-        self.embedding_config = embedding_config or {}
+        self.embedding_config = _with_model_revision_fingerprint(embedding_config or {})
         # ★#458：把**启动快照**原样留一份。reload_hot_config 用它做漂移比对，
         #   避免「每次保存都把未变的键也当成变了」。
         self._startup_embedding_config = json.loads(base.dumps(self.embedding_config))
@@ -1646,6 +1646,33 @@ class SemanticWorker(base.Worker):
                 'error': str(exc)[:200], 'observationId': obs})
 
 
+def _with_model_revision_fingerprint(cfg):
+    """Stamp modelRevision with a deterministic fingerprint of the ONNX weights file when not explicit.
+
+    Without this, switching modelDir/onnxFile under the same provider (bge-m3-onnx-int8-pre-v1) left
+    modelRevision at the constant 'hash' (GPT audit P1), causing persisted Python vectors and JS C3
+    pools to mix vectors produced by two different models in the same vector space. Same weights file
+    keeps the same fingerprint (size + mtime + path), so restarts still hit cache.
+    """
+    if not isinstance(cfg, dict) or not str(cfg.get('modelDir') or '').strip():
+        return cfg
+    if str(cfg.get('modelRevision') or '').strip() and str(cfg.get('modelRevision')).strip() != 'hash':
+        return cfg
+    try:
+        base = str(cfg.get('modelDir') or '').strip()
+        rel = str(cfg.get('onnxFile') or 'onnx/model_int8.onnx').strip() or 'onnx/model_int8.onnx'
+        full = os.path.join(base, *rel.split('/'))
+        st = os.stat(full)
+        mtime_s = int(st.st_mtime)
+        key = '{}|{}|{}|{}'.format(base.replace(chr(92), '/'), rel, int(st.st_size), mtime_s).lower()
+        digest = hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]
+        out = dict(cfg)
+        out['modelRevision'] = 'fp:' + digest
+        return out
+    except Exception:
+        return cfg
+
+
 def load_embedding_config_from_env(dsh_home=''):
     """M7-8 live path: env var overrides; otherwise fall back to a
     host-provisioned config at <dsh-home>/memory/semantic/embedding-config.json
@@ -1671,7 +1698,7 @@ def load_embedding_config_from_env(dsh_home=''):
     try:
         with open(path, encoding='utf-8') as f:
             cfg = json.load(f)
-        return cfg if isinstance(cfg, dict) else {}
+        return _with_model_revision_fingerprint(cfg) if isinstance(cfg, dict) else {}
     except (OSError, ValueError) as exc:
         base.diag('embedding-config-unreadable: ' + str(exc))
         return {}

@@ -97,7 +97,7 @@
 |---|---|---|
 | 模型工具 | **22** | 20 个常态注册 + 2 个条件注册（`memory_expand` / `memory_trace` 仅在 `boardMode=graph` 时注册；2026-11-17 默认 graph 档真实 apply 注册 22 个） |
 | HTTP 路由 | **89** | 2026-12-23 实测 apply 注册 89（含只读 `delivery-preview` / `delivery-history` / `upgrade-cancel`）。全部 loopback-only；插件层外部访问返回 403，宿主层为 401——**两者都是预期行为** |
-| 设置键 | **182** | 2026-12-23 实测 `DEFAULT_CONFIG` 顶层键 182（含 `runTierInjectEnabled`）。60 个可写键为历史盘点。 |
+| 设置键 | **184** | 2026-12-25 实测 `DEFAULT_CONFIG` 顶层键 184（含 `runTierInjectEnabled` 及新增 `pythonModelDir` / `pythonModelOnnxFile`）。60 个可写键为历史盘点。 |
 | 面板页签 | **12** | 概览 / 日志 / 唤起回顾 / 记忆中枢 / 存储管理 / 笔记 / 白板 / 反思 / 接续 / 日历 / 检索 / 工作区 |
 | 插槽注册 | **6** | 侧栏入口 / 浮层面板 / 弹窗 / 接续卡 / 设置分区 / 会话页看板 |
 | 回归套件 | **702** | `node tools/run-smoke.mjs --jobs=8 --timeout=180000`（2026-12-23 实测总套件数 702） |

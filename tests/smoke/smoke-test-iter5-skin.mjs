@@ -731,7 +731,10 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 //      与 PR 的 52 插入 / 25 删除一致 ⇒ 有意演进，非意外污染。
 //   判据意图不变（经典区不得无痕漂移）。
 //   `--check` = SYNC-OK 证明生成区与源一致 ⇒ 有意演进，非意外污染。判据意图不变（经典区不得无痕漂移）。
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "dc12bc9c9db665f78ad2cb7f6de9285a16691e312898c9ffc5ad3c6e29117d26",   'Reviewed native-reference entry (LF-normalized) baseline')
+// 2026-12-25 可移植路径设置卡（Python 引擎与模型路径：自动检测/手动绝对路径）落经典手写区 SettingsPage，
+// frozen 与 v4 生成区同步，build-iter5-skin --check = SYNC-OK；按本套件自身 9-replace 管道 actual 重钉。
+// 2026-12-25 评审修复重钉：路径卡色值改 CSS 变量（r15 零裸色值）+ mergePyPathResultIntoForm 保留未保存草稿，--check --strict = SYNC-OK；值取本套件管道 actual。
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "9afec3cedd5d0719ea60200a1468e8745c5e61becc8dceac7fec1f5fdc2fc6cb",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。

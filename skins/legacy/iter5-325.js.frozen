@@ -1052,7 +1052,7 @@
       }
       // 「总结/问候默认模型」抽屉(复审轮2新增功能的选型 UI):自动检测 llm 目录,分组展示,点选即设
       function buildModelDrawer() {
-        var panelStyle = { border: '1px solid color-mix(in srgb, var(--dsw-alias-border-l1, rgba(128,128,128,.25)) 60%, transparent)', borderRadius: '8px', padding: '8px', marginBottom: '8px', maxHeight: '260px', overflow: 'auto', background: 'color-mix(in srgb, var(--dsw-alias-bg-layer-1, rgba(128,128,128,.06)) 40%, transparent)' }
+            var panelStyle = { border: '1px solid color-mix(in srgb, var(--dsw-alias-border-l1, rgba(128,128,128,.25)) 60%, transparent)', borderRadius: '10px', padding: '12px', marginBottom: '10px', background: 'color-mix(in srgb, var(--dsw-alias-bg-layer-1, rgba(128,128,128,.06)) 55%, transparent)', backdropFilter: 'blur(14px) saturate(1.3)', WebkitBackdropFilter: 'blur(14px) saturate(1.3)' }
         var kids = []
         kids.push(h('div', { 'data-dam-slot': 'list', 'data-dam-row': '', style: { marginBottom: '4px' } },
           h('b', { style: { flex: 1, fontSize: 'calc(12px * var(--dam-scale))' } }, L('选择模型（自动检测）', 'Pick a model (auto-detected)')),
@@ -1203,6 +1203,32 @@
         }, 1500)
         return function () { clearInterval(iv) }
       }, [sem && sem.download && sem.download.phase, sem && sem.download && sem.download.configurationPending, sem && sem.pythonSetup && sem.pythonSetup.activeOperation])
+      // 2026-12-25 可移植路径设置卡：Hooks 与 effect 均在 if (!cfg) 早退之前（防 React #310）
+      var pyPathsStatePair = useState(null)
+      var pyPathsState = pyPathsStatePair[0]
+      var setPyPathsState = pyPathsStatePair[1]
+      var pyPyInputPair = useState(null)
+      var pyPyInput = pyPyInputPair[0]
+      var setPyPyInput = pyPyInputPair[1]
+      var pyModelInputPair = useState(null)
+      var pyModelInput = pyModelInputPair[0]
+      var setPyModelInput = pyModelInputPair[1]
+      var pyPathsBusyPair = useState(false)
+      var pyPathsBusy = pyPathsBusyPair[0]
+      var setPyPathsBusy = pyPathsBusyPair[1]
+      var pyPathsMsgPair = useState(null)
+      var pyPathsMsg = pyPathsMsgPair[0]
+      var setPyPathsMsg = pyPathsMsgPair[1]
+      useEffect(function () {
+        if (!cfg) return function () {}
+        if (pyPyInput === null) setPyPyInput(String(cfg.pythonBackendExecutable || ''))
+        if (pyModelInput === null) setPyModelInput(String(cfg.pythonModelDir || ''))
+        var alive = true
+        apiGet(API.pyStatus).then(function (d) {
+          if (alive && d && d.pythonPaths && d.pythonPaths.ok) setPyPathsState(d.pythonPaths)
+        }).catch(function () {})
+        return function () { alive = false }
+      }, [!!cfg])
       if (!cfg) return err ? h('div', { 'data-dam-error': '' }, err) : h(Loading)
     // issue #52:旧实现 `var next = Object.assign({}, cfg); next[key] = value` 读的是**本次渲染的闭包快照**。
     // 同一个事件里连续调 `set('subagentModel', m); set('subagentProvider', p)` 时,React 批处理两次
@@ -1289,6 +1315,83 @@
       }
       // M-CM6-B v3·环境检测面板(2026-09-08):semMode 下拉旁 ⟳ 按钮 → 自动检索环境 → 联动安装助手(美学对齐安装向导卡)
       // (det* hooks 已上移到 if (!cfg) 早退之前,见 mirrorPair 后——此处只放事件函数)
+      function refreshPyPathsStatus() {
+        return apiGet(API.pyStatus).then(function (d) {
+          var s = d && d.pythonPaths
+          if (s && s.ok) setPyPathsState(s)
+          return s
+        }).catch(function () { return null })
+      }
+      function runPyPathsProbe() {
+        if (pyPathsBusy) return
+        setPyPathsBusy(true); setPyPathsMsg(null)
+        var pyVal = pyPyInput === null ? String((cfg && cfg.pythonBackendExecutable) || '') : pyPyInput
+        var mVal = pyModelInput === null ? String((cfg && cfg.pythonModelDir) || '') : pyModelInput
+        apiPost(API.pyConfig, { action: 'probe-paths', pythonExe: pyVal, modelDir: mVal }).then(function (r) {
+          setPyPathsBusy(false)
+          setPyPathsMsg({ ok: !!(r && r.ok), text: (r && r.message) || L('检测完成', 'Done') })
+          if (r && r.status) setPyPathsState(r.status)
+        }).catch(function (e) {
+          setPyPathsBusy(false)
+          setPyPathsMsg({ ok: false, text: String(e && e.message || e) })
+        })
+      }
+      function runPyPathsSave() {
+        if (pyPathsBusy) return
+        setPyPathsBusy(true); setPyPathsMsg(null)
+        var pyVal = pyPyInput === null ? String((cfg && cfg.pythonBackendExecutable) || '') : pyPyInput
+        var mVal = pyModelInput === null ? String((cfg && cfg.pythonModelDir) || '') : pyModelInput
+        apiPost(API.pyConfig, { action: 'apply-paths', pythonExe: pyVal, modelDir: mVal }).then(function (r) {
+          setPyPathsBusy(false)
+          if (r && r.ok) {
+            setPyPathsMsg({ ok: true, text: r.message || L('已保存并生效', 'Saved and applied') })
+            setPyPyInput(String((r.config && r.config.pythonBackendExecutable) || ''))
+            setPyModelInput(String((r.config && r.config.pythonModelDir) || ''))
+            if (r.status) setPyPathsState(r.status)
+            setCfg(function (prev) { return Object.assign({}, prev || {}, (r.config || {}), { pythonBackendExecutable: (r.config && r.config.pythonBackendExecutable) || '', pythonModelDir: (r.config && r.config.pythonModelDir) || '' }) })
+            try { refreshSem(setSem) } catch (_) {}
+          } else {
+            setPyPathsMsg({ ok: false, text: (r && (r.error || r.message)) || L('保存失败', 'Save failed') })
+          }
+        }).catch(function (e) {
+          setPyPathsBusy(false)
+          setPyPathsMsg({ ok: false, text: String(e && e.message || e) })
+        })
+      }
+      function runPyPathsAutoDetectFill() {
+        if (pyPathsBusy) return
+        setPyPathsBusy(true); setPyPathsMsg(null)
+        apiPost(API.pyConfig, { action: 'probe-paths', pythonExe: '', modelDir: '' }).then(function (r) {
+          setPyPathsBusy(false)
+          if (r && r.python) setPyPyInput(String(r.python.resolved || ''))
+          if (r && r.model) setPyModelInput(String(r.model.modelDir || ''))
+          setPyPathsMsg({ ok: !!(r && r.ok), text: (r && r.message) || '' })
+          if (r && r.status) setPyPathsState(r.status)
+        }).catch(function (e) {
+          setPyPathsBusy(false)
+          setPyPathsMsg({ ok: false, text: String(e && e.message || e) })
+        })
+      }
+      function runPyPathsResetAuto() {
+        if (pyPathsBusy) return
+        setPyPathsBusy(true); setPyPathsMsg(null)
+        apiPost(API.pyConfig, { action: 'apply-paths', pythonExe: '', modelDir: '' }).then(function (r) {
+          setPyPathsBusy(false)
+          if (r && r.ok) {
+            setPyPyInput('')
+            setPyModelInput('')
+            setPyPathsMsg({ ok: true, text: L('已恢复自动检测：', 'Restored auto-detection: ') + (r.message || '') })
+            if (r.status) setPyPathsState(r.status)
+            setCfg(function (prev) { return Object.assign({}, prev || {}, (r.config || {})) })
+            try { refreshSem(setSem) } catch (_) {}
+          } else {
+            setPyPathsMsg({ ok: false, text: (r && (r.error || r.message)) || L('恢复自动检测失败', 'Failed to restore auto-detection') })
+          }
+        }).catch(function (e) {
+          setPyPathsBusy(false)
+          setPyPathsMsg({ ok: false, text: String(e && e.message || e) })
+        })
+      }
       function runDetect() {
         if (detBusy) return
         setDetOpen(true)
@@ -1348,7 +1451,7 @@
           content.forEach(function (node) {
             if (!node) return
             var label = node.props && node.props['data-i5-field']
-            if (label === t('semMode')) mode.push(node)
+            if (label === t('semMode') || (node.props && node.props['data-py-paths-card'])) mode.push(node)
             else if (label === t('fAssocEngine') || label === t('fAnchorIndex')) primary.push(node)
             else if (node.props && node.props['data-dam-gate-readout'] !== undefined) primary.push(node)
             else if (label) advanced.push(node)
@@ -1677,6 +1780,48 @@
           field(L('唤起阈值（校准策略）', 'Activation thresholds (calibrated)'), h('div', null,
             h('span', null, L('阈值由宿主校准策略管理；当前接口未提供有效数值', 'Thresholds are managed by the host policy; current values are unavailable') + (sem.loaded ? ((L(' · 发射模式:', ' · emit: ')) + (sem.activationEmitMode || 'shadow')) : ''))),
             t('fTuningHint')),
+          h('div', { 'data-py-paths-card': '1', 'data-dam-settings-extra': 'py-paths', style: { border: '1px solid color-mix(in srgb, var(--dsw-alias-border-l1, transparent) 65%, transparent)', borderRadius: '10px', padding: '12px 14px', margin: '8px 0 12px', background: 'color-mix(in srgb, var(--dsw-alias-bg-layer-1, transparent) 50%, transparent)' } }, [
+            h('div', { key: 'hd', style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' } }, [
+              h('b', { key: 't', style: { fontSize: 'calc(12.5px * var(--dam-scale))' } }, L('Python 引擎与模型路径（自动检测 / 手动绝对路径）', 'Python engine & model paths (auto / manual absolute path)')),
+              h('button', { key: 'rf', type: 'button', 'data-dam-slot': 'actions', 'data-dam-btn': '', disabled: pyPathsBusy, onClick: function () { void refreshPyPathsStatus() } }, L('刷新状态', 'Refresh')),
+            ]),
+            h('div', { key: 'sub', style: { fontSize: 'calc(11.5px * var(--dam-scale))', opacity: .8, lineHeight: 1.65, marginBottom: '8px' } },
+              L('可装在任意盘、任意目录（不依赖开发目录，也不要求在 ~/.dsh 下）。留空即自动检测；手动填写绝对路径时会先实测依赖与模型文件，通过后才保存并生效。', 'Works from any drive or folder. Leave blank for auto-detect; manual absolute paths are verified before saving.')),
+            (function () {
+              var st = pyPathsState
+              var rows = []
+              var line = function (k, v, color) { return h('div', { key: k, style: { display: 'flex', gap: '8px', fontSize: 'calc(11.5px * var(--dam-scale))', lineHeight: 1.6 } }, [h('span', { key: 'k', style: { opacity: .72, minWidth: '92px', flexShrink: 0 } }, k), h('span', { key: 'v', style: { wordBreak: 'break-all', color: color || 'inherit' } }, v)]) }
+              if (st && st.interpreter) {
+                rows.push(line(L('当前解释器', 'Interpreter'), (st.interpreter.resolved || L('尚未就绪（未找到可用解释器）', 'Not ready')) + (st.interpreter.isAuto ? L('（自动检测）', ' (auto)') : L('（手动指定）', ' (manual)')), st.interpreter.resolved ? 'inherit' : 'var(--dsw-alias-state-warn-primary)'))
+              }
+              if (st && st.workerScript) {
+                rows.push(line(L('Worker 脚本', 'Worker script'), (st.workerScript.resolved || '') + (st.workerScript.exists ? L(' ✓', ' ✓') : L(' ✗ 不存在', ' ✗ missing')), st.workerScript.exists ? 'inherit' : 'var(--dsw-alias-state-error-primary)'))
+              }
+              if (st && st.model) {
+                rows.push(line(L('当前模型', 'Model'), (st.model.effectiveModelDir || L('未找到模型目录', 'No model dir')) + (st.model.effectiveOnnxFile ? ' · ' + st.model.effectiveOnnxFile : ''), st.model.ok ? 'inherit' : 'var(--dsw-alias-state-warn-primary)'))
+                if (!st.model.ok && st.model.reason) rows.push(line(L('模型提示', 'Model hint'), st.model.reason, 'var(--dsw-alias-state-warn-primary)'))
+              } else {
+                rows.push(line(L('状态加载', 'Status'), L('正在读取路径状态…', 'Loading path status…')))
+              }
+              return h('div', { key: 'statusBox', style: { marginBottom: '10px', padding: '6px 8px', borderRadius: '6px', background: 'color-mix(in srgb, var(--dsw-alias-bg-layer-1, transparent) 35%, transparent)' } }, rows)
+            })(),
+            h('div', { key: 'inPy', style: { marginBottom: '8px' } }, [
+              h('div', { key: 'l', style: { fontSize: 'calc(11.5px * var(--dam-scale))', marginBottom: '3px', opacity: .88 } }, L('Python 解释器绝对路径（留空=自动检测；可填 .venv 文件夹或其中的 python.exe 绝对路径）', 'Python executable path (folder or python.exe; blank = auto)')),
+              h('input', { key: 'i', type: 'text', 'data-dam-slot': 'form', 'data-dam-input': '', 'data-dam-key': 'pythonBackendExecutable', style: { width: '100%', boxSizing: 'border-box' }, placeholder: "例如 D:/engines/.venv/Scripts/python.exe", value: pyPyInput === null ? String(cfg.pythonBackendExecutable || '') : pyPyInput, onChange: function (e) { setPyPyInput(e.target.value) } }),
+            ]),
+            h('div', { key: 'inM', style: { marginBottom: '10px' } }, [
+              h('div', { key: 'l', style: { fontSize: 'calc(11.5px * var(--dam-scale))', marginBottom: '3px', opacity: .88 } }, L('BGE-M3 模型目录或 model_int8.onnx 绝对路径（留空=自动检测）', 'BGE-M3 model folder or model_int8.onnx absolute path (blank = auto)')),
+              h('input', { key: 'i', type: 'text', 'data-dam-slot': 'form', 'data-dam-input': '', 'data-dam-key': 'pythonModelDir', style: { width: '100%', boxSizing: 'border-box' }, placeholder: "例如 E:/models/bge-m3-int8 或 E:/models/bge-m3-int8/onnx/model_int8.onnx", value: pyModelInput === null ? String(cfg.pythonModelDir || '') : pyModelInput, onChange: function (e) { setPyModelInput(e.target.value) } }),
+            ]),
+            h('div', { key: 'btns', style: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, [
+              h('button', { key: 'b1', type: 'button', 'data-dam-slot': 'actions', 'data-dam-btn': '', disabled: pyPathsBusy, onClick: runPyPathsAutoDetectFill, title: L('立即扫描本机可用解释器与模型，把找到的路径填入输入框（尚未保存）', 'Scan and fill detected paths without saving') }, L('① 自动检测填入', '① Auto-detect & fill')),
+              h('button', { key: 'b2', type: 'button', 'data-dam-slot': 'actions', 'data-dam-btn': '', disabled: pyPathsBusy, onClick: runPyPathsProbe, title: L('只测试当前输入框里的路径是否可用，不修改配置', 'Test input paths without saving') }, L('测试输入路径', 'Test paths')),
+              h('button', { key: 'b3', type: 'button', 'data-dam-slot': 'actions', 'data-dam-btn': '', disabled: pyPathsBusy, style: { fontWeight: 600 }, onClick: runPyPathsSave }, pyPathsBusy ? L('处理中…', 'Working…') : L('校验并保存', 'Verify & save')),
+              h('button', { key: 'b4', type: 'button', 'data-dam-slot': 'actions', 'data-dam-btn': '', disabled: pyPathsBusy, onClick: runPyPathsResetAuto, title: L('清空手动路径并立即切换为自动检测', 'Clear manual paths and restore auto-detection') }, L('恢复自动检测', 'Reset to auto')),
+            ]),
+            pyPathsMsg ? h('div', { key: 'msg', style: { marginTop: '8px', fontSize: 'calc(11.5px * var(--dam-scale))', lineHeight: 1.65, whiteSpace: 'pre-wrap', color: pyPathsMsg.ok ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-error-primary)' } }, pyPathsMsg.text) : null,
+          ]),
+
         ]),
         section('window', sectionLabels.window, [
           // ★P10-T1/T2/T3（2026-09-22）注入分区开关：**一级只放入口**（中性文案，不推荐用户改），

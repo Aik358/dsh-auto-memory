@@ -513,6 +513,8 @@ rm -rf ~/.dsh/python-engine    # Windows: rmdir /s /q %USERPROFILE%\.dsh\python-
 
 Only that directory is touched — memories and `embedding-config.json` stay where they are.
 
+**Custom install location (Python venv or model on another drive/folder)**: The Python runtime does not have to live in `~/.dsh/python-engine/` or a developer checkout. In **Settings → Semantic engine → Python 引擎与模型路径（自动检测 / 手动绝对路径）** you can leave both inputs blank to auto-detect, paste any absolute path (a venv folder, `python.exe`, a model folder, or `model_int8.onnx` directly — `~` and spaces are supported), click **测试输入路径** to verify dependencies and model files without writing anything, then **校验并保存** to apply. Saving writes both the main config and `~/.dsh/memory/semantic/embedding-config.json` so the Python worker reads the exact same model. **恢复自动检测** clears manual paths at any time. Invalid paths are rejected before anything is written.
+
 ### AI-era installation
 
 Copy this to the AI assistant you're already using:

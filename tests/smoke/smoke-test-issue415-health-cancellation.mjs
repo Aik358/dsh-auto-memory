@@ -12,7 +12,7 @@ const child = { stdin: stream(), stdout: stream(), stderr: stream(), exitCode: n
 child.stdin.write = () => {}
 const engine = { config: {}, _pyHealthProbes: new Set(), _pyRtGeneration: 0, _healthProbeSpawn: () => child, _pythonSidecar: { restart: () => { restarts++ } } }
 const env = { engine, Date, String, JSON, Promise, randomBytes, makeRequestFramePre,
-  resolveWorkerScriptPathPre: () => '/fixture/worker.py', defaultWorkerScriptPathPre: () => '/fixture/worker.py', existsSync: () => true,
+  resolveWorkerScriptPathPre: () => '/fixture/worker.py', defaultWorkerScriptPathPre: () => '/fixture/worker.py', semanticWorkerScriptPathPre: () => '/fixture/worker.py', existsSync: () => true,
   resolveDshHomePre: () => '/fixture/home', setTimeout: fn => { tick = fn } }
 vm.createContext(env)
 const invalidation = source.indexOf('  engine.invalidatePythonRuntime = (reason) => {')
