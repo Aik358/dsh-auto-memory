@@ -1,0 +1,1570 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src data:"
+    />
+    <title>白板看板 · 自动记忆</title>
+    <style>
+      :root {
+        font:
+          15px/1.6 'Segoe UI',
+          'Microsoft YaHei UI',
+          'PingFang SC',
+          system-ui,
+          sans-serif;
+        --bg: #f7f9fc;
+        --paper: white;
+        --text: #142239;
+        --sub: #53637a;
+        --muted: #637187;
+        --line: #e1e7ef;
+        --pale: #f0f4fa;
+        --primary: #1558e7;
+        --solid: #235fee;
+        --soft: #eaf2ff;
+        --edge: #c9daf8;
+        --amber: #9c5a0f;
+        --warm: #fff5e5;
+        --shadow: 0 4px 14px #17396306;
+        --wash: #f1f6ff;
+        color-scheme: light;
+      }
+      :root[data-mode='dark'] {
+        color-scheme: dark;
+        --bg: #13161c;
+        --paper: #1c2029;
+        --text: #edf2fc;
+        --sub: #bdc8db;
+        --muted: #a3b0c7;
+        --line: #343d4d;
+        --pale: #282f3c;
+        --primary: #90b6ff;
+        --solid: #2862df;
+        --soft: #243757;
+        --edge: #374e70;
+        --amber: #f9c584;
+        --warm: #403223;
+        --shadow: none;
+        --wash: #1e2a40;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        overflow-wrap: anywhere;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      summary {
+        cursor: pointer;
+      }
+      button,
+      a,
+      input,
+      summary {
+        touch-action: manipulation;
+      }
+      button {
+        border: 0;
+        background: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 7px 11px;
+        border-radius: 8px;
+        line-height: 1.45;
+        white-space: nowrap;
+        transition:
+          background 0.14s,
+          color 0.14s;
+      }
+      button:hover,
+      summary:hover {
+        background: var(--pale);
+      }
+      button:disabled {
+        opacity: 0.48;
+        cursor: default;
+        background: none;
+      }
+      button:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+      :focus-visible {
+        outline: 3px solid var(--primary);
+        outline-offset: 3px;
+      }
+      svg {
+        width: 18px;
+        height: 18px;
+        flex: none;
+        vertical-align: middle;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      blockquote,
+      dl,
+      dd {
+        margin: 0;
+      }
+      summary {
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .flex,
+      header,
+      .brand,
+      .tools,
+      .toolbar,
+      .segment,
+      .card-head,
+      .row,
+      .section-head,
+      .foot,
+      .actions,
+      .titleline {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .page {
+        width: min(1060px, 93%);
+        margin: auto;
+      }
+      header {
+        background: var(--paper);
+        border-bottom: 1px solid var(--line);
+      }
+      header .page {
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .brand h1 {
+        font-size: 18px;
+        letter-spacing: 0.4px;
+        font-weight: 650;
+      }
+      .logo {
+        width: 32px;
+        height: 32px;
+      }
+      .demo {
+        font-size: 12px;
+        color: var(--muted);
+        padding: 1px 7px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      .tools {
+        gap: 3px;
+        color: var(--sub);
+        font-size: 14px;
+      }
+      .tools .icon,
+      .icon {
+        padding: 8px;
+      }
+      .divider {
+        height: 18px;
+        width: 1px;
+        background: var(--line);
+        margin: 0 6px;
+      }
+      .counter {
+        padding: 1px 6px;
+        border-radius: 6px;
+        background: var(--soft);
+        color: var(--primary);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      main.page {
+        padding: 24px 0 42px;
+      }
+      .toolbar {
+        justify-content: space-between;
+        margin-bottom: 20px;
+        gap: 12px;
+      }
+      .segment {
+        padding: 4px;
+        gap: 3px;
+        background: var(--line);
+        background: color-mix(in srgb, var(--line) 64%, var(--bg));
+        border-radius: 11px;
+      }
+      .segment button {
+        min-width: 74px;
+        padding: 6px 16px;
+        color: var(--sub);
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .segment button[aria-pressed='true'] {
+        background: var(--paper);
+        color: var(--primary);
+        font-weight: 650;
+        box-shadow: 0 1px 4px #0c1d4012;
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        border-radius: 10px;
+        color: var(--muted);
+        padding: 0 12px;
+        width: 300px;
+        height: 40px;
+      }
+      .search input {
+        border: none;
+        outline: 0;
+        color: var(--text);
+        min-width: 0;
+        width: 100%;
+        background: none;
+        font-size: 14px;
+      }
+      .search input::placeholder,
+      textarea::placeholder {
+        color: var(--muted);
+      }
+      .search:focus-within,
+      textarea:focus {
+        outline: 2px solid var(--primary);
+        outline-offset: 1px;
+      }
+      .search kbd {
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        padding: 0 6px;
+        font: 13px/20px inherit;
+      }
+      .panel {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        box-shadow: var(--shadow);
+      }
+      .feedback {
+        position: relative;
+        isolation: isolate;
+        border-color: var(--edge);
+        overflow: hidden;
+        background: linear-gradient(158deg, var(--wash), var(--paper) 49%);
+        margin-bottom: 28px;
+      }
+      .waves {
+        position: absolute;
+        right: -20px;
+        top: 0;
+        width: 41%;
+        height: 178px;
+        z-index: -1;
+        color: var(--primary);
+        opacity: 0.085;
+        pointer-events: none;
+      }
+      .card-head {
+        padding: 18px 28px 0;
+        gap: 9px;
+      }
+      .card-head h2 {
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--primary);
+        font-weight: 650;
+      }
+      .card-head h2 svg {
+        width: 21px;
+        height: 21px;
+      }
+      .card-head button,
+      .secondary {
+        color: var(--sub);
+        font-size: 14px;
+      }
+      .card-head .icon {
+        margin-right: -6px;
+      }
+      .left-count {
+        font-size: 13px;
+        color: var(--sub);
+      }
+      .card-body {
+        padding: 16px 30px 0;
+      }
+      .context {
+        font-size: 13px;
+        color: var(--muted);
+        gap: 7px;
+      }
+      .context svg {
+        width: 15px;
+      }
+      .statement {
+        font-size: clamp(20px, 2vw, 25px);
+        letter-spacing: 0.25px;
+        line-height: 1.5;
+        min-height: 1.5em;
+        margin: 6px 0 12px;
+        font-weight: 650;
+      }
+      .quote {
+        border-left: 3px solid var(--edge);
+        padding: 2px 0 2px 14px;
+        color: var(--sub);
+        line-height: 1.75;
+      }
+      .quote.missing {
+        color: var(--amber);
+        border-color: var(--amber);
+      }
+      .meta {
+        margin: 12px 0 0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--muted);
+        font-size: 13px;
+        flex-wrap: wrap;
+      }
+      .meta button {
+        color: var(--primary);
+        padding: 4px 6px;
+        margin-left: -6px;
+      }
+      .meta svg {
+        width: 16px;
+      }
+      .evidence {
+        background: var(--pale);
+        margin-top: 10px;
+        border-radius: 9px;
+        padding: 14px 18px;
+        line-height: 1.9;
+        max-height: min(31vh, 256px);
+        overflow: auto;
+        overscroll-behavior: contain;
+        font-size: 14px;
+        white-space: pre-line;
+      }
+      .source {
+        display: block;
+        color: var(--muted);
+        font-size: 13px;
+        margin-bottom: 6px;
+      }
+      .note-area {
+        margin-top: 10px;
+      }
+      textarea {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        resize: vertical;
+        width: 100%;
+        display: block;
+        min-height: 66px;
+        max-height: 180px;
+        padding: 10px 12px;
+        font-size: 14px;
+      }
+      .actions {
+        gap: 14px;
+        padding: 21px 30px 17px;
+      }
+      .actions button {
+        flex: 1;
+        height: 44px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        font-weight: 550;
+        border-radius: 10px;
+        box-shadow: 0 1px 2px #10295108;
+      }
+      .actions button:hover {
+        border-color: var(--primary);
+        color: var(--primary);
+        background: var(--soft);
+      }
+      .actions [data-choice='reject']:hover {
+        background: #fff0f0;
+        color: #aa3034;
+        border-color: #f4aeae;
+      }
+      .actions [data-choice='defer']:hover {
+        background: var(--warm);
+        color: var(--amber);
+        border-color: var(--amber);
+      }
+      .actions [data-choice='confirm'],
+      .primary {
+        background: var(--solid);
+        border-color: transparent;
+        color: white;
+      }
+      .actions [data-choice='confirm']:hover,
+      .primary:hover {
+        background: #164fcd;
+        color: white;
+      }
+      .foot {
+        padding: 0 30px 18px;
+        font-size: 13px;
+        color: var(--muted);
+        gap: 6px;
+      }
+      .foot svg {
+        width: 15px;
+        height: 15px;
+      }
+      .feedback.slim .card-head {
+        padding-bottom: 18px;
+      }
+      .feedback.slim .waves {
+        display: none;
+      }
+      .warn {
+        color: var(--amber);
+        background: var(--warm);
+        border-radius: 9px;
+        font-size: 14px;
+        padding: 8px 14px;
+        margin: 10px 0;
+      }
+      .section-head {
+        margin: 0 0 14px;
+      }
+      .section-head h2 {
+        font-size: 18px;
+        font-weight: 650;
+      }
+      .section-head .num {
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .group {
+        margin-bottom: 22px;
+      }
+      .group h3 {
+        font-size: 15px;
+        margin: 0 0 10px;
+        color: var(--sub);
+      }
+      .row {
+        padding: 17px 21px;
+        gap: 13px;
+      }
+      .row strong {
+        font-size: 15px;
+        font-weight: 550;
+        flex: 1;
+      }
+      .chev {
+        color: var(--muted);
+        width: 16px;
+        transition: transform 0.15s;
+      }
+      details[open] > summary .chev {
+        transform: rotate(90deg);
+      }
+      .list > details + details {
+        border-top: 1px solid var(--line);
+      }
+      .list {
+        overflow: hidden;
+        border-radius: 13px;
+      }
+      .list > details[open] > summary {
+        background: var(--soft);
+      }
+      .row time,
+      .time,
+      .count {
+        color: var(--muted);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .row time {
+        width: 120px;
+        text-align: right;
+      }
+      .status {
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 62px;
+        color: var(--sub);
+      }
+      .status:before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--solid);
+      }
+      .status.closed:before {
+        background: var(--muted);
+      }
+      .count {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        margin-right: 20px;
+      }
+      .count svg {
+        width: 15px;
+      }
+      .detail {
+        padding: 20px 48px 24px;
+        font-size: 14px;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 104px 1fr;
+        gap: 12px;
+        line-height: 1.8;
+      }
+      dt {
+        color: var(--muted);
+      }
+      dd:last-child {
+        color: var(--primary);
+      }
+      .detail h4 {
+        margin: 21px 0 5px;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      .point summary {
+        padding: 10px 0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .point summary span:nth-child(3) {
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .point p {
+        padding: 12px 16px;
+        background: var(--bg);
+        border-radius: 8px;
+        line-height: 1.9;
+      }
+      .empty {
+        text-align: center;
+        padding: 34px 12px;
+        color: var(--sub);
+      }
+      .link {
+        color: var(--primary);
+      }
+      .record {
+        border-top: 1px solid var(--line);
+        padding: 16px 0;
+      }
+      .record p {
+        white-space: pre-wrap;
+        color: var(--sub);
+        font-size: 14px;
+        margin: 5px 0;
+      }
+      .record strong {
+        display: block;
+        margin-top: 8px;
+      }
+      .record .time {
+        margin-right: auto;
+      }
+      .record .tag {
+        color: var(--primary);
+        background: var(--soft);
+        padding: 2px 8px;
+        border-radius: 5px;
+        font-size: 13px;
+      }
+      .record .defer {
+        background: var(--warm);
+        color: var(--amber);
+      }
+      .record .reject {
+        background: var(--pale);
+        color: var(--text);
+      }
+      dialog {
+        color: var(--text);
+        background: var(--paper);
+        border-radius: 16px;
+        border: 1px solid var(--line);
+        padding: 0 23px;
+        width: min(545px, 94vw);
+        max-height: 80dvh;
+        box-shadow: 0 12px 80px #0002;
+      }
+      dialog::backdrop {
+        background: #14213945;
+      }
+      dialog h2 {
+        font-size: 18px;
+      }
+      .titleline {
+        padding: 16px 0;
+        background: var(--paper);
+        position: sticky;
+        top: 0;
+      }
+      .titleline button {
+        margin-left: auto;
+      }
+      dialog footer {
+        padding: 20px 0;
+        display: flex;
+        gap: 12px;
+        justify-content: flex-end;
+      }
+      .toast {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        border-radius: 12px;
+        background: var(--text);
+        color: var(--paper);
+        box-shadow: var(--shadow);
+        padding: 10px 18px;
+        max-width: 94vw;
+        text-align: center;
+        font-size: 14px;
+        pointer-events: none;
+      }
+      .toast:empty {
+        display: none;
+      }
+      .endnote {
+        margin-top: 24px;
+        font-size: 12px;
+        color: var(--muted);
+        text-align: center;
+      }
+      .endnote button {
+        font-size: inherit;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      @media (max-width: 740px) {
+        .row time {
+          display: none;
+        }
+        .count {
+          margin-right: 4px;
+        }
+        .detail {
+          padding: 16px 20px;
+        }
+        .row {
+          padding: 16px;
+          gap: 8px;
+        }
+        .page {
+          width: 94%;
+        }
+        .actions {
+          gap: 10px;
+        }
+        .card-body,
+        .foot,
+        .card-head,
+        .actions {
+          padding-left: 20px;
+          padding-right: 20px;
+        }
+        .segment button {
+          min-width: 54px;
+          padding: 6px 12px;
+        }
+        .search {
+          width: 42%;
+        }
+        .tools .divider {
+          display: none;
+        }
+        .tools button {
+          padding: 7px;
+        }
+        .waves {
+          width: 52%;
+          height: 130px;
+        }
+        .statement {
+          min-height: 3em;
+        }
+        .meta {
+          gap: 6px;
+        }
+        .point .time {
+          display: none;
+        }
+      }
+      @media (max-width: 540px) {
+        .page {
+          width: 94%;
+        }
+        .brand {
+          gap: 6px;
+        }
+        .brand h1 {
+          font-size: 16px;
+        }
+        .demo {
+          display: none;
+        }
+        header .page {
+          height: 54px;
+        }
+        .tools {
+          gap: 0;
+        }
+        .logo {
+          width: 27px;
+          height: 27px;
+        }
+        .tools button {
+          font-size: 13px;
+          gap: 4px;
+        }
+        .tools .icon {
+          padding-inline: 6px;
+        }
+        .toolbar {
+          gap: 6px;
+          margin-bottom: 14px;
+        }
+        .segment {
+          gap: 0;
+        }
+        .segment button {
+          min-width: 46px;
+          padding: 7px 9px;
+          font-size: 13px;
+        }
+        .search {
+          flex: 1;
+          min-width: 0;
+          gap: 6px;
+          padding: 0 8px;
+        }
+        .search kbd,
+        .count,
+        .undo-label {
+          display: none;
+        }
+        main.page {
+          padding-top: 15px;
+        }
+        .card-head,
+        .card-body,
+        .foot,
+        .actions {
+          padding-inline: 15px;
+        }
+        .card-head {
+          padding-top: 11px;
+          gap: 5px;
+        }
+        .card-head h2 {
+          font-size: 14px;
+          gap: 6px;
+        }
+        .left-count {
+          font-size: 12px;
+        }
+        .card-head button {
+          padding: 7px;
+        }
+        .card-body {
+          padding-top: 11px;
+        }
+        .quote {
+          font-size: 14px;
+          padding-left: 9px;
+        }
+        .actions {
+          gap: 7px;
+          padding-block: 16px 12px;
+        }
+        .actions button {
+          font-size: 14px;
+          gap: 5px;
+          height: 42px;
+          padding-inline: 6px;
+        }
+        .foot {
+          font-size: 12px;
+          align-items: flex-start;
+          padding-bottom: 14px;
+        }
+        .foot svg {
+          margin-top: 2px;
+        }
+        .feedback {
+          margin-bottom: 20px;
+        }
+        .section-head {
+          margin-bottom: 10px;
+        }
+        .section-head h2 {
+          font-size: 16px;
+        }
+        .row {
+          padding: 14px 10px;
+          gap: 6px;
+        }
+        .row strong {
+          font-size: 14px;
+        }
+        .status {
+          min-width: 0;
+          font-size: 12px;
+        }
+        .detail {
+          padding: 15px;
+        }
+        dl {
+          grid-template-columns: 64px 1fr;
+          gap: 10px;
+        }
+        .titleline {
+          gap: 4px;
+        }
+        .record .flex {
+          gap: 6px;
+        }
+        .record .time {
+          font-size: 12px;
+        }
+        dialog {
+          padding: 0 15px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="page">
+        <div class="brand">
+          <svg viewBox="0 0 32 32" class="logo" aria-hidden="true">
+            <path fill="#a6c6ff" d="M2 21 16 13 30 21 16 29Z" />
+            <path fill="#6097ff" d="M2 15.5 16 7.5 30 15.5 16 23.5Z" />
+            <path fill="#235fee" d="M2 10 16 2 30 10 16 18Z" />
+            <path
+              stroke="white"
+              stroke-width="2"
+              fill="none"
+              stroke-linecap="round"
+              d="m12 10 3 2 5-4"
+            />
+          </svg>
+          <h1>白板看板</h1>
+          <span class="demo">离线演示</span>
+        </div>
+        <div class="tools">
+          <button id="records"></button><span class="divider"></span
+          ><button id="theme" class="icon"></button>
+        </div>
+      </div>
+    </header>
+    <main class="page">
+      <div class="toolbar">
+        <nav class="segment" aria-label="事件视图">
+          <button data-tab="current">当前</button><button data-tab="tracks">主线</button
+          ><button data-tab="history">历史</button>
+        </nav>
+        <label class="search"
+          ><span id="glass"></span
+          ><input
+            type="search"
+            id="query"
+            placeholder="搜索事件"
+            aria-label="搜索当前视图中的事件、检查点与来源"
+          /><kbd>/</kbd></label
+        >
+      </div>
+      <div class="warn" id="warning" role="status" hidden></div>
+      <section id="feedback" class="panel feedback" aria-label="记忆反馈"></section>
+      <section id="events" aria-label="事件列表"></section>
+      <div class="endnote">Auto Memory 3.5　·　示例数据　 <button id="reset">重置演示</button></div>
+    </main>
+    <dialog aria-labelledby="dialog-title" id="dialog"></dialog>
+    <div id="toast" role="status" class="toast"></div>
+    <script>(function (root) {
+  'use strict';
+
+  const STORAGE_KEY = 'dsh-auto-memory:ui-demo:track-f:feedback:v1';
+  const VALID_CHOICES = ['confirm', 'reject', 'defer'];
+
+  const events = [
+    {
+      id: 'evt-nav-optimization',
+      title: '记忆面板导航优化',
+      status: 'active',
+      track: '记忆浏览与溯源',
+      time: '12月21日 14:38',
+      goal: '让用户更快在事件、主线与检查点之间定位，同时保留清楚的当前位置。',
+      progress: '已完成 3 轮可用性走查，手动折叠侧栏的方案基本收敛。',
+      block: '历史事件中的来源引用格式不一致，仍需补齐后再统一展示。',
+      next: '补充键盘与窄屏回归，评审后确认折叠状态是否跨会话保留。',
+      points: [
+        {
+          id: 'evt-nav-p1',
+          time: '12月21日 14:32',
+          text: '用户 A 在回顾最近一周使用记忆面板的经历时提到，当前导航把事件列表、主线筛选、历史记录和检查点详情放在同一层级，频繁切换时要反复确认自己所在的位置；尤其从一条检查点回到事件、再切换到另一条主线时，右侧内容会刷新，但左侧高亮偶尔保留上一次状态，导致用户以为仍停留在原事件。用户希望保留现有侧栏作为全局定位入口，因为侧栏能同时呈现主线、分支和历史的关系，但在专注阅读长摘要或核对来源时可以手动收起，不应自动隐藏，也不应在下次打开时强制记住隐藏状态。用户原话是：“读长文时我想收起侧栏，看完再自己展开。”结合访谈中的操作演示，试用了两种方案：一种是在侧栏标题右侧增加一个明确的折叠按钮，另一种是在窗口窄于 900 像素时默认压缩为图标栏但仍提供展开入口。参与者更倾向第一种，因为按钮位置固定、状态可见，不必猜测悬浮区域或快捷键；对于窄窗口则接受默认压缩，但必须保留无鼠标操作时的键盘焦点与可访问名称。评审还强调了几项边界：收起只影响布局，不改变当前事件、筛选条件或阅读位置；重新展开后应回到原滚动位置；搜索框和历史入口即使在收起状态也要能从主区域再次打开；移动端不能出现侧栏与详情互相挤压，也不能因为折叠按钮而遮挡主内容。用户还补充说，收起状态需要在视觉上清楚可辨，但不应打断阅读节奏，也不应让搜索、历史或主线筛选失去入口。该反馈将作为导航优化的候选理解，仍需与更多使用记录和历史事件交叉核对，确认它是否只适用于长摘要阅读，还是也适用于日常快速浏览。',
+          source: '访谈记录 · 用户 A · 2026-12-18 · 第 12–19 行',
+        },
+        {
+          id: 'evt-nav-p2',
+          time: '12月21日 14:38',
+          text: '从检查点返回事件时，应将键盘焦点恢复到刚才触发跳转的条目，并同时保留详情区滚动位置。',
+          source: null,
+        },
+      ],
+    },
+    {
+      id: 'evt-source-visibility',
+      title: '来源缺失的可见反馈',
+      status: 'active',
+      track: '记忆浏览与溯源',
+      time: '12月21日 14:44',
+      goal: '让用户一眼分辨原始来源、摘要和来源缺失，不用猜测内容出处。',
+      progress: '已确认“来源缺失”需要作为独立状态显示，不能由排版留白代替。',
+      block: '部分历史检查点只有模型摘要，没有可追溯的原始引用。',
+      next: '评审缺失态文案，并补齐历史来源后再接入真实事件数据。',
+      points: [
+        {
+          id: 'evt-source-p1',
+          time: '12月21日 14:41',
+          text: '当检查点找不到可追溯的原始来源时，界面应直接标注“来源缺失”，并说明当前文字只是摘要。',
+          source: null,
+        },
+        {
+          id: 'evt-source-p2',
+          time: '12月21日 14:44',
+          text: '来源有效时保留可展开的引用入口；来源失效时显示失败原因，并允许重新核对，不删除已有反馈。',
+          source: '评审记录 · 示例白板 · 来源展示讨论',
+        },
+      ],
+    },
+    {
+      id: 'evt-feedback-undo',
+      title: '反馈撤销与备注恢复',
+      status: 'active',
+      track: '白板交互与可用性',
+      time: '12月21日 14:52',
+      goal: '让确认、否定、待定与备注都能安全试选，并在误操作后回到原状态。',
+      progress: '已覆盖新增记录、修改选择和连续撤销三种流程。',
+      block: '撤销操作与正式记忆写入尚无生产接口约定，本样稿只恢复本地演示状态。',
+      next: '在白板流程中复查待定记录的返回路径与保存失败提示。',
+      points: [
+        {
+          id: 'evt-undo-p1',
+          time: '12月21日 14:49',
+          text: '撤销上一次选择时，应恢复当时的选项、备注和候选版本关联，而不是只清空当前按钮；用户原话是：“撤销以后，我之前的备注也得一起回来。”',
+          source: '白板走查 · 交互记录 · 第 2 步',
+        },
+        {
+          id: 'evt-undo-p2',
+          time: '12月21日 14:52',
+          text: '对同一候选修改选择时，再撤销一次应回到修改前的选择，连续撤销则继续按操作顺序恢复。',
+          source: '状态逻辑核对 · 2026-12-21',
+        },
+      ],
+    },
+    {
+      id: 'evt-checkpoint-search',
+      title: '检查点搜索完善',
+      status: 'closed',
+      track: '白板交互与可用性',
+      time: '12月21日 13:55',
+      goal: '让用户能从标题、来源和摘要快速找到检查点。',
+      progress: '已完成首轮关键词检索验证。',
+      block: '历史数据中的来源字段不完整，搜索结果解释仍需补强。',
+      next: '待来源数据清洗后再安排下一轮验证。',
+      points: [
+        {
+          id: 'evt-search-p1',
+          time: '12月21日 13:55',
+          text: '搜索命中后应标出匹配的是标题、摘要还是来源，帮助用户判断结果为什么出现。',
+          source: '搜索走查记录 · 2026-12-20',
+        },
+      ],
+    },
+    {
+      id: 'evt-mobile-layout',
+      title: '移动端窄屏布局',
+      status: 'closed',
+      track: '白板交互与可用性',
+      time: '12月21日 13:28',
+      goal: '在 560 像素宽度下保持事件四段内容与判断入口都可操作。',
+      progress: '已取消常驻侧栏，改用按需打开的导航层。',
+      block: '长摘要展开后操作区仍可能移出首屏。',
+      next: '本轮样稿不继续调整，评审后再排期。',
+      points: [
+        {
+          id: 'evt-mobile-p1',
+          time: '12月21日 13:28',
+          text: '窄屏下导航与内容不能互相挤压，长摘要阅读时应让判断区保持可返回的位置。',
+          source: '窄屏走查 · 560 像素 · 2026-12-20',
+        },
+      ],
+    },
+  ];
+
+  const cards = [
+    {
+      id: 'card-nav-sidebar-collapse',
+      eventId: 'evt-nav-optimization',
+      pointId: 'evt-nav-p1',
+      statement: '保留现有侧栏，允许用户手动收起。',
+      quote: '读长文时我想收起侧栏，看完再自己展开。',
+    },
+    {
+      id: 'card-source-missing',
+      eventId: 'evt-source-visibility',
+      pointId: 'evt-source-p1',
+      statement: '来源缺失时应明确标注“来源缺失”，不能把摘要当作原话。',
+      quote: null,
+    },
+    {
+      id: 'card-undo-restore-note',
+      eventId: 'evt-feedback-undo',
+      pointId: 'evt-undo-p1',
+      statement: '撤销后恢复上一版选择、备注与对应候选关联。',
+      quote: '撤销以后，我之前的备注也得一起回来。',
+    },
+  ];
+
+  function emptyState() {
+    return { records: [], stack: [] };
+  }
+
+  function cloneRecord(record) {
+    return {
+      id: record.id,
+      choice: record.choice,
+      note: record.note,
+      at: record.at,
+    };
+  }
+
+  function normalizeChoice(choice) {
+    return VALID_CHOICES.indexOf(choice) >= 0 ? choice : null;
+  }
+
+  function normalizeRecord(record) {
+    if (!record || typeof record !== 'object') return null;
+    const id = typeof record.id === 'string' ? record.id.trim() : '';
+    const choice = normalizeChoice(record.choice);
+    if (!isKnownCard(id) || !choice) return null;
+    const at = Number(record.at);
+    return {
+      id: id,
+      choice: choice,
+      note: record.note == null ? '' : String(record.note),
+      at: Number.isFinite(at) ? at : 0,
+    };
+  }
+
+  function prepareState(state) {
+    if (!state || typeof state !== 'object') return null;
+    if (!Array.isArray(state.records)) state.records = [];
+    if (!Array.isArray(state.stack)) state.stack = [];
+    return state;
+  }
+
+  function normalizeState(raw) {
+    const state = emptyState();
+    if (!raw || typeof raw !== 'object') return state;
+
+    const records = Array.isArray(raw.records) ? raw.records : [];
+    const seen = Object.create(null);
+    records.forEach((item) => {
+      const record = normalizeRecord(item);
+      if (!record || seen[record.id]) return;
+      seen[record.id] = true;
+      state.records.push(record);
+    });
+
+    const stack = Array.isArray(raw.stack) ? raw.stack : [];
+    stack.forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+      const id = typeof item.id === 'string' ? item.id.trim() : '';
+      if (!isKnownCard(id)) return;
+      const previous = item.previous == null ? null : normalizeRecord(item.previous);
+      if (item.previous != null && previous?.id !== id) return;
+      const index = Number.isInteger(item.index) && item.index >= 0 ? item.index : 0;
+      state.stack.push({ id: id, index: index, previous: previous ? cloneRecord(previous) : null });
+    });
+
+    return state;
+  }
+
+  function getStorage() {
+    try {
+      return root.localStorage || null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function isKnownCard(id) {
+    return cards.some((card) => card.id === id);
+  }
+
+  function load() {
+    const storage = getStorage();
+    if (!storage) return emptyState();
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      if (!raw) return emptyState();
+      return normalizeState(JSON.parse(raw));
+    } catch (error) {
+      return emptyState();
+    }
+  }
+
+  function save(state) {
+    const storage = getStorage();
+    const prepared = prepareState(state);
+    if (!storage || !prepared) return false;
+    try {
+      const normalized = normalizeState(prepared);
+      storage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function reset() {
+    const storage = getStorage();
+    if (!storage) return false;
+    try {
+      storage.removeItem(STORAGE_KEY);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function decide(state, id, choice, note) {
+    const prepared = prepareState(state);
+    const cardId = typeof id === 'string' ? id.trim() : '';
+    const normalizedChoice = normalizeChoice(choice);
+    if (!prepared || !cardId || !normalizedChoice || !isKnownCard(cardId)) return null;
+
+    let index = prepared.records.findIndex(
+      (item) => item && typeof item === 'object' && item.id === cardId,
+    );
+    let previous = null;
+
+    if (index >= 0) {
+      const prior = normalizeRecord(prepared.records[index]);
+      previous = prior ? cloneRecord(prior) : null;
+    } else {
+      index = prepared.records.length;
+    }
+
+    const record = {
+      id: cardId,
+      choice: normalizedChoice,
+      note: note == null ? '' : String(note),
+      at: Date.now(),
+    };
+
+    if (index < prepared.records.length) {
+      const current = prepared.records[index];
+      if (current && typeof current === 'object') {
+        Object.assign(current, record);
+      } else {
+        prepared.records[index] = record;
+      }
+    } else {
+      prepared.records.push(record);
+    }
+
+    prepared.stack.push({
+      id: cardId,
+      index: index,
+      previous: previous,
+    });
+
+    return cloneRecord(record);
+  }
+
+  function undo(state) {
+    const prepared = prepareState(state);
+    if (!prepared || prepared.stack.length === 0) return null;
+
+    const action = prepared.stack.pop();
+    if (!action || typeof action !== 'object') return null;
+    const id = typeof action.id === 'string' ? action.id.trim() : '';
+    if (!id) return null;
+
+    const index = prepared.records.findIndex(
+      (item) => item && typeof item === 'object' && item.id === id,
+    );
+    const undone = index >= 0 ? normalizeRecord(prepared.records[index]) : null;
+    const previous = action.previous == null ? null : normalizeRecord(action.previous);
+
+    if (previous) {
+      if (index >= 0) {
+        prepared.records[index] = cloneRecord(previous);
+      } else {
+        const insertAt = Number.isInteger(action.index)
+          ? Math.max(0, Math.min(action.index, prepared.records.length))
+          : prepared.records.length;
+        prepared.records.splice(insertAt, 0, cloneRecord(previous));
+      }
+    } else if (index >= 0) {
+      prepared.records.splice(index, 1);
+    }
+
+    return undone ? cloneRecord(undone) : null;
+  }
+
+  root.FBoard = { events, cards, load, save, reset, decide, undo };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+    <script>(function board() {
+  'use strict';
+  const $ = (s) => document.querySelector(s),
+    api = window.FBoard;
+  const panel = $('#feedback'),
+    dialog = $('#dialog'),
+    query = $('#query');
+  const drafts = new Map(),
+    expanded = new Set();
+  const labels = { reject: '否定', defer: '待定', confirm: '确认' };
+  const paths = {
+    reject: 'M6 6l12 12M18 6L6 18',
+    confirm: 'M4 12l5 5L20 6',
+    defer: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+    records: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',
+    undo: 'M9 4L3 10l6 6M3 10h11a7 7 0 0 1 7 7v2',
+    up: 'M6 15l6-6 6 6',
+    down: 'M6 9l6 6 6-6',
+    right: 'M9 6l6 6-6 6',
+    note: 'M4 16L17 3l4 4L8 20H4zM14 6l4 4M13 20h8',
+    lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+    moon: 'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z',
+    sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+    search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+    check: 'M12 2l9 4v6q-1 6-9 10-8-4-9-10V6zM8 12l3 3 5-6',
+    flag: 'M5 21V4q4-2 8 0t7 0v10q-3 2-7 0t-8 0',
+  };
+  const icon = (k) =>
+    `<svg aria-hidden="true" class="${k === 'right' ? 'chev' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
+  const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  let state = api.load(),
+    tab = 'current',
+    folded = false,
+    editing = null,
+    current,
+    timer,
+    lastClick = -Infinity;
+  const record = (id) => state.records.find((r) => r.id === id);
+  const card = (id) => api.cards.find((c) => c.id === id);
+  function notify(msg) {
+    clearTimeout(timer);
+    $('#toast').textContent = msg;
+    timer = setTimeout(() => ($('#toast').textContent = ''), 1900);
+  }
+  function warn(ok) {
+    $('#warning').hidden = ok;
+    $('#warning').textContent = ok
+      ? ''
+      : '浏览器存储不可用，变更仅在本页有效。重新打开时可能恢复旧记录。';
+  }
+  function renderCard() {
+    const pending = api.cards.filter((c) => !record(c.id));
+    current = card(editing) || pending[0];
+    const previous = current && record(current.id);
+    $('#records').innerHTML =
+      `${icon('records')}反馈记录 <span class="counter">${state.records.length}</span>`;
+    panel.hidden = tab !== 'current' || !!query.value.trim();
+    const slim = folded || !current;
+    panel.classList.toggle('slim', slim);
+    panel.innerHTML = `<svg class="waves" viewBox="0 0 420 180" fill="none" stroke="currentColor" aria-hidden="true">${Array.from({ length: 13 }, (_, i) => `<path d="M0 ${-65 + i * 5} C180 ${-60 + i * 8} 230 ${230 - i * 9} 450 ${70 - i * 5}"/>`).join('')}</svg>
+      <div class="card-head"><h2 tabindex="-1">${icon('check')}${!current ? '本轮已完成' : previous ? '修改反馈' : '待确认'}</h2>
+      <span class="left-count">${previous ? '上次' + labels[previous.choice] : current ? `还剩 ${pending.length} 条` : ''}</span><span class="spacer"></span>
+      <button id="undo" title="撤销上一次反馈" aria-label="撤销上一次反馈" ${state.stack.length ? '' : 'disabled'}>${icon('undo')}<span class="undo-label">撤销</span></button>
+      ${!current ? '<button id="review">查看记录</button>' : previous ? '<button id="cancel">取消修改</button>' : `<button id="fold" aria-expanded="${!folded}">${folded ? '展开' : '收起'}${icon(folded ? 'down' : 'up')}</button>`}</div>`;
+    if (slim) return;
+    const c = current,
+      e = api.events.find((v) => v.id === c.eventId),
+      p = e.points.find((v) => v.id === c.pointId);
+    const note = drafts.get(c.id) ?? previous?.note ?? '';
+    panel.insertAdjacentHTML(
+      'beforeend',
+      `<div class="card-body">
+      <div class="context flex">${icon('flag')}${esc(e.title)} · ${p.time}</div>
+      <h3 class="statement" tabindex="-1">${esc(c.statement)}</h3>
+      ${p.source ? `<blockquote class="quote">“${esc(c.quote)}”</blockquote>` : '<p class="quote missing">来源缺失，只有检查点摘要可供参考。</p>'}
+      <div class="meta"><button id="more" aria-controls="evidence" aria-expanded="false">${p.source ? '查看完整依据' : '查看摘要'}${icon('down')}</button>
+      <button id="add" aria-controls="notes" aria-expanded="${!!note}">${icon('note')}${note ? '收起备注' : '添加备注'}</button></div>
+      <div class="evidence" tabindex="0" id="evidence" hidden><span class="source">${esc(p.source || '来源缺失')} · 检查点摘要</span>${esc(p.text)}</div>
+      <div class="note-area" id="notes" ${note ? '' : 'hidden'}><textarea aria-label="备注" placeholder="哪里需要补充或纠正？（选填）"></textarea></div></div>
+      <div class="actions">${Object.entries(labels)
+        .map(([k, v]) => `<button data-choice="${k}">${icon(k)}${v}</button>`)
+        .join('')}</div>
+      <div class="foot">${icon('lock')}仅在本地记录反馈，不改写记忆</div>`,
+    );
+    $('textarea').value = note;
+    $('textarea').oninput = (ev) => drafts.set(c.id, ev.target.value);
+    $('#more').onclick = () => {
+      const el = $('#evidence');
+      el.hidden = !el.hidden;
+      $('#more').setAttribute('aria-expanded', !el.hidden);
+      $('#more').innerHTML =
+        (el.hidden ? (p.source ? '查看完整依据' : '查看摘要') : '收起' + (p.source ? '依据' : '摘要')) +
+        icon(el.hidden ? 'down' : 'up');
+    };
+    $('#add').onclick = () => {
+      const n = $('#notes');
+      n.hidden = !n.hidden;
+      $('#add').setAttribute('aria-expanded', !n.hidden);
+      $('#add').innerHTML =
+        icon('note') + (n.hidden ? ($('textarea').value ? '编辑备注' : '添加备注') : '收起备注');
+      if (!n.hidden) $('textarea').focus();
+    };
+  }
+  function focusCard() {
+    (panel.querySelector('.statement') || panel.querySelector('h2')).focus({ preventScroll: true });
+    if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView();
+  }
+  panel.onclick = (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.id === 'review') return showRecords();
+    if (b.id === 'fold') {
+      folded = !folded;
+      renderCard();
+      return $('#fold').focus();
+    }
+    if (b.id === 'cancel') editing = null;
+    else if (b.id === 'undo') {
+      const r = api.undo(state);
+      if (!r) return;
+      editing = r.id;
+      folded = false;
+      if (!record(r.id) && !drafts.has(r.id)) drafts.set(r.id, r.note);
+      warn(api.save(state));
+      notify('已撤销上一次反馈');
+      lastClick = -Infinity;
+    } else if (b.dataset.choice) {
+      if (ev.detail > 1 || performance.now() - lastClick < 350) return;
+      lastClick = performance.now();
+      api.decide(state, current.id, b.dataset.choice, $('textarea').value);
+      drafts.delete(current.id);
+      editing = null;
+      warn(api.save(state));
+      notify('已选择「' + labels[b.dataset.choice] + '」');
+    } else return;
+    renderCard();
+    focusCard();
+  };
+  const sections = { goal: '目标', progress: '进展', block: '阻塞与弯路', next: '下一步' };
+  function row(e) {
+    const closed = e.status === 'closed';
+    const attrs = (id) => `data-key="${id}" ${expanded.has(id) ? 'open' : ''}`;
+    return `<details ${attrs(e.id)}><summary class="row">${icon('right')}<strong>${esc(e.title)}</strong>
+      <span class="count">${icon('flag')}${e.points.length} 个检查点</span><span class="status ${closed ? 'closed' : ''}">${closed ? '已结束' : '进行中'}</span><time>${e.time}</time></summary>
+      <div class="detail"><dl>${Object.entries(sections)
+        .map(([k, v]) => `<dt>${v}</dt><dd>${esc(e[k])}</dd>`)
+        .join('')}</dl>
+      <h4>检查点</h4>${e.points.map((p) => `<details class="point" ${attrs(p.id)}><summary>${icon('right')}<span class="time">${p.time}</span><span>${esc(p.text)}</span></summary><p><span class="source">${esc(p.source || '来源缺失 · 仅有摘要')}</span>${esc(p.text)}</p></details>`).join('')}</div></details>`;
+  }
+  function renderEvents() {
+    const q = query.value.trim().toLowerCase();
+    panel.hidden = tab !== 'current' || !!q;
+    document
+      .querySelectorAll('[data-tab]')
+      .forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
+    const events = api.events
+      .filter((e) => tab === 'tracks' || e.status === (tab === 'current' ? 'active' : 'closed'))
+      .filter((e) =>
+        [
+          e.title,
+          e.track,
+          ...Object.keys(sections).map((k) => e[k]),
+          ...e.points.flatMap((p) => [p.text, p.source]),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(q),
+      );
+    const groups = tab === 'tracks' ? [...new Set(events.map((e) => e.track))] : [''];
+    $('#events').innerHTML =
+      `<div class="section-head"><h2>${q ? '搜索结果' : { current: '进行中的事件', tracks: '按主线查看', history: '已结束的事件' }[tab]}</h2><span class="num">${events.length}</span></div>` +
+      (events.length
+        ? groups
+            .map(
+              (g) =>
+                `<div class="group">${g ? `<h3>${esc(g)}</h3>` : ''}<div class="panel list">${events
+                  .filter((e) => !g || e.track === g)
+                  .map(row)
+                  .join('')}</div></div>`,
+            )
+            .join('')
+        : '<div class="empty">当前视图没有匹配的事件 <button class="link" id="clear">清空搜索</button></div>');
+    if ($('#clear'))
+      $('#clear').onclick = () => {
+        query.value = '';
+        renderEvents();
+        query.focus();
+      };
+  }
+  $('#events').addEventListener(
+    'toggle',
+    ({ target: t }) => {
+      if (t.open) expanded.add(t.dataset.key);
+      else expanded.delete(t.dataset.key);
+    },
+    true,
+  );
+  document.querySelectorAll('[data-tab]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        tab = b.dataset.tab;
+        renderEvents();
+      }),
+  );
+  query.oninput = renderEvents;
+  $('#glass').innerHTML = icon('search');
+  document.onkeydown = (e) => {
+    if (
+      e.key === '/' &&
+      !dialog.open &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !e.target.matches('input,textarea')
+    ) {
+      e.preventDefault();
+      query.select();
+      query.focus();
+    }
+  };
+  function modal(title, html) {
+    dialog.innerHTML = `<div class="titleline"><h2 id="dialog-title">${title}</h2><button autofocus aria-label="关闭" id="close">${icon('reject')}</button></div>${html}`;
+    $('#close').onclick = () => dialog.close();
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  function showRecords() {
+    modal(
+      '反馈记录',
+      state.records.length
+        ? [...state.records]
+            .sort((a, b) => b.at - a.at)
+            .map(
+              (r) => `<article class="record">
+      <div class="flex"><span class="tag ${r.choice}">${labels[r.choice]}</span><span class="time">${new Date(r.at).toLocaleString('zh-CN')}</span><button class="link" data-edit="${r.id}">重新处理</button></div>
+      <strong>${esc(card(r.id).statement)}</strong>${r.note ? `<p>${esc(r.note)}</p>` : ''}</article>`,
+            )
+            .join('')
+        : '<p class="empty">还没有反馈，选择后可以在这里复查。</p>',
+    );
+    dialog.querySelectorAll('[data-edit]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          dialog.close();
+          editing = b.dataset.edit;
+          folded = false;
+          tab = 'current';
+          query.value = '';
+          renderEvents();
+          renderCard();
+          focusCard();
+        }),
+    );
+  }
+  $('#records').onclick = showRecords;
+  $('#reset').onclick = () => {
+    modal(
+      '重置演示？',
+      '<p>清除本演示的反馈、备注和撤销记录，恢复初始事件列表。</p><footer><button id="back">取消</button><button class="primary" id="yes">确认重置</button></footer>',
+    );
+    $('#back').onclick = () => dialog.close();
+    $('#yes').onclick = () => {
+      dialog.close();
+      warn(api.reset());
+      state = { records: [], stack: [] };
+      drafts.clear();
+      expanded.clear();
+      editing = null;
+      folded = false;
+      tab = 'current';
+      query.value = '';
+      lastClick = -Infinity;
+      renderCard();
+      renderEvents();
+      window.scrollTo(0, 0);
+      focusCard();
+      notify('已重置本页演示');
+    };
+  };
+  function theme(dark) {
+    document.documentElement.dataset.mode = dark ? 'dark' : 'light';
+    $('#theme').innerHTML = icon(dark ? 'sun' : 'moon');
+    $('#theme').title = dark ? '切换为浅色' : '切换为深色';
+    $('#theme').setAttribute('aria-label', $('#theme').title);
+  }
+  $('#theme').onclick = () => theme(document.documentElement.dataset.mode !== 'dark');
+  theme(matchMedia('(prefers-color-scheme: dark)').matches);
+  renderCard();
+  renderEvents();
+})();
+</script>
+  </body>
+</html>

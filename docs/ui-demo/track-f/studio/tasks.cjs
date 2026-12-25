@@ -1,0 +1,52 @@
+const {chromium}=require('playwright-core'),assert=require('node:assert/strict'),path=require('path')
+;(async()=>{
+ const b=await chromium.launch({executablePath:process.env.DSH_BROWSER})
+ try{
+ const p=await b.newPage({offline:true})
+ p.setDefaultTimeout(3200)
+ const errors=[]
+ p.on('pageerror',e=>errors.push(e.message))
+ await p.goto(require('url').pathToFileURL('F-full.html').href)
+ await p.click('#memory')
+ const f=p.frame({name:'fresh'}),act=a=>f.locator('[data-a="'+a+'"]:visible').first().click()
+ const route=async id=>{await p.click('#list');await act('route:'+id)}
+ for(const [width,height] of [[1440,900],[1280,610],[820,720],[390,750]]){
+  await p.setViewportSize({width,height})
+  for(const key of ['summary','conflict','append','reflect']){
+   await route(key)
+   await f.waitForSelector('#memoryTask[data-kind='+key+']')
+   const dims=await f.locator('#memoryTask').evaluate(el=>[el.clientWidth,el.scrollWidth,el.closest('main').scrollWidth-el.closest('main').clientWidth])
+   assert(dims[0]+1>=dims[1]&&dims[2]<2,key+width+' '+dims)
+   await p.screenshot({path:path.join(process.env.DEMO_DIR,'task-'+width+'-'+key+'.png')})
+   await f.click('.taskBack')
+  }
+ }
+ await route('conflict')
+ await f.click('.choiceGrid label:first-child')
+ await f.click('#commitChoice')
+ assert.match(await f.innerText('#memoryTask [role=status]'),/已记录选择/)
+ await f.click('#undoChoice')
+ assert(await f.isDisabled('#commitChoice'));await f.click('.taskBack')
+ await route('browse');await f.fill('#filter','偏好');await act('append')
+ await f.fill('#title','新笔记');await f.fill('#text','测试 <记录>')
+ await p.setViewportSize({width:1440,height:900});await p.keyboard.press('Escape')
+ assert.equal(await f.inputValue('#filter'),'偏好')
+ await act('append');assert.equal(await f.inputValue('#text'),'测试 <记录>')
+ await f.click('#saveEntry');await f.click('[data-verify-write]');assert.equal(await f.innerText('.article h2'),'新笔记')
+ await act('pathHome')
+ assert.match(await f.locator('.updateRow').first().innerText(),/追加笔记 · 新笔记/)
+ await f.locator('.updateRow').first().click();assert.equal(await f.innerText('.article h2'),'新笔记')
+ await route('reflect');await f.click('.writeInfo summary')
+ await f.fill('#text','对照记录后的反思');await f.click('#saveEntry');await f.click('[data-verify-write]')
+ assert.equal(await f.innerText('.article p'),'对照记录后的反思')
+ await route('reflect');await f.click('#saveEntry');await f.click('[data-verify-write]');await route('reviews')
+ assert.equal(await f.locator('.items button').count(),2)
+ await act('pathHome')
+ assert.equal(await f.locator('.updateRow').count(),3)
+ assert.equal(await f.locator('.updateRow').filter({hasText:'阅读与来源走查'}).count(),1)
+ assert.match(await f.locator('.updateRow').first().innerText(),/更新反思/)
+ await act('summary');await f.click('.workspaceGrid summary');await f.click('.workspaceGrid [data-a="doc:0"]');assert(await f.isVisible('.article h2'))
+ assert.deepEqual(errors,[])
+ console.log('PASS 16 layouts and task interactions')
+ }finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

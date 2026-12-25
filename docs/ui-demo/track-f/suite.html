@@ -1,0 +1,104 @@
+<script>
+/*SOURCES*/
+
+const $=id=>document.getElementById(id)
+let chatOpen=false,old=false,board=false,extra=''
+function closePop(){ $('quick').hidden=$('inboxPanel').hidden=true }
+function show(){
+ closePop()
+ document.body.classList.remove('opened')
+ $('chatView').hidden=!chatOpen
+ $('chat').setAttribute('aria-pressed',chatOpen)
+ $('inboxBadge').hidden=old||seen.size===notices.length
+ $('inboxToggle').title=old?'打开旧版浮窗':'打开记忆收件箱'
+const key=extra||(old?(board?'oldBoard':'old'):(board?'board':'fresh'));$('back').hidden=!extra;$('inboxPanel').hidden=true;document.querySelectorAll('iframe').forEach(f=>f.hidden=chatOpen||f.name!==key);if(!$(key)){const f=document.createElement('iframe');f.hidden=chatOpen;f.name=f.id=key;f.title=key;f.srcdoc=source[key]||source.old;document.getElementById('frames').append(f)}$('memory').setAttribute('aria-pressed',!chatOpen&&!board&&!extra);$('white').setAttribute('aria-pressed',!chatOpen&&board&&!extra);$('legacy').setAttribute('aria-pressed',old);$('modern').setAttribute('aria-pressed',!old)}
+function backDemo(){extra='';show()}
+function openGraph(){extra='graph';show()}
+function advanced(){extra='advanced';show()}
+const notices=[['new','新增一条项目笔记','从「星河笔记」中提取了 2 条可复用约定。','刚刚'],['amber','有 1 条偏好冲突待处理','「窄屏下是否收起导航」存在两种相反记录。','12 分钟前'],['green','有一条唤回等待反馈','模型使用了「项目约定」作为参考，等待你的评价。','今天 10:42']]
+const seen=new Set()
+function renderInbox(){
+ const count=notices.length-seen.size
+ $('inboxBadge').hidden=!count
+ $('inboxBadge').textContent=count
+ document.querySelector('.panelFoot span').textContent=count?count+' 条未读变化':'全部已读'
+ $('readAll').disabled=!count
+ $('inboxRows').innerHTML=notices.map(([tone,title,text,time],i)=>`<button class="inboxRow ${seen.has(i)?'read':''}" data-row="${i}"><span class="dot ${tone}"></span><span><strong>${title}</strong><small>${text}</small></span><time>${time}</time></button>`).join('')
+}
+function route(action){chatOpen=false;
+ if(old&&action==='settings'){advanced();return}
+ old=board=false
+ backDemo()
+ const f=$('fresh');if(f.contentWindow.hostAction)f.contentWindow.hostAction(action);else f.addEventListener('load',()=>f.contentWindow.hostAction(action),{once:true})
+}
+$('inboxRows').onclick=e=>{
+ const b=e.target.closest('[data-row]');if(!b)return
+ const i=Number(b.dataset.row)
+ seen.add(i);renderInbox();route(['note','conflict','recall'][i])
+}
+const paths={
+ side:'M2 3h20v18H2zM9 3v18',new:'M5 18a9 9 0 1 1 3 2l-5 1zM8 12h8m-4-4v8',
+ plug:'M9 7V5a3 3 0 1 1 6 0v2h3a3 3 0 1 1 0 6h-3v5a3 3 0 1 1-6 0v-5H6a3 3 0 1 1 0-6z',
+ grid:'M3 4h18v16H3zM8 4v16m5-16v16m0-10h8M3 9h5',
+ clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l5 3',
+ image:'M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 6M10 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
+ team:'M3 4C9-2 27 16 21 21S-3 10 3 4zm0 17C-3 15 15-2 21 4S9 27 3 21z',
+ todo:'M14 4H4v16h16V10M9 11l3 3 9-10',more:'M4 12h.8m6.8 0h.8m6.8 0h.8',
+ folder:'M2 5h7l3 3h10v13H2zM6 12h12',add:'M2 5h7l3 3M2 5v16h20v-8M18 3v8m-4-4h8',
+ user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21q0-7 9-7t9 7',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+ tune:'M3 7h6m4 0h8M9 4v6h4V4zM3 17h11m4 0h3m-7-3v6h4v-6z',list:'M8 5h13M8 12h13M8 19h13M3 5h1M3 12h1M3 19h1'
+}
+document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[el.dataset.icon]+'"/></svg>'))
+const quickItems=[
+ ['概览','早上好','昨天整理了两篇日志。今天可以继续核对窄屏下的阅读位置。'],
+ ['日志','窄屏阅读走查','返回目录时保留筛选条件和上次阅读位置。'],
+ ['唤起回顾','项目约定','本次对话参考了阅读布局和导航偏好。'],
+ ['记忆中枢','星河笔记','最近整理了阅读布局和项目评审两个主题。'],
+ ['存储管理','本地示例','5 份记忆文件，含 2 篇日志、1 条反思。'],
+ ['笔记','项目笔记','默认打开上次阅读的位置，保留筛选条件。'],
+ ['白板','计划快照','核对窄屏返回位置和来源显示。'],
+ ['反思','关于默认展开的取舍','熟悉导航后可以收起侧栏。'],
+ ['接续','交接材料','已完成阅读布局，下一步验证窄屏返回。']
+]
+function quick(i){
+ $('quickTabs').innerHTML=quickItems.map(([name],n)=>'<button data-n="'+n+'" class="'+(i===n?'on':'')+'">'+name+'</button>').join('')
+ $('quickBody').innerHTML='<article><b>'+quickItems[i][1]+'</b><p>'+quickItems[i][2]+'</p></article>'+(i===0?'<article><details><summary>工作区总结（跨工作区）</summary>星河笔记 · 阅读布局<br>设计规范 · 导航偏好<br>资料归档 · 来源整理</details></article>今日工作　 0 条日志<br>每日反思　 暂无<br>工作区　　 星河笔记':'')
+}
+$('quickTabs').onclick=e=>{if(e.target.dataset.n)quick(+e.target.dataset.n)}
+$('inboxToggle').onclick=()=>{
+ const panel=$(old?'quick':'inboxPanel')
+ panel.hidden=!panel.hidden
+ if(old)quick(0)
+}
+$('quickClose').onclick=$('inboxClose').onclick=closePop
+$('readAll').onclick=()=>{notices.forEach((_,i)=>seen.add(i));renderInbox()}
+const narrow=matchMedia('(max-width:960px)')
+$('collapse').onclick=$('focus').onclick=()=>document.body.classList.toggle(narrow.matches?'opened':'closed')
+$('shade').onclick=()=>{closePop();document.body.classList.remove('opened')}
+narrow.onchange=()=>document.body.classList.remove('opened','closed')
+window.onblur=closePop
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.pop,#inboxToggle'))closePop()})
+document.onkeydown=e=>{if(e.key==='Escape')$('shade').click()}
+$('back').onclick=backDemo
+$('memory').onclick=$('full').onclick=()=>{chatOpen=board=false;backDemo()}
+$('white').onclick=$('eventsLink').onclick=()=>{chatOpen=false;board=true;backDemo()}
+$('chat').onclick=()=>{chatOpen=true;board=false;backDemo()}
+$('legacy').onclick=()=>{old=true;backDemo()}
+$('modern').onclick=()=>{old=false;backDemo()}
+for(const id of ['app','guide','help','more'])$(id).onclick=()=>document.querySelector('dialog').showModal()
+document.querySelectorAll('[data-help]').forEach(b=>b.onclick=$('guide').onclick)
+$('settings').onclick=$('profile').onclick=$('plugins').onclick=()=>route('settings')
+$('find').onclick=$('list').onclick=()=>route('find')
+$('home').onclick=()=>route('home')
+$('tasks').onclick=()=>route('calendar')
+$('review').onclick=()=>route('conflict')
+$('readNote').onclick=()=>route('note')
+const input=document.querySelector('.composer input')
+$('newChat').onclick=$('plus').onclick=()=>{
+ $('chat').click();input.value='';$('thread').hidden=true
+}
+$('sample').onclick=()=>input.value='上次讨论的阅读布局定下来了吗？'
+$('send').onclick=()=>{$('thread').hidden=false;input.value='';$('thread').scrollTop=0}
+renderInbox();show()
+</script></body></html>
