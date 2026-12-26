@@ -252,7 +252,8 @@ console.log('[continue-host] H12 真实插件路由：未知投递保留pending�
       return { accepted: true }
     },
   }
-  await call(API.config, 'POST', { handoffEnabled: false, autoContinueEnabled: false })
+  // 第二组（显式回滚兼容）：legacy_ritual 下保留旧 prompt 投递拒绝、pending 恢复与完成后幂等返回语义。
+  await call(API.config, 'POST', { handoffEnabled: false, autoContinueEnabled: false, continueDeliveryMode: 'legacy_ritual' })
   const decidePath = '/api/dsh-auto-memory/auto-continue-decide'
   const first = await call(decidePath, 'POST', { action: 'manual', sessionId: SID })
   ok(first && !first.ok && first.error.includes('integration delivery rejected'), 'H12 投递拒绝透出真实错误')
@@ -268,9 +269,21 @@ console.log('[continue-host] H12 真实插件路由：未知投递保留pending�
   const retried = await call(decidePath, 'POST', { action: 'manual', sessionId: SID })
   ok(retried && retried.ok && retried.sessionId === 'session-integration-new-2', 'H12 源会话仍可成功重试')
   ok(JSON.parse(readFileSync(recordFile,'utf8')).status==='done' && JSON.parse(readFileSync(recordFile,'utf8')).to==='session-integration-new-2', 'H12 接受材料后才持久化真实后继')
-  const replay = await call(decidePath, 'POST', { action: 'manual', sessionId: SID })
+  // 幂等契约：显式 forceNew:false 的重复请求返回已有后继，不再建第三个会话（未传 forceNew 的手动再开语义见下方 V2 组）。
+  const replay = await call(decidePath, 'POST', { action: 'manual', sessionId: SID, forceNew: false })
   ok(replay && replay.ok && replay.sessionId === retried.sessionId && created === 2, 'H12 重复请求返回已有后继，不再建第三个会话')
   ok(ctlCalls[0][0] === 'cancel' && ctlCalls[0][1] === SID, 'H12 手动入口也停止指定旧回合')
+
+  // 第一组（新默认契约）：compact_card 默认档下手动未显式 forceNew:false 允许再开新窗口，
+  // 显式 forceNew:false 则命中已有完成回执幂等返回、不建第三个窗口。
+  await call(API.config, 'POST', { continueDeliveryMode: 'compact_card' })
+  const compactAgainDefault = await call(decidePath, 'POST', { action: 'manual', sessionId: SID })
+  ok(compactAgainDefault && compactAgainDefault.ok && compactAgainDefault.sessionId === 'session-integration-new-' + created,
+    'H12-V2 compact_card 默认手动允许显式再开新窗口（forceNew 默认 true）')
+  const createdBeforeForceFalse = created
+  const compactIdempotent = await call(decidePath, 'POST', { action: 'manual', sessionId: SID, forceNew: false })
+  ok(compactIdempotent && compactIdempotent.ok && compactIdempotent.sessionId === compactAgainDefault.sessionId && created === createdBeforeForceFalse,
+    'H12-V2 compact_card 显式 forceNew:false 幂等返回已有后继、不再建会话')
 }
 
 for (const d of effects) { try { if (typeof d === 'function') d() } catch (e) {} }

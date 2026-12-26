@@ -28,10 +28,15 @@ try {
   process.env.DSH_HOME = home
   process.env.HOME = home
   process.env.USERPROFILE = home
+  await writeFile(path.join(home, 'dsh-auto-memory.json'), JSON.stringify({ projectionMode: 'legacy_files', memoryWriteFallbackMode: 'legacy' }), 'utf8')
   const shim = await import(pathToFileURL(path.join(ROOT, 'tests/lib/audit-engine.mjs')).href)
+  let engine = null
+  const prevLoad = shim.MemoryEngine.prototype.loadConfigSync
+  shim.MemoryEngine.prototype.loadConfigSync = function (...a) { engine = this; return prevLoad.apply(this, a) }
   globalThis.setInterval = globalThis.setTimeout = (cb, ms) => ({ callback: cb, ms, unref() {} })
   shim.apply({ get: () => undefined, credentials: {}, on: () => {}, systemPrompt: { context: () => () => {}, section: () => () => {} }, tools: { register: (t) => { tools.push(t); return () => {} } }, webServer: { register: () => () => {} }, effect: () => {} }, {})
   globalThis.setTimeout = realTimeout; globalThis.setInterval = realInterval
+  shim.MemoryEngine.prototype.loadConfigSync = prevLoad
 
   const noteTool = tools.find((t) => t.name === 'memory_note')
   const logTool = tools.find((t) => t.name === 'memory_log')
@@ -144,6 +149,35 @@ try {
     ok(rPlan.ok === true, '★plan+fromEvents 不传 content 仍成功（content 未被设为 required）', String(rPlan.text || rPlan.err).slice(0, 240))
     const dirs = await memFiles()
     ok(dirs.map(String).some((f) => f.endsWith('PLAN.md')), 'plan 真的写了 PLAN.md')
+  }
+
+  console.log('[6] Memory V2 双组契约：默认 event_views 写事件不建时间戳账本，legacy_files 保持旧账本')
+  {
+    ok(!!engine, '成功捕获真实 MemoryEngine 实例')
+    const savedProj = engine.config.projectionMode
+    const savedFb = engine.config.memoryWriteFallbackMode
+    try {
+      engine.config.projectionMode = 'event_views'
+      engine.config.memoryWriteFallbackMode = 'inbox'
+      const evR = await run(eventTool, { action: 'create', name: 'V2 handoff 归属事件', summary: '验证 event_views 落事件' })
+      ok(evR.ok === true, 'V2 前置：创建归属事件成功', evR.err)
+      const p = await engine.resolvePaths({ session: { header: { cwd: ws } } })
+      const { eventStorePre } = await import(pathToFileURL(path.join(ROOT, 'lib', 'event-store.js')).href)
+      const storePath = path.join(p.handoffDir, 'event-store.json')
+      const events = (await eventStorePre.list(storePath, { all: true })).events
+      const targetEv = events.find((e) => e.name === 'V2 handoff 归属事件')
+      const beforeCk = (await eventStorePre.detail(storePath, targetEv.id)).event.checkpoints.length
+      const beforeHand = (await memFiles()).filter((f) => /handoff-[0-9]{8}-[0-9]{6}/.test(String(f))).length
+      const rV2 = await run(noteTool, { kind: 'handoff', eventId: targetEv.id, content: '## 任务状态\n- V2 事件视图探针正文内容充足，用于确认写入事件检查点。\n## 目标\n- 验证默认 event_views 不新建时间戳账本文件，内容只进事件。' })
+      ok(rV2.ok === true && String(rV2.text).includes('projectionMode=event_views'), '★V2 event_views + eventId 返回事件写入回执', rV2.text || rV2.err)
+      const afterCk = (await eventStorePre.detail(storePath, targetEv.id)).event.checkpoints.length
+      ok(afterCk === beforeCk + 1, '★V2 event_views 目标事件 checkpoints 恰 +1')
+      const afterHand = (await memFiles()).filter((f) => /handoff-[0-9]{8}-[0-9]{6}/.test(String(f))).length
+      ok(afterHand === beforeHand, '★V2 event_views 未新建任何 handoff-YYYYMMDD-HHMMSS.md 文件', { beforeHand, afterHand })
+    } finally {
+      engine.config.projectionMode = savedProj
+      engine.config.memoryWriteFallbackMode = savedFb
+    }
   }
 } finally {
   globalThis.setTimeout = realTimeout

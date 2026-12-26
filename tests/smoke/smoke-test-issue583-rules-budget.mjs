@@ -29,7 +29,8 @@ test('rules budget tracks admitted delivery and labels actual sources', async t 
   const host = await startDeliveryHost()
   const policy = resolvePolicy({ tier: 'human_full' }).policy
   async function session(overrides = {}) {
-    const result = host.session({ ...settings, ...overrides })
+    // 第二组（显式回滚 promptPolicyMode='legacy'）：冻结铭文基线哈希在 legacy 铭文下逐字节守恒。
+    const result = host.session({ promptPolicyMode: 'legacy', ...settings, ...overrides })
     Object.assign(result.state, { ws: 'fixture-workspace', notesPath: 'fixture-notes', userText, notesText })
     await host.persistConfig()
     return result
@@ -201,6 +202,19 @@ test('rules budget tracks admitted delivery and labels actual sources', async t 
       const patch = clientFunction('prepareSettingsPatch')(display)
       assert(!Object.hasOwn(patch, '_rulesBudget'))
       assert.equal(patch.locale, 'zh')
+    })
+
+    await t.test('V2 unified default prompt swaps inscription while preserving rules budget accounting', async () => {
+      const onUnified = await session({ promptPolicyMode: 'unified' })
+      const { text } = await onUnified.request([message()], { repeat: true, toolStep: true })
+      assert(text.includes(userRow + '\n' + projectRow), 'unified frame still renders original rule rows')
+      assert(text.includes('记忆写入规则 · unified'), 'unified frame carries the unified write-policy inscription')
+      assert.doesNotMatch(text, /规约超预算线/)
+      const view = await panels()
+      assert.equal(view.available, true)
+      assert.deepEqual([view.user.chars, view.project.budget], [userRow.length, 6000])
+      assert.equal(view.totalChars, userRow.length + projectRow.length + 2)
+      assert.equal(view.totalChars, onUnified.state.envelopeMeta.chars.rules)
     })
   } finally {
     await host.close()

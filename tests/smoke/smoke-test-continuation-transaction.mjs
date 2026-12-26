@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { continuationProbePre, continuationRitualEndPre, sessionTailPre } from '../../lib/continuation.js'
+import { writeStateJson, stateError } from '../../lib/continuation-state.js'
 import { shouldArmAutoContinuePre } from '../../lib/water-window.js'
 
 // ★本仓 CRLF：归一化后再按 LF 边界提取
@@ -20,6 +21,7 @@ function extract(src, header) {
 }
 function compile(src, deps) { return new Function(...Object.keys(deps), 'return ' + src)(...Object.values(deps)) }
 const deps = { CONTINUE_CREATE_FALLBACK_ALLOWED_CODES: ['workspace/not-found'], acquireSharedStateLock:async()=>()=>{},continuedSourceFile:()=>'/virtual/source', continuedSourceState: () => ({status:'done'}), reserveContinuedSource: async () => 'fixture-token', setContinuedSourceTarget: async () => {}, releaseContinuedSource: async () => {}, diag() {}, AbortSignal, continuationProbePre, continuationRitualEndPre,
+  writeStateJson: () => {}, stateError: (m) => new Error(String(m)),
   // ★2026-11-08（DSH 0.2.2-rc.1 移除 inspect）：事件尾统一走 sessionTailPre。抽出的函数体在
   //   new Function 作用域里没有模块级绑定 —— 不注入就是 ReferenceError 被 catch 吞掉，
   //   表现为仪式恒 timeout（同 2026-09-14 / 2026-10-06 的注入表纪律）。
@@ -131,8 +133,28 @@ await check('C06 simultaneous manual/automatic intents create only one successor
   assert.equal(manual.ok, false)
   assert.equal(manual.error, 'already executing')
   release(); assert.equal((await automatic).ok, true)
-  assert.equal((await e.decideAutoContinue('manual', null, 'source')).sessionId, 'successor')
+  // 显式 forceNew:false 走完成回执幂等返回（compact_card 默认 forceNew:true 允许手动再开，见下方 V2 用例）。
+  assert.equal((await e.decideAutoContinue('manual', null, 'source', { forceNew: false })).sessionId, 'successor')
   assert.equal(e.calls.filter(c => c[0] === 'create').length, 1)
+})
+await check('C06b compact_card default manual re-open vs legacy_ritual idempotent contract', async () => {
+  const eCompact = engine()
+  eCompact.config.continueDeliveryMode = 'compact_card'
+  const first = await eCompact.decideAutoContinue('manual', null, 'source')
+  assert.equal(first.ok, true)
+  assert.equal(first.refreshRitual, 'skipped-compact_card')
+  // compact_card 默认（未传 forceNew:false）允许手动再开新窗口
+  const again = await eCompact.decideAutoContinue('manual', null, 'source')
+  assert.equal(again.ok, true)
+  assert.equal(eCompact.calls.filter(c => c[0] === 'create').length, 2)
+  // legacy_ritual 下默认未传 forceNew 同样默认 true，显式 false 幂等；旧回滚路线用 legacy_ritual 完整跑仪式
+  const eLegacy = engine()
+  eLegacy.config.continueDeliveryMode = 'legacy_ritual'
+  const l1 = await eLegacy.decideAutoContinue('manual', null, 'source')
+  assert.equal(l1.ok, true)
+  const l2 = await eLegacy.decideAutoContinue('manual', null, 'source', { forceNew: false })
+  assert.equal(l2.sessionId, l1.sessionId)
+  assert.equal(eLegacy.calls.filter(c => c[0] === 'create').length, 1)
 })
 const assemble = compile('(' + extract(host, 'export function assembleCarryPre({ head = [], nav = [], bulk = [], budget = 18000 } = {}) {').replace(/^export /, '') + ')', {})
 const carry = method('async buildContinueCarry(preferSid) {', { path, assembleCarryPre: assemble,
@@ -183,7 +205,8 @@ await check('C10 manual uses stop, model, permission, delivery, then commit orde
   assert.equal(e.calls.find(c => c[0] === 'cancel')[1], 'source')
 })
 await check('C11 unresponsive inspection is bounded and releases the execution lock', async () => {
-  const e = engine(); e.config.handoffEnabled = true; e._ritualPollMs = 1
+  // 刷新仪式超时判据属于 legacy_ritual 契约（compact_card 默认免仪式，返回 skipped-compact_card，见下方断言）。
+  const e = engine(); e.config.handoffEnabled = true; e.config.continueDeliveryMode = 'legacy_ritual'; e._ritualPollMs = 1
   e.handoffMaterialStamp = async () => 'unchanged'; e.refreshRitualPrompt = () => 'ritual'
   let reads = 0
   e._sessionController.inspect = async (sid, signal) => { assert(signal); return ++reads === 1 ? { events: [] } : new Promise(() => {}) }
@@ -206,6 +229,12 @@ await check('C11 unresponsive inspection is bounded and releases the execution l
   assert(maxProbeMs > 0, 'probe was actually consulted for bounds')
   assert.equal(e._autoContState.executing, false)
   assert(e.calls.some(c => c[0] === 'create'), 'bounded timeout degrades to prepared material instead of dead-ending')
+  // 第一组（新默认契约）：compact_card 默认跳过仪式，不做无意义的 inspection 等待。
+  const eCompact = engine(); eCompact.config.continueDeliveryMode = 'compact_card'; eCompact.config.handoffEnabled = true
+  eCompact._sessionController.inspect = async () => { throw new Error('inspection must not be called in compact_card') }
+  const rCompact = await eCompact.decideAutoContinue('manual', null, 'source')
+  assert.equal(rCompact.ok, true)
+  assert.equal(rCompact.refreshRitual, 'skipped-compact_card')
 })
 await check('scope fallback cannot create a target in the host default workspace', async () => {
   const e = engine()

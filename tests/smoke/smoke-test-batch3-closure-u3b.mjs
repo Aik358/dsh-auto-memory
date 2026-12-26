@@ -78,8 +78,12 @@ function event(i, count, { full = false, status = 'active' } = {}) {
   };
 }
 
-async function fixture(host = current, { scene = 'normal', policy, events, setup, engine = new host.MemoryEngine() } = {}) {
+// legacyPrompt=true（默认）：显式 promptPolicyMode='legacy' 验证回滚路线冻结基线与旧行为；
+// 同时避免 refreshEventStatePre 的事件交接视图覆盖 fixture 手工指定的 latestHandoffText，
+// 使 C3/D4-2 等 units 模块组合测试只受本用例给定输入驱动。新默认 unified 契约见末尾独立用例。
+async function fixture(host = current, { scene = 'normal', policy, events, setup, engine = new host.MemoryEngine(), legacyPrompt = true } = {}) {
   engine.configLoaded = true;
+  if (legacyPrompt) { engine.config.promptPolicyMode = 'legacy'; engine.config.eventVisibilityMode = 'legacy'; engine.config.inboxVisibilityMode = 'off'; }
   const projectDir = path.join(temp, String(serial++));
   const handoffDir = path.join(projectDir, 'handoff');
   const paths = { ws: 'fixture-workspace', userDir: iso, projectDir, handoffDir,
@@ -95,10 +99,12 @@ async function fixture(host = current, { scene = 'normal', policy, events, setup
     engine.state.notesText = 'LOCK_PROJECT ' + 'project '.repeat(700);
   }
   if (setup) await setup(engine, paths);
+  const preRefreshHandoff = engine.state.latestHandoffText;
   const count = { empty: 0, normal: 3, full: 10 }[scene];
   const records = events ?? Array.from({ length: count }, (_, i) => event(i, scene === 'full' ? 5 : 1, { full: scene === 'full' }));
   await writeFile(path.join(handoffDir, EVENT_STORE_FILENAME), JSON.stringify({ events: records }));
   await engine.refreshEventStatePre();
+  engine.state.latestHandoffText = preRefreshHandoff;
   return { engine, frame: engine.renderMemoryDynamic({}), paths };
 }
 
@@ -542,4 +548,23 @@ test('D4-2 newly admitted complete ledger sections also cover matching checkpoin
   assert.throws(() => verify(onePass.composeUnitDeliveryPre), /the second full ledger section covers its checkpoint/);
   verify(composeUnitDeliveryPre);
   t.diagnostic('one pass missing a newly admitted owner: CAUGHT, production PASS');
+});
+
+test('V2 unified default prompt and event_views projection contract', async t => {
+  // 第一组（新默认契约）：不覆盖 promptPolicyMode / projectionMode，验证真实出厂默认。
+  const { frame, engine } = await fixture(current, { scene: 'empty', legacyPrompt: false });
+  assert.equal(engine.config.promptPolicyMode, 'unified', 'factory default promptPolicyMode is unified');
+  assert.equal(engine.config.projectionMode, 'event_views', 'factory default projectionMode is event_views');
+  assert.ok(frame.includes('记忆写入规则 · unified'), 'default full frame renders unified write-policy inscription');
+  for (const name of ['memory_event', 'memory_note', 'memory_recall', 'memory_procedure']) {
+    assert.ok(frame.includes(name), 'unified inscription mentions ' + name);
+  }
+
+  // 在 units 模式下禁用 events 模块时，事件卡片与检查点均不得进入帧（事件交接视图由 fixture 隔离，不干扰模块开关判据）。
+  const handoffOff = await fixture(current, {
+    legacyPrompt: false, events: [event(0, 1)],
+    policy: units({ modules: { events: { enabled: false } } }),
+    setup: e => { e.state.latestHandoffText = ''; },
+  });
+  assert.ok(!handoffOff.frame.includes('Event summary 0.') && !handoffOff.frame.includes('CHECKPOINT 0 / 0'), 'unified units mode respects disabled events module');
 });

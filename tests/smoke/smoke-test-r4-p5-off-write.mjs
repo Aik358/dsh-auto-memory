@@ -50,6 +50,8 @@ try {
     teamEnabled: false,
     globalBriefEnabled: false,
     externalSources: {},
+    projectionMode: 'legacy_files',
+    memoryWriteFallbackMode: 'legacy',
   }))
   globalThis.setTimeout = globalThis.setInterval = () => ({ unref() {} })
   globalThis.fetch = async () => new Response('{}', { status: 503 })
@@ -106,6 +108,22 @@ await test('P5O-01 memory_note tool is registered and engine config really reads
 await test('P5O-02 before-image: no handoff dir at all', async () => {
   if (existsSync(handoffDir)) throw new Error('handoff dir already exists before the write')
   return 'handoff-dir=absent'
+})
+await test('P5O-02V Memory V2 default event_views + inbox: handoff without eventId goes to inbox record, zero timestamp ledgers', async () => {
+  engine.config.projectionMode = 'event_views'
+  engine.config.memoryWriteFallbackMode = 'inbox'
+  try {
+    const r = String(await note.execute({
+      kind: 'handoff',
+      content: '## 任务状态' + String.fromCharCode(10) + 'V2 inbox fallback probe without eventId',
+    }, exec))
+    if (!/recordId=rec_/.test(r)) throw new Error('expected inbox recordId receipt, got: ' + r.slice(0, 200))
+    if (existsSync(handoffDir) && readdirSync(handoffDir).some((n) => /^handoff-\d{8}-\d{6}/.test(n))) throw new Error('event_views wrote a timestamp ledger')
+    return 'inbox recordId returned, handoff dir timestamp ledgers = 0'
+  } finally {
+    engine.config.projectionMode = 'legacy_files'
+    engine.config.memoryWriteFallbackMode = 'legacy'
+  }
 })
 let writeResult = null
 let ledgerFile = null

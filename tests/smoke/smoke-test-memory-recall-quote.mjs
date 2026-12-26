@@ -49,7 +49,10 @@ try {
   //   处理：先断言 query 必备（真实存在），再把 match 相关用例在**未接线时显式 SKIP 并说明原因**。
   check('registered tool advertises a required query', () => {
     assert.ok(tool, 'memory_recall must be registered')
-    assert.ok(tool.parameters.required.includes('query'))
+    // 2026-12-26 契约演进：scope=events/inbox 支持空 query 枚举，故 schema 的 required 不再包含 query；
+    // 但字段本身仍是 string，且 match='quote' 时空 query 仍会被下方用例明确拒绝。
+    assert.ok(tool.parameters.properties.query && tool.parameters.properties.query.type === 'string')
+    assert.ok(Array.isArray(tool.parameters.required))
   })
   const quoteWired = Boolean(tool.parameters.properties.match &&
     Array.isArray(tool.parameters.properties.match.enum) &&
@@ -209,5 +212,5 @@ try {
   }
   if (previousHome === undefined) delete process.env.DSH_HOME
   else process.env.DSH_HOME = previousHome
-  await rm(root, { recursive: true, force: true })
+  await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 })
 }

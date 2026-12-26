@@ -56,7 +56,15 @@ try {
   ok(slim.draftText === first.text && slim.firstPostText === slim.text, 'T5-a 精简请求预备帧保留旧正文，准入定稿可复读')
   ok(slim.kind === 'run-slim' && slim.text.includes(markers.slim), 'T5-b 实际准入为精简正文')
   const guideTools = ['memory_log', 'memory_note', 'memory_procedure', 'memory_recall']
-  ok(guideTools.every(n => slim.text.includes(n)), 'T6 精简版实际交付四项维护与检索指引')
+  // 第一组（新默认 unified 契约）：_slimMaintText 走 buildWriteRulesTextPre({ level:'slim' }) + 工具指引后缀，
+  // 交付 memory_note / memory_recall / memory_procedure 与统一写入纪律；memory_log 在 unified 下由事件写入取代。
+  ok(guideTools.filter(n => n !== 'memory_log').every(n => slim.text.includes(n)) && slim.text.includes('记忆写入'),
+    'T6-unified 精简版交付统一写入纪律与 memory_note/memory_recall/memory_procedure 指引')
+  // 第二组（显式回滚 promptPolicyMode='legacy'）：旧四项维护与检索指引文案原样保留。
+  const legacySession = host.session({ promptPolicyMode: 'legacy', runTierInjectEnabled: true, fullGapFullEnabled: true, snapshotMinGapRounds: 999, slimEveryRounds: 3 })
+  await run(legacySession)
+  const legacySlim = await run(legacySession)
+  ok(legacySlim.kind === 'run-slim' && guideTools.every(n => legacySlim.text.includes(n)), 'T6-legacy 精简版实际交付四项维护与检索指引')
 
   // ── T8 独立投递读回：event 分支必须真的被执行（正路径 + 四条负路径）──
   // 上面 21 条只证明 named section 回退可用：当前生产端还没发 auto-memory 消息，所以它们
@@ -113,9 +121,10 @@ try {
     const miss = need.filter((n) => !txt.includes(n))
     ok(miss.length === 0, "T6-c ★精简版文案含全部四项维护指引" + (miss.length ? "（缺 " + miss.join(",") + "）" : ""))
   }
-  // 生产实现是 L(snapshotSlimMaintain)（裸标识符，不是字符串字面量）
+  // 生产实现：unified 走 _slimMaintText（buildWriteRulesTextPre + 工具指引），legacy 走 L('snapshotSlimMaintain')
   const pushed = /out\.push\('\\n' \+ L\(snapshotSlimMaintain\)\)/.test(SRC)
     || /out\.push\('\\n' \+ L\('snapshotSlimMaintain'\)\)/.test(SRC)
+    || (/out\.push\('\\n' \+ _slimMaintText\)/.test(SRC) && /promptPolicyMode !== 'legacy'/.test(SRC) && /L\('snapshotSlimMaintain'\)/.test(SRC))
   ok(pushed, "T6-d 该文案已真正 push 进精简版输出链")
 }
 

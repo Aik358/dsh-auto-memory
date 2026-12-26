@@ -22,6 +22,7 @@ const userRoot = path.join(ws1, '.user-root')
 mkdirSync(home, { recursive: true })
 writeFileSync(path.join(home, 'dsh-auto-memory.json'), JSON.stringify({
   memoryRoot, userMemoryDir: userRoot, projectMemoryDir: '.project-memory', externalSources: {},
+  memoryWriteFallbackMode: 'legacy', projectionMode: 'legacy_files',
 }), 'utf8')
 process.env.DSH_HOME = home
 
@@ -72,6 +73,19 @@ const realCfgPath = path.join(homedir(), '.dsh', 'dsh-auto-memory.json')
 globalThis.__realCfgBefore = existsSync(realCfgPath) ? readFileSync(realCfgPath) : null
 
 const agent = { session: { header: { cwd: path.join(ws1, 'ws-a') } } }
+// 第一组（Memory V2 默认契约）：默认 memoryWriteFallbackMode=inbox 时，未传 eventId 的 memory_log 写 Inbox 并返回 recordId，不写日报 .md。
+{
+  await cfgPost({ memoryWriteFallbackMode: 'inbox' })
+  await new Promise((r2) => setTimeout(r2, 150))
+  const retInbox = await tool('memory_log').execute({ note: 'M3B3 inbox 默认档契约探针' }, { agent })
+  if (!/recordId=rec_[0-9a-f]+/.test(String(retInbox))) throw new Error('inbox mode must return recordId, got: ' + String(retInbox).slice(0, 200))
+  if (!/inbox-records\.json/.test(String(retInbox))) throw new Error('inbox mode receipt must mention inbox-records.json: ' + String(retInbox).slice(0, 200))
+  await cfgPost({ memoryWriteFallbackMode: 'legacy' })
+  await new Promise((r2) => setTimeout(r2, 150))
+  const cBack = await cfgGet()
+  if (cBack.memoryWriteFallbackMode !== 'legacy') throw new Error('memoryWriteFallbackMode did not switch back to legacy')
+  console.log('E0 Memory V2 inbox 契约 ✓ (inbox 档返回 recordId 并落 inbox-records.json；切回 legacy 后走旧日志路径)')
+}
 const extractPath = (ret, prefix) => {
   const line = String(ret).split('\n').find((l) => l.startsWith(prefix))
   if (!line) throw new Error('cannot locate path in: ' + String(ret).slice(0, 120))

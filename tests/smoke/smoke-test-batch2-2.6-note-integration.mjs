@@ -11,7 +11,7 @@ const root = path.resolve('artifacts', '_batch2-2.6-note-integration')
 const ws = path.join(root, 'workspace')
 await fs.rm(root, { recursive: true, force: true })
 await fs.mkdir(ws, { recursive: true })
-await fs.writeFile(path.join(root, 'dsh-auto-memory.json'), JSON.stringify({ memoryRoot: path.join(root, 'memory'), userMemoryDir: path.join(root, 'user'), ledgerDocEnabled: false, criteriaGate: false, handoffEnabled: true, autoContinueEnabled: false, teamEnabled: false, externalSources: {} }))
+await fs.writeFile(path.join(root, 'dsh-auto-memory.json'), JSON.stringify({ memoryRoot: path.join(root, 'memory'), userMemoryDir: path.join(root, 'user'), ledgerDocEnabled: false, criteriaGate: false, handoffEnabled: true, autoContinueEnabled: false, teamEnabled: false, externalSources: {}, projectionMode: 'legacy_files', memoryWriteFallbackMode: 'legacy' }))
 const agent = { session: { id: 'task-10-session', header: { cwd: ws } } }
 const exec = { agent }
 let p
@@ -39,6 +39,23 @@ try {
   check(typeof note?.execute === 'function' && engine instanceof MemoryEngine, 'real MemoryEngine and registered memory_note')
   p = await engine.resolvePaths(agent)
   storePath = path.join(p.handoffDir, 'event-store.json')
+  // 第一组（Memory V2 默认契约）：projectionMode=event_views 下显式 eventId 的 handoff 写入事件检查点，不新建时间戳账本。
+  {
+    engine.config.projectionMode = 'event_views'
+    engine.config.memoryWriteFallbackMode = 'inbox'
+    const v2Ev = await eventStorePre.create(storePath, { name: 'task10 V2 event_views target' })
+    const v2Before = (await detail(v2Ev.id)).checkpoints.length
+    const handoffDirBefore = await listFiles(p.handoffDir).catch(() => [])
+    const v2Receipt = await note.execute({ kind: 'handoff', content: ledger + 'V2-EVENT-VIEWS\n', eventId: v2Ev.id }, exec)
+    check(String(v2Receipt).includes('projectionMode=event_views') && String(v2Receipt).includes('eventId=' + v2Ev.id), 'V2 default event_views receipt confirms event write :: ' + String(v2Receipt))
+    const v2Detail = await detail(v2Ev.id)
+    check(v2Detail.checkpoints.length === v2Before + 1 && v2Detail.checkpoints.some((cp) => cp.kind === 'handoff' && cp.text.includes('V2-EVENT-VIEWS')), 'V2 event_views appends checkpoint to explicit target event')
+    const handoffDirAfter = await listFiles(p.handoffDir).catch(() => [])
+    check(JSON.stringify(handoffDirAfter.filter((n) => /^handoff-\d{8}-\d{6}/.test(n))) === JSON.stringify(handoffDirBefore.filter((n) => /^handoff-\d{8}-\d{6}/.test(n))), 'V2 event_views creates zero timestamped handoff-*.md files')
+    // 第二组（显式回滚兼容验证）：切到 legacy_files + legacy fallback，原样验证旧账本 + Phase1/3 行为。
+    engine.config.projectionMode = 'legacy_files'
+    engine.config.memoryWriteFallbackMode = 'legacy'
+  }
   const active = await eventStorePre.create(storePath, { name: 'task10 active' })
   const paused = await eventStorePre.create(storePath, { name: 'task10 paused' })
   await eventStorePre.set(storePath, paused.id, { status: 'paused', pausedReason: 'task10 pause' })

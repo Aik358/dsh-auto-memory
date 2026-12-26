@@ -196,7 +196,11 @@ async function main() {
   //   ★该调用点**不带宽字段**（不带 withPercept）⇒ 不违反本锁的意图（既有内部调用点不得被污染）。
   //   ⇒ 计数 7 → 8。「只有 1 处带 withPercept」这条不变量**保持不变**。
   // 2026-10-27：+1 = memory_note(kind=plan, fromEvents=true) 的事件渲染读取（白板=事件投影）
-  eq(calls.length, 9, 'index.js 里 eventStorePre.list 调用点恰好 9 处（H10-b 幂等前置 1 + H3-C3 检测详情 1 + fromEvents 渲染 1）')
+  // 2026-12-26（Memory V2）：9 → 11。新增 2 处**不带 withPercept** 的内部读取：
+  //   ① hostAutoContinue compact_card 短卡在纯事件库无 followup/读取回退时补读事件列表（lib/index.js:8372）；
+  //   ② memory_note(kind=plan) 在 projectionMode='event_views' 下用事件库渲染白板正文（lib/index.js:28830）。
+  //   两处均不带 withPercept ⇒ 不违反「内部调用点不得带出 percept」的不变量。
+  eq(calls.length, 11, 'index.js 里 eventStorePre.list 调用点恰好 11 处（H10-b 幂等前置 1 + H3-C3 检测详情 1 + fromEvents 渲染 1 + compact_card 短卡读取 1 + event_views 白板渲染 1）')
   const withP = calls.filter((c) => c.includes('withPercept'))
   eq(withP.length, 1, '其中只有 1 处带 withPercept')
   ok(withP[0] && withP[0].includes("q.get('cursor')"), '带 withPercept 的那处是 event-list 路由（按 q.get(cursor) 识别）')

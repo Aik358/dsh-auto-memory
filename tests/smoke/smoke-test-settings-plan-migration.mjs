@@ -173,7 +173,7 @@ try {
   // Real apply registration and tool callback; only background/provider activity is disabled.
   const toolHome = path.join(root, 'tool-home'), toolOld = path.join(toolHome, 'tool-old'), toolNext = path.join(toolHome, 'tool-next')
   await mkdir(toolHome, { recursive: true })
-  await writeFile(path.join(toolHome, 'dsh-auto-memory.json'), JSON.stringify({ criteriaGate: false, boardMode: 'legacy', memoryRoot: toolOld, userMemoryDir: user, teamEnabled: false, globalBriefEnabled: false, externalSources: {}, l0IndexEnabled: false, greetingEnabled: false, pythonBackendEnabled: false }))
+  await writeFile(path.join(toolHome, 'dsh-auto-memory.json'), JSON.stringify({ criteriaGate: false, boardMode: 'legacy', memoryRoot: toolOld, userMemoryDir: user, teamEnabled: false, globalBriefEnabled: false, externalSources: {}, l0IndexEnabled: false, greetingEnabled: false, pythonBackendEnabled: false, projectionMode: 'legacy_files', memoryWriteFallbackMode: 'legacy' }))
   const originals = Object.fromEntries(['loadConfigSync', 'refresh', 'checkUpdate', 'fetchNotices'].map(key => [key, MemoryEngine.prototype[key]]))
   const timers = { setTimeout: globalThis.setTimeout, setInterval: globalThis.setInterval }, previousFetch = globalThis.fetch
   const listeners = new Map(['uncaughtException', 'unhandledRejection', 'exit'].map(key => [key, new Set(process.listeners(key))]))
@@ -214,6 +214,16 @@ try {
     assert.match(retried, /已更新/)
     assert.match(await readFile((await originalResolve(toolAgent)).planPath, 'utf8'), /Actual registered tool/)
     await assert.rejects(access(oldPaths.planPath), { code: 'ENOENT' })
+    // 第一组（Memory V2 默认契约）：event_views 下手写 PLAN 重定向为事件渲染（resolvePaths 门闩已恢复原函数）。
+    toolEngine.config.projectionMode = 'event_views'
+    toolEngine.config.memoryWriteFallbackMode = 'inbox'
+    const v2Agent = { session: { id: 'tool-migration-v2-test', header: { cwd: path.join(root, 'tool-v2-workspace') } } }
+    const v2Reply = await note.execute({ kind: 'handoff', content: '## 任务状态\nV2 inbox handoff probe in migration settings test.' }, { agent: v2Agent })
+    assert.match(v2Reply, /recordId=rec_/)
+    const v2Paths = await originalResolve(v2Agent)
+    await assert.rejects(access(v2Paths.handoffDir), { code: 'ENOENT' })
+    toolEngine.config.projectionMode = 'legacy_files'
+    toolEngine.config.memoryWriteFallbackMode = 'legacy'
     console.log('PASS actual registered PLAN tool rejects stale resolver completion and retries only in the active root')
   } finally {
     if (releaseTool) releaseTool()

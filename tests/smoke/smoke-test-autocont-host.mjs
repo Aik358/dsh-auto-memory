@@ -127,7 +127,9 @@ function makeEngine(opts) {
   const eng = {
     continuedSessionsFile: () => '/virtual/state',
     async markContinuedSession(sid) { this._continuedSessions.add(this.waterKey(sid)); return true },
-    config: (opts && opts.config) || {},
+    // 第二组（显式回滚兼容）：makeEngine 默认显式走 legacy_ritual，保留原「停旧回合→仪式→建后继→通知旧会话」
+    // 全部旧断言；第一组新默认 compact_card 契约在下方独立用例显式覆盖验证。
+    config: { continueDeliveryMode: 'legacy_ritual', ...((opts && opts.config) || {}) },
     _autoContState: undefined,
     hasReliableSessionIdentity(agent) { return !!(agent && agent.session && agent.session.id) },
     runtimeFor() { return { disposed: false, state: {} } },
@@ -500,7 +502,7 @@ console.log('[autocont-host] A11 终止旧回合 → 仪式真结束 → 新窗�
     '源码:事件尾统一走 sessionTailPre（无直接 sc.inspect 调用点）')
   ok(SRC.includes("waited: 'stamp-fallback'"),
     '源码:读不到事件尾时降级为 stamp-fallback（弱点在 result/lastOk 里可见）')
-  ok(/if \(ritual && !ritual\.ok && ritual\.reason && ritual\.reason !== 'cancelled'\) \{[\s\S]{0,320}?diag\(/.test(SRC) &&
+  ok(/if \(ritual && !ritual\.ok && ritual\.reason && ritual\.reason !== 'cancelled'[^)]*\) \{[\s\S]{0,320}?diag\(/.test(SRC) &&
      !/if \(ritual && !ritual\.ok && !\['disabled', 'handoff-disabled'\]\.includes\(ritual\.reason\)\)/.test(SRC),
     '源码:非 cancelled 的仪式失败只记 diag，不再 throw 中断接续')
   ok(SRC.includes('continuationRitualEndPre(snap.events, reqId, baseSeq)'),
@@ -593,7 +595,23 @@ console.log('[autocont-host] A10 卡面口径 + 已接续闩锁 + 会话归属(2
   // ④ 反向锁(2026-09-10,2026-09-13 更新):出厂默认保持关。触发口径已于 2026-09-13 修正(分母=官方声明窗口,
   // 不再扣预留输出),但「是否翻回默认开」要等用户实机验证后再定夺 —— 在用户明确拍板之前,不允许悄悄翻回 true。
   const defAutoCont = /^\s*autoContinueEnabled: (true|false),/m.exec(SRC)
-  ok(defAutoCont && defAutoCont[1] === 'false', '出厂默认为关(autoContinueEnabled: false),翻回默认开须用户拍板')
+ok(defAutoCont && defAutoCont[1] === 'false', '出厂默认为关(autoContinueEnabled: false),翻回默认开须用户拍板')
+
+// 第一组（新默认契约）：compact_card 免仪式、免旧会话退役通知 prompt、仅向新会话投递一次紧凑短卡
+// （successor.followup source.kind='dsh-auto-memory-handoff'，或回退 sc.prompt），返回 refreshRitual=skipped-compact_card。
+{
+  const compactCfg = { autoContinueEnabled: true, handoffEnabled: true, continueDeliveryMode: 'compact_card' }
+  const eCompact = makeEngine({ config: compactCfg })
+  eCompact.fns.armAutoContinue(agent, wl)
+  const rCompact = await eCompact.fns.hostAutoContinue()
+  ok(rCompact && rCompact.ok && rCompact.continueDeliveryMode === 'compact_card' && rCompact.refreshRitual === 'skipped-compact_card',
+    'compact_card 默认跳过刷新仪式并如实回报 skipped-compact_card')
+  const toOld = eCompact.calls.prompt.filter(r => String(r && r.sessionId) === 'session-a')
+  const toNew = eCompact.calls.prompt.filter(r => String(r && r.sessionId) === 'session-new-1')
+  ok(toOld.length === 0 && toNew.length === 1,
+    'compact_card 不给旧会话发仪式/退役通知 prompt，新会话恰收到 1 条投递（sc.prompt 回退档）')
+  ok(!eCompact.calls.order.some(o => o.startsWith('prompt:session-a')), 'compact_card 顺序中无旧会话 prompt，cancel 先于 create')
+}
 
 console.log('\n[autocont-host] ' + pass + '/' + (pass + fail) + ' assertions passed')
 if (fail) process.exit(1)

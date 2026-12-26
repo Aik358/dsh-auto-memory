@@ -148,10 +148,20 @@ try {
   const fresh = new shy.MemoryEngine()
   await fresh.loadConfig()
   eq(fresh.config.subagentTimeoutSeconds, 240, '⑥a 已存 subagentTimeoutSeconds=240 未被默认 600 覆盖')
-  eq(fresh.config.autoContinueRefreshTimeoutSeconds, 90, '⑥b 已存 refresh=90 未被默认 600 覆盖')
+  // Memory V2 迁移契约：首次升级时废弃键 autoContinueRefreshTimeoutSeconds 被备份到 memoryArchV2LegacyBackup
+  // 并重置为默认 600；显式切回 legacy_ritual 时从备份恢复 90；之后在 legacy_ritual 下改成 120 重启仍为 120。
+  eq(fresh.config.memoryArchV2Version, 1, '⑥b-1 首次加载完成 Memory V2 迁移版本标记')
+  eq(fresh.config.autoContinueRefreshTimeoutSeconds, 600, '⑥b-2 首次迁移将 refresh 废弃键重置为默认 600')
+  eq(fresh.config.memoryArchV2LegacyBackup?.autoContinueRefreshTimeoutSeconds, 90, '⑥b-3 原 refresh=90 已备份进 memoryArchV2LegacyBackup')
   eq(fresh.config.autoContinueProbeTimeoutSeconds, 60, '⑥c 已存 probe=60 未被默认 120 覆盖')
   const eff = await hostEffectiveMs(240)
   eq(eff, 240 * 1000, '⑥d 240 秒在宿主侧真实生效（读配置而非默认）')
+  await fresh.saveConfig({ continueDeliveryMode: 'legacy_ritual' })
+  eq(fresh.config.autoContinueRefreshTimeoutSeconds, 90, '⑥b-4 切回 legacy_ritual 从备份恢复原 refresh=90')
+  await fresh.saveConfig({ autoContinueRefreshTimeoutSeconds: 120 })
+  const fresh2 = new shy.MemoryEngine()
+  await fresh2.loadConfig()
+  eq(fresh2.config.autoContinueRefreshTimeoutSeconds, 120, '⑥b-5 legacy_ritual 下改为 120 后重启仍为 120（不被备份二次覆盖）')
 
   console.log('[6] 上界不越界：把配置写进宿主的越界值不会变成无限等待')
   const overMax = await hostEffectiveMs(999999)
