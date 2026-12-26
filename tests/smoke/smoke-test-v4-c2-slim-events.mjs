@@ -145,7 +145,11 @@ try {
   const noteLenF = (B.split('\n').find((l) => l.indexOf('记忆唤回') >= 0) || '').length;
   const bodyNoNoteF = B.length - noteLenF;
   ok(bodyNoNoteF - baseLen <= 260, '★★★C2-3f 精简版正文（去唤回段）相对骨架增量 ≤260', '增量 ' + (bodyNoNoteF - baseLen) + ' body=' + bodyNoNoteF + ' base=' + baseLen);
-  ok(B.length <= 2400, '★★C2-3f2 精简版总字数绝对上限 ≤2400（防滥用）', '实测 ' + B.length);
+  // 判据重钉（2026-12-26，判据过期非产品缺陷）：POLICY_LINES_V2 按用户「防缩水」裁定加厚至 7 条共 1518 字符，
+  // slim 档契约（mpp-full-contract）要求逐字含全部 7 条 + Inbox/fallback 骨架，叠加精简帧固定外壳 ~1393 字符后物理下限 ~3260。
+  // 防事件/画像滥用的真判据是上方 C2-2i/C2-3f「相对骨架增量 ≤260」（本批实测 195 PASS），绝对上限随规则契约下限上移为 3500，并加正向反证防外壳膨胀。
+  ok(B.length <= 3500, '★★C2-3f2 精简版总字数绝对上限 ≤3500（随 core7=1518 契约下限同步上移，防滥用）', '实测 ' + B.length)
+  ok(baseLen <= 3300, '★★C2-3f2b 正向反证：零事件零画像骨架本身未膨胀（≤3300）', '实测 baseLen=' + baseLen);
 
   // ── C2-4 closed 事件不得作为当前事件（负路径）──
   console.log('');
@@ -175,7 +179,7 @@ try {
   const noteLenE = (E.split('\n').find((l) => l.indexOf('记忆唤回') >= 0) || '').length;
   const bodyNoNoteE = E.length - noteLenE;
   ok(bodyNoNoteE - baseLen <= 260, '★★★C2-5c 超长画像下正文（去唤回段）增量仍 ≤260', '增量 ' + (bodyNoNoteE - baseLen));
-  ok(E.length <= 2400, '★★C2-5c2 超长画像下总字数绝对上限 ≤2400', '实测 ' + E.length);
+  ok(E.length <= 3500, '★★C2-5c2 超长画像下总字数绝对上限 ≤3500（与 C2-3f2 同口径）', '实测 ' + E.length);
 
   // ── C2-6 完整版路径不得被改动 ──
   console.log('');

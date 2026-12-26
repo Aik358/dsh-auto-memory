@@ -62,6 +62,13 @@ ok(cfS.ok === true, 'split confirm 成功')
 const stAfter = await ES.readStorePre(storePath)
 ok(stAfter.events.every((e) => e.status !== 'archived') && stAfter.events.length >= 5, 'split 后事件全部为非 archived 合法状态，当前事件总数=' + stAfter.events.length)
 
+// 锁内 expectedStoreDigest 复核（TOCTOU 防护）：携带过期/不匹配 digest 时直接拒绝且文件字节完全不变
+{
+  const beforeBytes = fs.readFileSync(storePath, 'utf8')
+  const staleRes = await eventStorePre.applyMergeSplitPlan(storePath, { operationId: 'op_toctou_stale01', action: 'merge', targetEventId: e1.id, sourceEventIds: [e3.id] }, { expectedStoreDigest: '0'.repeat(64) })
+  const afterBytes = fs.readFileSync(storePath, 'utf8')
+  ok(staleRes && staleRes.ok === false && staleRes.code === 'store-changed-conflict' && beforeBytes === afterBytes, '锁内 expectedStoreDigest 复核拦截过期摘要且不写盘')
+}
 const pOk = SVC.parseConsolidateJsonToPointsPre(JSON.stringify({ schemaVersion: 1, items: [{ kind: 'inbox', text: '待归属事项甲' }, { kind: 'project_note', text: '项目约定乙' }] }))
 ok(pOk.ok === true && pOk.logPts.length === 1 && pOk.notePts.length === 1, 'parseConsolidateJsonToPointsPre 合法 JSON 正确分流')
 const pBad = SVC.parseConsolidateJsonToPointsPre(JSON.stringify({ schemaVersion: 1, items: [{ kind: 'event_progress', eventId: 'evt_deadbeef', text: '越权写入' }] }), { validEventIds: [e1.id] })
