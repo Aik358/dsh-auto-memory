@@ -240,36 +240,55 @@ try {
     assert.equal(specs[0].delivery, 'caller')
   })
 
-  console.log('=== Group 3: dispose rejection / throw does not hang and inflight returns to 0 ===')
-  await check('3a timeout with rejecting dispose() settles flight within 1s and releases inflight & flights map', async () => {
+  console.log('=== Group 3: dispose rejection / throw unblocks disposal promise & prevents respawn, retains inflight until turn settles ===')
+  await check('3a timeout with rejecting dispose() unblocks disposal/flight map within bound and keeps inflight until underlying turn settles', async () => {
     let disposeCalls = 0
+    let launches = 0
     let rejectDispose
+    let resolveLate
+    const lateResult = new Promise((r) => { resolveLate = r })
     const disposePromise = new Promise((_, rej) => { rejectDispose = rej })
     const sa = spawnRegistry({
-      startActivation: async () => ({
-        childId: 'c-rej', messageId: 'm-rej',
-        result: new Promise(() => {}),
-        dispose() { disposeCalls++; rejectDispose(new Error('teardown failed')); return disposePromise }
-      }),
+      startActivation: async () => {
+        launches++
+        return {
+          childId: 'c-rej', messageId: 'm-rej',
+          result: lateResult,
+          dispose() { disposeCalls++; rejectDispose(new Error('teardown failed')); return disposePromise }
+        }
+      },
     })
     const { engine, parent } = makeEngine(sa)
     const outcome = await engine.runSubagentOutcomePre('hang-test', 'auto-memory-summarize', parent, 1000)
     assert.equal(outcome.kind, 'uncertain')
     assert.equal(outcome.terminal, 'timeout')
+    // 取消未确认：inflight 并发占位必须保留（防超卖），重复同文本调用绝不重入启动新子代理
+    const again = await engine.runSubagentOutcomePre('hang-test', 'auto-memory-summarize', parent, 1000)
+    assert.equal(again.kind, 'uncertain')
+    assert.equal(launches, 1, 'unsettled activation must never be respawned for same task')
+    assert.equal(engine._subagentInflight, 1, 'inflight slot retained while underlying turn has not settled')
+    // disposalBounded 有界兜底保证 _subagentPromptFlight Map 键不会永久泄漏（本用例 timeoutMs=1000 => disposeCapMs=max(1000,1000)=1000ms）
     await Promise.race([
-      (async () => { while ((engine._subagentPromptFlight?.size || 0) > 0 || engine._subagentInflight !== 0) await sleep(10) })(),
-      sleep(1000).then(() => { throw new Error('disposal/inflight did not settle within 1000ms') }),
+      (async () => { while ((engine._subagentPromptFlight?.size || 0) > 0) await sleep(20) })(),
+      sleep(2500).then(() => { throw new Error('flight Map key did not clean up within bounded disposal timeout') }),
+    ])
+    // 底层子代理迟到 settle 后，inflight 自动归零，绝无永久泄漏
+    resolveLate({ stopReason: 'completed', output: [{ type: 'text', text: '迟到完成的正式结果文本内容' }] })
+    await Promise.race([
+      (async () => { while (engine._subagentInflight !== 0) await sleep(10) })(),
+      sleep(1000).then(() => { throw new Error('inflight did not return to 0 after underlying turn settled') }),
     ])
     assert.equal(engine._subagentInflight, 0)
-    assert.equal(engine._subagentPromptFlight.size, 0)
     assert.equal(disposeCalls, 1, 'dispose called exactly once despite repeated paths')
   })
-  await check('3b timeout with synchronously throwing dispose() settles and releases inflight', async () => {
+  await check('3b timeout with synchronously throwing dispose() confirms disposal promise and later releases inflight on settle', async () => {
     let disposeCalls = 0
+    let resolveLate
+    const lateResult = new Promise((r) => { resolveLate = r })
     const sa = spawnRegistry({
       startActivation: async () => ({
         childId: 'c-throw', messageId: 'm-throw',
-        result: new Promise(() => {}),
+        result: lateResult,
         dispose() { disposeCalls++; throw new Error('sync dispose throw') }
       }),
     })
@@ -277,8 +296,14 @@ try {
     const outcome = await engine.runSubagentOutcomePre('throw-test', 'auto-memory-summarize', parent, 1000)
     assert.equal(outcome.kind, 'uncertain')
     await Promise.race([
-      (async () => { while ((engine._subagentPromptFlight?.size || 0) > 0 || engine._subagentInflight !== 0) await sleep(10) })(),
-      sleep(1000).then(() => { throw new Error('inflight did not settle within 1000ms after sync throw') }),
+      (async () => { while ((engine._subagentPromptFlight?.size || 0) > 0) await sleep(20) })(),
+      sleep(2500).then(() => { throw new Error('flight Map key did not clean up after sync throw within bounded timeout') }),
+    ])
+    assert.equal(engine._subagentInflight, 1, 'inflight retained until underlying result settles (no overbooking)')
+    resolveLate({ stopReason: 'completed', output: [{ type: 'text', text: '同步抛错后底层最终仍返回的正式文本' }] })
+    await Promise.race([
+      (async () => { while (engine._subagentInflight !== 0) await sleep(10) })(),
+      sleep(1000).then(() => { throw new Error('inflight did not settle within 1000ms after late result resolved') }),
     ])
     assert.equal(engine._subagentInflight, 0)
     assert.equal(disposeCalls, 1)
