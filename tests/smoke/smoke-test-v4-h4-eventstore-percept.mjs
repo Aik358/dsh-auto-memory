@@ -200,7 +200,8 @@ async function main() {
   //   ① hostAutoContinue compact_card 短卡在纯事件库无 followup/读取回退时补读事件列表（lib/index.js:8372）；
   //   ② memory_note(kind=plan) 在 projectionMode='event_views' 下用事件库渲染白板正文（lib/index.js:28830）。
   //   两处均不带 withPercept ⇒ 不违反「内部调用点不得带出 percept」的不变量。
-  eq(calls.length, 11, 'index.js 里 eventStorePre.list 调用点恰好 11 处（H10-b 幂等前置 1 + H3-C3 检测详情 1 + fromEvents 渲染 1 + compact_card 短卡读取 1 + event_views 白板渲染 1）')
+  // 判据重钉（P0 Commit 05 去 N+1）：listUnarchivedPre 移除了 1 次全量 list + 132 次循环 detail，改用单次 readEventStorePre
+  eq(calls.length, 10, 'index.js 里 eventStorePre.list 调用点恰好 10 处（去 N+1 后）')
   const withP = calls.filter((c) => c.includes('withPercept'))
   eq(withP.length, 1, '其中只有 1 处带 withPercept')
   ok(withP[0] && withP[0].includes("q.get('cursor')"), '带 withPercept 的那处是 event-list 路由（按 q.get(cursor) 识别）')
@@ -213,7 +214,10 @@ async function main() {
   for (const lit of INTERNAL) ok(idxSrc.includes(lit), '内部调用点保持旧写法逐字未变：' + lit)
   // ★2026-10-25 同源上调（2 → 3）：新增的 L7251 那处也是 `list(storePath, { all: true })` 逐字写法，
   //   与既有 2 处同口径（证明新代码复用了既有读法，而不是另造一个读法）。
-  eq(idxSrc.split('eventStorePre.list(storePath, { all: true })').length - 1, 3, 'list(storePath,{all:true}) 共 3 处且逐字一致（含 H10-b 新增的 1 处）')
+  eq(idxSrc.split('eventStorePre.list(storePath, { all: true })').length - 1, 2, 'list(storePath,{all:true}) 共 2 处且逐字一致')
+  const _uIdx = idxSrc.indexOf('async listUnarchivedPre(')
+  const _uBlock = idxSrc.slice(_uIdx, _uIdx + 2200)
+  ok(!_uBlock.includes('eventStorePre.detail('), '★正向反证：listUnarchivedPre 不再循环调用 detail（无 N+1 整库重读）')
 
   // ══════════ 变异验证（子进程实跑，双向） ══════════
   console.log('[M-1] 变异：把 withPercept 默认改成 true ⇒ 负路径**必红**')

@@ -249,7 +249,8 @@ console.log('[Q6] 审计 H4:correction 硬抑制 / 负向特征 / toolFailures /
   // 因此 recency 特征处于"已接线、待数据"休眠态 —— 固化该契约事实
   const cs2 = candShadowLast()
   eq(cs2.candidates[0].occurredAt, null, '候选 occurredAt=null(index_sync 契约)')
-  eq(rows[1].features.recencyBoost, 0, 'recencyBoost=0(休眠,待语料携带时间)')
+  // 判据更新（P0）：occurredAt=null 原先用 recency=0 白扣 0.15 权重，现按中性 0.5 计分；正向反证：有有效 occurredAt 时仍走真实时间曲线
+  eq(rows[1].features.recencyBoost, 0.5, 'recencyBoost=0.5（时间未知取中性值，不再白扣权重）')
   ok(rows[1].score >= 0 && rows[1].score <= 1, '分数有界 [0,1]')
   // Q6c: close_session resets state; tool failure adds explicit positive weight
   await c.notify('close_session', { sessionId: 'sess-76' })

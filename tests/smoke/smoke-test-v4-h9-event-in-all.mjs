@@ -121,8 +121,10 @@ console.log('[E] 接线结构断言')
   const pushAt = IX.indexOf('l0Corpus.push(eventToL0CorpusPreH9(h9))')
   const scoreLoopAt = IX.indexOf('for (const c of l0Corpus) {')
   ok(pushAt > 0 && scoreLoopAt > 0 && pushAt < scoreLoopAt, '★★E4 push 在 l0Corpus 打分循环**之前**（否则不参与排名）', 'push@' + pushAt + ' loop@' + scoreLoopAt)
-  const guardAt = IX.lastIndexOf("if (scope === 'all') {", pushAt)
-  ok(guardAt > 0, '★★E5 push 受 `if (scope === all)` 守卫（不是无条件执行）', 'guard@' + guardAt)
+  // 判据更新（P0 Commit 03）：事件 push 仍受显式条件守卫——scope='all' 或统一召回异常降级回退（_unifiedFallbackP0）时才纳入，普通 memory 不纳入
+  const guardAt = IX.lastIndexOf("if (scope === 'all' || _unifiedFallbackP0) {", pushAt)
+  const blockEnd = IX.indexOf('\n      if (hits.length', guardAt)
+  ok(guardAt > 0 && pushAt - guardAt < 3000 && (blockEnd === -1 || pushAt < blockEnd), '★★E5 push 在 `scope === all 或显式降级` 守卫块内部执行（不是无条件执行）', 'guard@' + guardAt + ' push@' + pushAt)
   ok(IX.includes("'recall-event-side'"), '★★E6 事件读取失败进 _degradeSink 留痕（区分「没有事件」与「读不到事件」）')
 }
 
