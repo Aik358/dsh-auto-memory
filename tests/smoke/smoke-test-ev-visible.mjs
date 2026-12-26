@@ -249,7 +249,7 @@ try {
     const r0 = selectVisibleEventsPre([s1, s2], { mode: 'focus_first', maxShellCards: 0 })
     assert.equal(r0.cards.length, 0)
     // 目录排序：实质内容优先于纯壳，即使纯壳 updatedAt 更新
-    const rCat = selectVisibleEventsPre([s1, s2, m2, main], { mode: 'focus_first', activeLimit: 1 })
+    const rCat = selectVisibleEventsPre([s1, s2, m2, main], { mode: 'focus_first', activeLimit: 1, focusEventIds: ['evt_m1'] })
     assert.equal(rCat.cards[0], main)
     assert.deepEqual(ids(rCat.catalog), ['evt_m2', 'evt_s1', 'evt_s2'])
   })
