@@ -88,7 +88,7 @@ const sessionStart = async (sid, cwd) => { handlers['agent/session-start']({ age
 
 console.log('[contseq] S0 源码守卫')
 {
-  const SRC = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
+  const SRC = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../lib/continuation/carry.js', import.meta.url), 'utf8')
   ok(/contSeqFile\(\) \{ return path\.join\(dshHome\(\), 'memory', 'cont-seq\.json'\) \}/.test(SRC),
     '计数器文件在全局记忆根(~/.dsh/memory/cont-seq.json),不随工作区 handoffDir 漂移')
   ok(/let contSeq = 0\s*\n\s*contSeq = await this\.allocContSeq\(p\.ws\)/.test(SRC),

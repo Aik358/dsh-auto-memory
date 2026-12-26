@@ -129,11 +129,12 @@ t('L3.6-8 ★ 新增独立 lister 让旧会话转写进入 scope=handoff 语料'
 // ─────────────────────────────────────────────────────────────
 // L3.6-9 转写体头部的 L0 + 锚点必须在
 // ─────────────────────────────────────────────────────────────
+const TRANS_SRC = SRC + '\n' + readFileSync(new URL('../../lib/continuation/carry.js', import.meta.url), 'utf8')
 t('L3.6-9 ★ 转写体头部写入了 L0 摘要与稳定锚点(模型先看"在干什么")', () => {
-  assert(/'<!-- ' \+ sidAnchor \+ ' -->'/.test(SRC), '★ 转写体须写入 <!-- mem_... --> 锚点')
-  assert(/- \*\*L0\*\*: ' \+ l0Line/.test(SRC), '★ 转写体须写入 L0 摘要行')
-  assert(/const sidAnchor = prevSessionSidAnchorPre\(sid, \(\) => createHash\('sha256'\)\)/.test(SRC), '锚点须由 sid 推导(非时间戳)')
-  assert(/const l0Line = prevSessionL0Pre\(msgs, sid, \{ cap: 120 \}\)/.test(SRC), 'L0 须在转写前算好')
+  assert(/'<!-- ' \+ sidAnchor \+ ' -->'/.test(TRANS_SRC), '★ 转写体须写入 <!-- mem_... --> 锚点')
+  assert(/- \*\*L0\*\*: ' \+ l0Line/.test(TRANS_SRC), '★ 转写体须写入 L0 摘要行')
+  assert(/const sidAnchor = prevSessionSidAnchorPre\(sid, \(\) => createHash\('sha256'\)\)/.test(TRANS_SRC), '锚点须由 sid 推导(非时间戳)')
+  assert(/const l0Line = prevSessionL0Pre\(msgs, sid, \{ cap: 120 \}\)/.test(TRANS_SRC), 'L0 须在转写前算好')
 })
 
 // ─────────────────────────────────────────────────────────────

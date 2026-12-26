@@ -30,14 +30,26 @@ let seq = 0
 async function loadEngine(mutations = []) {
   const shim = path.join(ROOT, 'tests', 'lib', 'state-engine.mjs')
   if (!mutations.length) { delete process.env.DAM_STATE_ENGINE_SOURCE; return await import(pathToFileURL(shim).href + '?v=' + (++seq)) }
-  let src = readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+  // ★P2a 第二批：buildPrevSessionPack 实体已外置至 lib/continuation/carry.js（index.js 为薄壳委托）。
+  //   变异测试直接变异 carry.js 的真实函数体（所有变异锚点与判据逐字保留、强度不变），写入 D 盘临时 .mjs；
+  //   再复制 index.js 临时副本并把 './continuation/carry.js' 静态 import 指向该变异模块，经 state-engine 原机制加载。
+  const carryPath = path.join(ROOT, 'lib', 'continuation', 'carry.js')
+  let cSrc = readFileSync(carryPath, 'utf8')
   for (const [from, to] of mutations) {
-    const hits = src.split(from).length - 1
-    assert.equal(hits, 1, 'mutation anchor must hit exactly once: ' + JSON.stringify(from.slice(0, 60)) + ' hits=' + hits)
-    src = src.replace(from, to)
+    const hits = cSrc.split(from).length - 1
+    assert.equal(hits, 1, 'mutation anchor must hit exactly once in carry.js: ' + JSON.stringify(from.slice(0, 60)) + ' hits=' + hits)
+    cSrc = cSrc.replace(from, to)
   }
-  const f = path.join(mkroot('mut'), 'idx-' + (++seq) + '.mjs')
-  writeFileSync(f, src, 'utf8')
+  const mutDir = mkroot('mut')
+  cSrc = cSrc.replace(/from '(\.\.\/[^']+)'/g, (_, rel) => 'from ' + JSON.stringify(new URL(rel, pathToFileURL(carryPath)).href))
+  const mutCarry = path.join(mutDir, 'carry-mut-' + (++seq) + '.mjs')
+  writeFileSync(mutCarry, cSrc, 'utf8')
+  const src = readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+  const carrySpec = JSON.stringify(pathToFileURL(mutCarry).href)
+  assert.ok(src.includes("from './continuation/carry.js'"), "index.js must statically import ./continuation/carry.js")
+  const ixMut = src.replace(/from '\.\/continuation\/carry\.js'/g, 'from ' + carrySpec)
+  const f = path.join(mutDir, 'idx-' + (++seq) + '.mjs')
+  writeFileSync(f, ixMut, 'utf8')
   process.env.DAM_STATE_ENGINE_SOURCE = f
   const m = await import(pathToFileURL(shim).href + '?v=' + (++seq))
   delete process.env.DAM_STATE_ENGINE_SOURCE

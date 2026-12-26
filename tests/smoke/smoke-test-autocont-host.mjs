@@ -532,9 +532,10 @@ eSid.fns.armAutoContinue(agent, wl)
 const rSid = await eSid.fns.hostAutoContinue()
 ok(eSid.calls.carrySid === 'session-a', '宿主接续把 armed 的旧会话 id 传进材料构造(不再靠最近活跃 agent 猜)')
 ok(rSid && rSid.ok, '带旧会话 id 时宿主接续仍成功')
-ok(SRC.includes('async buildPrevSessionPack(preferSid) {') && SRC.includes('async buildContinueCarry(preferSid) {'),
+const CARRY_MOD_SRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'continuation', 'carry.js'), 'utf8')
+ok(SRC.includes('async buildPrevSessionPack(preferSid) {') && SRC.includes('buildPrevSessionPackPre.call(this, preferSid') && SRC.includes('async buildContinueCarry(preferSid) {'),
   '材料包构造/材料组装都接受显式旧会话 id')
-ok(/if \(want\) cands\.push\(want\)[\s\S]{0,160}?if \(lastSid && lastSid !== want\) cands\.push\(lastSid\)/.test(SRC),
+ok(/if \(want\) cands\.push\(want\)[\s\S]{0,160}?if \(lastSid && lastSid !== want\) cands\.push\(lastSid\)/.test(CARRY_MOD_SRC),
   '显式旧会话优先,_lastAgent 仅作回退')
 ok(SRC.includes('this.buildContinueCarry(oldSid)'), 'hostAutoContinue 用 armed.sessionId 构造材料')
 ok(/engine\.buildContinueCarry\(\(body && body\.fromSessionId\) \|\| ''\)/.test(SRC), 'handoff-continue 端点接受 fromSessionId')

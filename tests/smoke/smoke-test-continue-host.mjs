@@ -175,7 +175,8 @@ console.log('[continue-host] H10 材料跟源会话工作区走(修「工作目�
 //   此处构造「state.ws 仍指向 A(H1 的 session-start 所设)、源会话在 B」的场景对拍。
 {
   const SRC = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
-  ok(/async buildPrevSessionPack\(preferSid\) \{[\s\S]{0,3000}?const p = await this\.resolvePathsForSession\(sid\)/.test(SRC),
+  const CARRY_SRC = readFileSync(new URL('../../lib/continuation/carry.js', import.meta.url), 'utf8')
+   ok(/export async function buildPrevSessionPackPre\([\s\S]{0,3200}?const p = await this\.resolvePathsForSession\(sid\)/.test(CARRY_SRC) && SRC.includes('buildPrevSessionPackPre.call(this, preferSid'),
     'S-guard 包落盘目录按源会话解析(resolvePathsForSession(sid))')
   ok(/async buildContinueCarry\(preferSid\) \{[\s\S]{0,1600}?const p = await this\.resolvePathsForSession\(String\(preferSid \|\| this\.currentSessionId\(\) \|\| ''\)\)/.test(SRC),
     'S-guard 材料 PLAN/账本按源会话解析(resolvePathsForSession(preferSid…))')
@@ -216,7 +217,8 @@ console.log('[continue-host] H11 源会话文件缺失时拒绝 _lastAgent 顶�
 //     新代码必须:身份=ghost、无 other 材料/模型、wsFallback=true、workspaceId=''。
 {
   const SRC = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
-  ok(SRC.includes('if (want && cand !== want) break'),
+  const CARRY_SRC_H11 = readFileSync(new URL('../../lib/continuation/carry.js', import.meta.url), 'utf8')
+  ok(CARRY_SRC_H11.includes('if (want && cand !== want) break') && SRC.includes('buildPrevSessionPackPre.call(this, preferSid'),
     'H11 源码守卫:want 显式给出时只找 want 的文件(不再静默扫 lastSid)')
   ok(SRC.includes("const prevSid = (pack && pack.sessionId) || String(preferSid || '') || this.currentSessionId()"),
     'H11 源码守卫:pack=null 时 prevSid 仍沿用显式 preferSid(不落全局最近活跃)')
