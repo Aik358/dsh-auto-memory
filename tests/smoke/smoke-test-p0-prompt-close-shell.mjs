@@ -32,7 +32,8 @@ ok(closeSeg.includes('不要 close'), '#495 明确给出「什么时候不要 cl
 console.log('\n══ #496 · 空壳事件必须在枚举里被标注（真跑渲染逻辑）══')
 // 从 index.js 抽出枚举渲染块（判空壳 + 拼行），原样在 vm 里跑
 const shellStart = SRC.indexOf('const _isShellE = (ev) =>')
-const shellEnd = SRC.indexOf("_oE.push(_shellN > 0", shellStart)
+// 判据更新（2026-12-26，判据过期）：_shellN 现于循环内联计算，结尾汇总行不再以 _oE.push(_shellN > 0 收尾；以紧随循环后的 const _actN 为块结束锚点（代码内自洽性由下方 vm 真跑验证）
+const shellEnd = SRC.indexOf('const _actN = evs.filter', shellStart)
 ok(shellStart > 0 && shellEnd > shellStart, '已抽出空壳判定 + 标注渲染块（' + (shellEnd - shellStart) + ' 字符）')
 const loopStart = SRC.indexOf('for (const ev of _sortedE.slice(0, _capE)) {', shellStart)
 const loopEnd = SRC.indexOf('const _actN = evs.filter', loopStart)

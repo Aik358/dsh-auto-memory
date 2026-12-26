@@ -570,10 +570,11 @@ console.log('[autocont-host] A10 卡面口径 + 已接续闩锁 + 会话归属(2
   ok(/if \(this\.isContinuedSession\(sid\)\) return/.test(SRC), 'armAutoContinue 对已接续会话直接返回')
   ok(!/engine\.markContinuedSession\(body\.fromSessionId, body\.toSessionId\)/.test(SRC),
     '权限回调不能代替材料接受，不再落闩')
-  ok(/await this\.markContinuedSession\(oldSid, newId, reservation\)/.test(SRC), '宿主路径接续成功后落闩')
+  // 判据更新（2026-12-26，判据过期）：接续成功后落闩新增第 4 参事件绑定元数据 { eventId: transferEventIdBound || undefined }，核心顺序契约不变
+  ok(/await this\.markContinuedSession\(oldSid, newId, reservation(?:,\s*\{[^}]*\})?\)/.test(SRC), '宿主路径接续成功后落闩')
   ok(/path\.join\(dshHome\(\), 'memory', 'auto-continue-done\.json'\)/.test(SRC), '闩锁落盘(重启后依旧生效)')
   const fnHost = extractFn('async hostAutoContinue() {')
-  ok(fnHost.indexOf('await this.markContinuedSession(oldSid, newId, reservation)') > fnHost.indexOf('await sc.prompt('),
+  ok(fnHost.indexOf('await this.markContinuedSession(oldSid, newId, reservation') > fnHost.indexOf('await sc.prompt(') && fnHost.indexOf('await sc.prompt(') > 0,
     '落闩在投料成功之后(prompt 之前失败则不落闩,允许下次重试)')
 
   const eLatch = makeEngine({ config: { autoContinueEnabled: true, handoffEnabled: true, autoContinueThreshold: 0.75 }, continued: new Set(['a']) })
