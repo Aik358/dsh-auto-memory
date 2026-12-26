@@ -6,6 +6,8 @@ import {
   inboxPathPre,
   addInboxRecordPre,
   claimInboxRecordPre,
+  beginInboxClaimPre,
+  getInboxRecordPre,
   archiveInboxRecordPre,
   listInboxRecordsPre,
   renderDayInboxLinesPre,
@@ -101,13 +103,17 @@ try {
     assert.ok(buf1.equals(fs.readFileSync(storePath)), '幂等认领不得改字节')
     assert.equal(fs.statSync(storePath).mtimeMs, st1.mtimeMs, '幂等认领不得改 mtime')
 
-    const c2 = await claimInboxRecordPre(storePath, id, 'evt_bbbbbbbb', { note: '改派到另一事件' })
+    // Memory V2 契约更新：默认拒绝隐式跨事件改挂（防崩溃重试双写），显式 allowReassign:true 才允许改派
+    const cRej = await claimInboxRecordPre(storePath, id, 'evt_bbbbbbbb', { note: '隐式改派应拒绝' })
+    assert.equal(cRej.ok, false)
+    assert.equal(cRej.error, 'inbox-already-claimed-elsewhere')
+    const c2 = await claimInboxRecordPre(storePath, id, 'evt_bbbbbbbb', { allowReassign: true, note: '改派到另一事件' })
     assert.equal(c2.record.linkedEventId, 'evt_bbbbbbbb')
     assert.equal(c2.reassigned, true)
     assert.equal(c2.record.history.at(-1).note, '改派到另一事件')
 
     for (let i = 0; i < 20; i++) {
-      await claimInboxRecordPre(storePath, id, 'evt_target_' + i, { note: '改派 ' + i })
+      await claimInboxRecordPre(storePath, id, 'evt_target_' + i, { allowReassign: true, note: '改派 ' + i })
     }
     const finalRec = (await listInboxRecordsPre(storePath)).items.find((x) => x.id === id)
     assert.equal(finalRec.history.length, 10, 'history 最多保留 10 条')
@@ -204,6 +210,27 @@ try {
     // 兼容直接传查询结果对象
     assert.deepEqual(renderDayInboxLinesPre({ records: [{ at: ts, text: 'x' }] }), ['- 07:05 [kind:note] x'])
     assert.deepEqual(renderDayInboxLinesPre([]), [])
+  })
+  await check('10 两阶段认领崩溃恢复（beginInboxClaimPre）：崩溃后重试幂等、禁止隐式换目标、精确按 id 查询', async () => {
+    const created = await addInboxRecordPre(storePath, { text: '崩溃恢复测试正文完整保留', memDate: '2026-05-04' })
+    const rid = created.record.id
+    const b1 = await beginInboxClaimPre(storePath, rid, 'evt_11111111')
+    assert.equal(b1.ok, true)
+    assert.equal(b1.idemKey, 'inbox-claim:' + rid)
+    assert.equal(b1.alreadyClaimed, false)
+    const bDiff = await beginInboxClaimPre(storePath, rid, 'evt_22222222')
+    assert.equal(bDiff.ok, false)
+    assert.equal(bDiff.error, 'inbox-claim-target-mismatch')
+    const b2 = await beginInboxClaimPre(storePath, rid, 'evt_11111111')
+    assert.equal(b2.ok, true)
+    const done = await claimInboxRecordPre(storePath, rid, 'evt_11111111', { idemKey: b2.idemKey })
+    assert.equal(done.ok, true)
+    assert.equal(done.record.linkedEventId, 'evt_11111111')
+    const fetched = await getInboxRecordPre(storePath, rid)
+    assert.equal(fetched && fetched.id, rid)
+    assert.equal(await getInboxRecordPre(storePath, 'rec_nonexistent'), null)
+    const byId = await listInboxRecordsPre(storePath, { id: rid })
+    assert.equal(byId.total, 1)
   })
 } finally {
   fs.rmSync(root, { recursive: true, force: true })
