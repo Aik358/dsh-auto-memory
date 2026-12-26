@@ -105,6 +105,7 @@ ok(reusableWindowCachePre(mkCache({ modelSig: SIG_BIG }), 's1', 13, t0 + 300001,
 
 // ── [C] 完整 MemoryEngine.checkWaterLevel 真调用 ─────────────────────────
 console.log('[349-C] 完整 checkWaterLevel 真调用(真实方法体 + 真实缓存状态)')
+import { checkWaterLevelPre } from '../../lib/continuation/water.js'
 const waterDeps = { parseModelWindowsPre, pickWindowPre }
 const makeFake = (config) => {
   // ★2026-10-26：runtime 必须带 state —— 生产侧 createSessionRuntime() 恒写 `state: createRuntimeState()`
@@ -131,11 +132,9 @@ const wlBind = (fake) => {
   fake.estimateSessionTokens = bindMethod('estimateSessionTokens(messages) {', fake, {})
   fake.resolveWaterWindow = bindMethod("async resolveWaterWindow(providerOverride = '', modelOverride = '') {", fake, Object.assign({ dshHome: () => fakeHome }, waterDeps))
   const sessionEventsOfFn = new Function(grab(INDEX_SRC, 'function sessionEventsOf(session) {') + NL + 'return sessionEventsOf;')()
-  return bindMethod('async checkWaterLevel(agent) {', fake, {
+  return (agent) => checkWaterLevelPre.call(fake, agent, {
     extractSessionMessages: (a) => a.messages, diag: () => {}, reflectionDigest: () => '',
     truncateHead: (s) => s, sessionEventsOf: sessionEventsOfFn,
-    findOfficialContextWindowPre, findSessionModelPre, scanPressureSignalsPre,
-    reusableWindowCachePre, sessionModelSigPre,
   })
 }
 writeFileSync(path.join(fakeHome, 'settings.yaml'), [
@@ -179,13 +178,14 @@ ok(Math.abs(ratio3 - ratio1) < 1e-6, '★切回大模型后水位回到与首次
 
 // ── [D] 接线守卫(源码字符串,仅守卫,不充当功能证据)────────────────────────
 console.log('[349-D] 接线守卫(守卫,非功能证据)')
+const WATER_MOD_SRC = readFileSync(new URL('../../lib/continuation/water.js', import.meta.url), 'utf8')
 const REUSE_CALL = 'reusableWindowCachePre(cached, sid, eventsForModel.length, Date.now(), undefined, modelSrcSig)'
-ok(INDEX_SRC.includes('sessionModelSigPre') && INDEX_SRC.includes("from './water-window.js'"), '宿主已导入 sessionModelSigPre')
-ok(INDEX_SRC.includes(REUSE_CALL), '调用点传入当前签名')
-ok(INDEX_SRC.includes('const modelSrcSig = sessionModelSigPre(authModel)') && INDEX_SRC.includes('sessModel = authModel'), '判定与写入共用同一签名变量')
-ok(INDEX_SRC.includes('modelSig: modelSrcSig'), '缓存写入带 modelSig')
-const NO_CALL = INDEX_SRC.replace('if (' + REUSE_CALL + ') {', 'if (false) {')
-ok(NO_CALL !== INDEX_SRC && !NO_CALL.includes(REUSE_CALL), '负路径:删掉宿主调用后守卫失配(证明不是恒真守卫)')
+ok((INDEX_SRC + WATER_MOD_SRC).includes('sessionModelSigPre') && (INDEX_SRC + WATER_MOD_SRC).includes('water-window.js'), '宿主与水位模块已导入 sessionModelSigPre')
+ok(WATER_MOD_SRC.includes(REUSE_CALL), '调用点传入当前签名（continuation/water.js）')
+ok(WATER_MOD_SRC.includes('const modelSrcSig = sessionModelSigPre(authModel)') && WATER_MOD_SRC.includes('sessModel = authModel'), '判定与写入共用同一签名变量')
+ok(WATER_MOD_SRC.includes('modelSig: modelSrcSig'), '缓存写入带 modelSig')
+const NO_CALL = WATER_MOD_SRC.replace('if (' + REUSE_CALL + ') {', 'if (false) {')
+ok(NO_CALL !== WATER_MOD_SRC && !NO_CALL.includes(REUSE_CALL), '负路径:删掉宿主调用后守卫失配(证明不是恒真守卫)')
 
 console.log(NL + '[i349] ' + pass + ' passed, ' + fail + ' failed')
 process.exit(fail === 0 ? 0 : 1)

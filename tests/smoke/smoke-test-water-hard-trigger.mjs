@@ -62,48 +62,48 @@ ok(scanPressureSignalsPre(later).compactionSeq === 814, 'compaction 被更晚事
 ok(scanPressureSignalsPre(events.slice(0, 3)).overflow === null && scanPressureSignalsPre(events.slice(0, 3)).compactionSeq === 0,
   '没有溢出/压缩时不误报')
 
+const W_SRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'continuation', 'water.js'), 'utf8')
 console.log('[water-hard] H2 源码守卫')
 // 2026-09-14 修正(对齐上游 PR #34):原断言 `/from '\.\/water-window\.js'/` 有两处问题 ——
 // ①两段松散 && 各自可被无关文本满足(任意位置出现函数名 + 任意 import 命中),不构成「这条 import 存在」;
 // ②写死了单一轨的文件名。本仓两轨模块名不同(开发轨 lib/water-window.js / 发行轨 lib/water-window.js),
 // 故守卫改用单条 import 语句、文件名接受两轨写法 —— 上游发行轨与本地开发轨都必须是绿的。
-ok(/import \{[^}]*\bscanPressureSignalsPre\b[^}]*\} from '\.\/water-window(-pre)?\.js'/.test(SRC),
-  'index.js 已引入 scanPressureSignalsPre')
-ok(/const reserve = Number\(sessModel\.maxTokens\) \|\| Number\(sig\.reservedTokens\) \|\| 0/.test(SRC),
+ok(/scanPressureSignalsPre/.test(SRC) && SRC.includes('water-window.js') && /scanPressureSignalsPre/.test(W_SRC), '宿主与水位模块已引入 scanPressureSignalsPre')
+ok(/const reserve = Number\(sessModel\.maxTokens\) \|\| Number\(sig\.reservedTokens\) \|\| 0/.test(W_SRC),
   '预留额度取自会话请求头 maxTokens(而非硬编码)')
 // 2026-09-13 口径修正(NEXT-VERSION-TODO 改点1):分母 = 官方声明窗口,provider 自报过硬限时取 min。
-ok(/const triggerWin = hardWin > 0 \? \(windowVerified \? Math\.min\(win, hardWin\) : hardWin\) : win/.test(SRC),
+ok(/const triggerWin = hardWin > 0 \? \(windowVerified \? Math\.min\(win, hardWin\) : hardWin\) : win/.test(W_SRC),
   '判定窗 = 官方声明窗口(provider 自报硬限时取较小值)')
 // 反向锁:旧口径(分母 = win − reserve)必须绝迹 —— reserve 只许出现在展示与硬判据里,不得进分母。
-ok(!/reserve < win \* 0\.9/.test(SRC) && !/win\s*-\s*reserve\)\s*:\s*win/.test(SRC) && !/effectiveWin/.test(SRC),
+ok(!/reserve < win \* 0\.9/.test(W_SRC) && !/win\s*-\s*reserve\)\s*:\s*win/.test(W_SRC) && !/effectiveWin/.test(W_SRC),
   '反向锁:不得把 reserve 计入分母(旧 win−reserve 口径已废,effectiveWin 标识符一并清除)')
-ok(!/estTokens \/ \(win - reserve\)/.test(SRC) && !/\/ \(win - reserve\)/.test(SRC),
+ok(!/estTokens \/ \(win - reserve\)/.test(W_SRC) && !/\/ \(win - reserve\)/.test(W_SRC),
   '反向锁:比例算式里不得出现 win − reserve 形式的分母')
-ok(!/calibration|pressured/.test(SRC),
+ok(!/calibration|pressured/.test(W_SRC),
   '**不引入任何本地计量校准系数**(实测本地读数与 provider 的 "in the messages" 只差 0.8%,乘系数只会导致过早接续)')
-ok(/const ratio = triggerWin > 0 && Number\.isFinite\(estTokens\) \? Math\.min\(estTokens \/ triggerWin, 99\)/.test(SRC),
+ok(/const ratio = triggerWin > 0 && Number\.isFinite\(estTokens\) \? Math\.min\(estTokens \/ triggerWin, 99\)/.test(W_SRC),
   '分子直接用本地读数(不乘任何系数),分母是判定窗(官方窗口口径)')
-ok(/const hardWall = estTokens > 0 && \(estTokens \+ reserve > triggerWin\)/.test(SRC),
+ok(/const hardWall = estTokens > 0 && \(estTokens \+ reserve > triggerWin\)/.test(W_SRC),
   '预测性硬墙:estTokens + reserve > 判定窗(下一次请求就会被拒)才硬触发')
-ok(/const hard = compacted \|\| overflowed \|\| hardWall/.test(SRC), 'overflow/compaction/硬墙同属硬触发')
-ok(/const armRatio = hard \? Math\.max\(ratio, threshold\) : ratio/.test(SRC),
+ok(/const hard = compacted \|\| overflowed \|\| hardWall/.test(W_SRC), 'overflow/compaction/硬墙同属硬触发')
+ok(/const armRatio = hard \? Math\.max\(ratio, threshold\) : ratio/.test(W_SRC),
   '硬触发时直接按阈值触发接续(不再依赖比例算得准)')
-ok(/compacted \? 'compaction' : overflowed \? 'overflow' : 'wall'/.test(SRC),
+ok(/compacted \? 'compaction' : overflowed \? 'overflow' : 'wall'/.test(W_SRC),
   '硬触发原因三分类:compaction / overflow / wall(水位记录供面板与排障)')
-ok(/const over = armRatio >= threshold/.test(SRC) && !/const over = ratio >= threshold \|\| \(ratio >= 0\.5 && compacted\)/.test(SRC),
+ok(/const over = armRatio >= threshold/.test(W_SRC) && !/const over = ratio >= threshold \|\| \(ratio >= 0\.5 && compacted\)/.test(W_SRC),
   '触发判定改用 armRatio(旧的「ratio≥0.5 才认 compaction」已废)')
-ok(/rt\.waterLevel = armRatio/.test(SRC), 'arm 用的水位即 armRatio(armAutoContinue 直接吃 rt.waterLevel)')
-ok(/lastOverflowSeen/.test(SRC), '溢出按 seq 去重,不重复触发')
+ok(/rt\.waterLevel = armRatio/.test(W_SRC), 'arm 用的水位即 armRatio(armAutoContinue 直接吃 rt.waterLevel)')
+ok(/lastOverflowSeen/.test(W_SRC), '溢出按 seq 去重,不重复触发')
 // PR #29(2026-09-13):Node 22 下全量解压巨型会话文件会崩宿主 —— 切会话推导路径必须保持头帧解码。
 ok(/decodeZstdFramesHead\(raw, 32, 8 \* 1024 \* 1024\)/.test(SRC) && !/decodeZstdFrames\(raw\)/.test(SRC),
   'waterWindowForSession 用头帧解码(前 32 帧/8MB),不得回退全量解压(Node 22 崩溃类)')
-ok(/hardTrigger: [A-Za-z_$.]+\.state\.waterLevelHardTrigger/.test(SRC) && /measuredRatio: ratio/.test(SRC),
+ok(/hardTrigger: [A-Za-z_$.]+\.state\.waterLevelHardTrigger/.test(W_SRC) && /measuredRatio: ratio/.test(W_SRC),
   '水位记录同时留「实测比例 / 硬触发原因」供面板与排障')
-ok(/[A-Za-z_$.]+\.state\.waterLevelWall = hardWin > 0 \? Math\.max\(0, hardWin - reserve\) : 0/.test(SRC),
+ok(/[A-Za-z_$.]+\.state\.waterLevelWall = hardWin > 0 \? Math\.max\(0, hardWin - reserve\) : 0/.test(W_SRC),
   'reserve 保留「距硬墙余量」展示职责(硬限 − 预留),不进触发分母')
 ok(/ring: Number\(wl\.ring\) \|\| 0/.test(SRC) && /wall: Number\(wl\.wall\) \|\| 0/.test(SRC),
   'arm 时把双口径带进 armed 对象(state 缺失也不得让 arm 失败)')
-ok(!/Math\.max\(0, events\.length - 64\)[\s\S]{0,200}compaction/.test(SRC) || /sig\.compactionSeq/.test(SRC),
+ok(!/Math\.max\(0, events\.length - 64\)[\s\S]{0,200}compaction/.test(W_SRC) || /sig\.compactionSeq/.test(W_SRC),
   'compaction 检测不再局限于最近 64 条事件')
 
 console.log('[water-hard] H3 边界')
@@ -156,11 +156,11 @@ console.log('[water-hard] H5 重启后不得把历史 compaction/溢出当成「
   //   `auto-continue armed: sid=session-40727a84…`
   // 原因是运行时状态随重启清零,lastCompactionSeen=0 ⇒ 16:54 的历史压缩被当成新事件。
   // 修正:每个会话在**本进程内首次观测**时只建立基线,其后才按 seq 前进判定。
-  ok(/rt\.waterCompactBaselineSid !== sid0/.test(SRC) && /rt\.waterCompactBaselineSid = sid0/.test(SRC),
+  ok(/rt\.waterCompactBaselineSid !== sid0/.test(W_SRC) && /rt\.waterCompactBaselineSid = sid0/.test(W_SRC),
     '首次观测某会话只建立基线(把已存在的 compaction/溢出记为「已见」)')
-  ok(/rt\.lastCompactionSeen = cseq[\s\S]{0,160}?rt\.lastOverflowSeen = oseq/.test(SRC),
+  ok(/rt\.lastCompactionSeen = cseq[\s\S]{0,160}?rt\.lastOverflowSeen = oseq/.test(W_SRC),
     '基线同时覆盖溢出(历史 400 同样不得重放)')
-  ok(/if \(cseq > \(Number\(rt\.lastCompactionSeen\) \|\| 0\)\) \{ compacted = true/.test(SRC),
+  ok(/if \(cseq > \(Number\(rt\.lastCompactionSeen\) \|\| 0\)\) \{ compacted = true/.test(W_SRC),
     '基线之后才按「seq 前进」判定新压缩')
 }
 

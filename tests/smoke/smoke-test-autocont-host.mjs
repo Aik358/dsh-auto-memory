@@ -49,9 +49,10 @@ ok(/checkWaterLevelAtStep\(agent, minGapMs = 0\)[\s\S]{0,1400}?this\.armAutoCont
 // 2026-09-14:会话真实模型未知时不按比例 arm(首轮 request/header 尚未写入会话)。
 // 这条链要三处齐备才生效:checkWaterLevel 记字段 → 两个 arm 调用点透传 → armAutoContinue 做闸。
 // 少任何一处都表现为"接线看着有、行为不生效",故逐处守卫。
-ok(/rt\.waterLevelModelKnown = routeKnown && windowVerified/.test(SRC),
+const WATER_SRC_AC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'continuation', 'water.js'), 'utf8')
+ok(/rt\.waterLevelModelKnown = routeKnown && windowVerified/.test(WATER_SRC_AC),
   'checkWaterLevel 记录「会话真实模型是否已知」')
-ok(/modelKnown: rt\.waterLevelModelKnown, windowVerified, hard,/.test(SRC) && (SRC.match(/armAutoContinue\(agent, sample/g) || []).length === 2,
+ok(/modelKnown: rt\.waterLevelModelKnown, windowVerified, hard,/.test(WATER_SRC_AC) && (SRC.match(/armAutoContinue\(agent, sample/g) || []).length === 2,
   '两个 arm 调用点均透传 modelKnown/hard(pre-step 与 turn-stopping 行为必须一致)')
 ok(/if \(!shouldArmAutoContinuePre\(wl\)\)/.test(SRC),
   'armAutoContinue 以 shouldArmAutoContinuePre 作前置闸')
@@ -558,10 +559,11 @@ console.log('[autocont-host] A9 接续会话标题 + 双口径(2026-09-10 实机
   // ②双口径(2026-09-13 起):水位/ring 同用一个分母(判定窗 = 官方声明窗口,provider 自报过硬限时取 min)——
   //   旧「可用额度(窗口−预留)」分母已废(reserve 退出分母,NEXT-VERSION-TODO 改点1);
   //   保留的第二个数是「距硬墙余量」(硬限 − 预留)。ring 与触发比例同分母是硬性验收项。
-  ok(/[A-Za-z_$.]+\.state\.waterLevelRing = \(triggerWin > 0 && Number\.isFinite\(estTokens\)\) \? \(estTokens \/ triggerWin\) : 0/.test(SRC),
+  const WATER_SRC_A9 = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'continuation', 'water.js'), 'utf8')
+  ok(/[A-Za-z_$.]+\.state\.waterLevelRing = \(triggerWin > 0 && Number\.isFinite\(estTokens\)\) \? \(estTokens \/ triggerWin\) : 0/.test(WATER_SRC_A9),
     '水位记录同时算出 ring 读数,且与触发比例同分母(判定窗)')
-  ok(/const hardWin = Number\(sig\.overflow\?\.windowTokens\) \|\| 0/.test(SRC) &&
-     /[A-Za-z_$.]+\.state\.waterLevelWall = hardWin > 0 \? Math\.max\(0, hardWin - reserve\) : 0/.test(SRC),
+  ok(/const hardWin = Number\(sig\.overflow\?\.windowTokens\) \|\| 0/.test(WATER_SRC_A9) &&
+     /[A-Za-z_$.]+\.state\.waterLevelWall = hardWin > 0 \? Math\.max\(0, hardWin - reserve\) : 0/.test(WATER_SRC_A9),
     '撞过墙的会话能算出「真实可写上限」(provider 自报硬限 − 预留),供显示距墙剩余')
   ok(/ring: Number\(wl\.ring\) \|\| 0/.test(SRC) && /wall: Number\(wl\.wall\) \|\| 0/.test(SRC),
     'arm 时把双口径带进 armed 对象(state 缺失也不得让 arm 失败)')
@@ -573,8 +575,7 @@ console.log('[autocont-host] A10 卡面口径 + 已接续闩锁 + 会话归属(2
 {
   // ①「512,311 / 0 token」:pre-step 的 arm 走的是 runtime 字段(checkWaterLevelAtStep → armAutoContinue),
   //   而 checkWaterLevel 只写了 ratio/tokens、漏写 window/source → 确认卡分母恒为 0(用户实测截图)。
-  ok(/rt\.waterLevel = armRatio\s*\n\s*rt\.waterLevelTokens = estTokens\s*\n[\s\S]{0,400}?rt\.waterLevelWindow = triggerWin/.test(SRC) &&
-     /rt\.waterLevelSource = winSource/.test(SRC),
+  ok(/rt\.waterLevel = armRatio\s*\n\s*rt\.waterLevelTokens = estTokens\s*\n[\s\S]{0,400}?rt\.waterLevelWindow = triggerWin/.test(WATER_SRC_AC) && /rt\.waterLevelSource = winSource/.test(WATER_SRC_AC),
     'pre-step arm 携带 window/source(否则确认卡显示「xxx / 0 token」)')
   // ②闩锁:同一会话只接续一次。旧实现只有 30 分钟冷却,冷却一过、用户切回旧窗口 → 再次 arm → 再次建会话
   //   (用户报「切回原来的窗口…它还是想接续流程」)。接续失败不落闩(允许重试)。

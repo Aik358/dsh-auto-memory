@@ -262,6 +262,7 @@ ok(SRC.includes("if (scope === 'archive') {") && SRC.includes('[记忆检索|arc
 ok(CSRC.includes("set('handoffEnabled', e.target.checked)") && CSRC.includes("fHandoff: '交接白板'"), '设置页交接白板开关接线(client)')
 import { searchHandoffCorpusPre } from '../../lib/recall/session-history.js'
 import { writePlanSnapshotPre } from '../../lib/projection/plan.js'
+import { checkWaterLevelPre } from '../../lib/continuation/water.js'
 const fakeG5 = Object.assign(makeFakeEngine(), { config: { handoffEnabled: true } })
 const listLedgers = bindMethod('async listHandoffLedgers(dir, limit = 12) {', fakeG5)
 fakeG5.listHandoffLedgers = listLedgers
@@ -423,7 +424,7 @@ const wlBind = (fake) => {
   const reflectionDigestFn = new Function('truncateHead', grab('reflectionDigest') + '\nreturn reflectionDigest;')(truncateHeadFn)
   fake.resolveWaterWindow = bindMethod("async resolveWaterWindow(providerOverride = '', modelOverride = '') {", fake, Object.assign({ dshHome: () => fakeHome }, waterDeps))
   const sessionEventsOfFn = new Function('return ' + grab('sessionEventsOf') )()
-  return bindMethod('async checkWaterLevel(agent) {', fake, { extractSessionMessages: (a) => a.messages, diag: () => {}, reflectionDigest: reflectionDigestFn, truncateHead: truncateHeadFn, sessionEventsOf: sessionEventsOfFn, findOfficialContextWindowPre, findSessionModelPre, scanPressureSignalsPre, reusableWindowCachePre, sessionModelSigPre, WATER_LEVEL_ADVISORY_BAND_PERCENT: 10 })
+  return (agent) => checkWaterLevelPre.call(fake, agent, { extractSessionMessages: (a) => a.messages, diag: () => {}, reflectionDigest: reflectionDigestFn, truncateHead: truncateHeadFn, sessionEventsOf: sessionEventsOfFn })
 }
 // 公式抽查:文本 token = ceil(字符/4)+4(角色框定)
 const fFormula = makeWaterFake({}, [])

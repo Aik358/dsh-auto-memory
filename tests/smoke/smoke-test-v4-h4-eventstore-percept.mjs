@@ -159,7 +159,10 @@ async function main() {
   }
 
   console.log('[N-6] 负向·5 处内部调用点源码不得出现 withPercept')
-  const idxSrc = readFileSync(INDEX_SRC, 'utf8')
+  // P2a 第二批：checkWaterLevel 中 1 处内部 eventStorePre.list(_evStore, { all: true }) 随方法外置到 lib/continuation/water.js。
+  //   合并 index.js + water.js 扫描：内部调用点总守恒与「只有路由 1 处带 withPercept」「_evStore 逐字写法」全部原判据原样保留。
+  const waterSrcH4 = readFileSync(new URL('../../lib/continuation/water.js', import.meta.url), 'utf8')
+  const idxSrc = readFileSync(INDEX_SRC, 'utf8') + '\n' + waterSrcH4
   // ⚠️ 不能用 /list\(([^)]*)\)/ —— event-list 路由的参数里含 Number(q.get('cursor')) 这种嵌套括号，
   //   非配平正则会把它截断成 "…Number(q.get('cursor'" ⇒ 看不到后面的 withPercept ⇒ 假红（本轮实测踩过）。
   //   这里做**括号配平扫描**：从每个 "eventStorePre.list(" 起点走到配平的右括号。

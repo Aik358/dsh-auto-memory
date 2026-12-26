@@ -227,7 +227,9 @@ try {
   // 以上全是纯函数断言,无法发现「checkWaterLevel 忘了调用它 / 参数传错 / 忘了写 events」
   // 这类接线问题(纯函数测试照样全绿)。故对宿主端补一次源码守卫,与本仓库其余 *-pre 测试同法。
   // 注:守卫的 import 路径按本仓 dev 车道写成 water-window.js(主车道为 water-window.js)。
-  const INDEX_SRC = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
+  const INDEX_SRC_ORIG = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
+  const WATER_MOD_SRC = readFileSync(new URL('../../lib/continuation/water.js', import.meta.url), 'utf8')
+  const INDEX_SRC = INDEX_SRC_ORIG + '\n' + WATER_MOD_SRC
   ok('W26 已导入 reusableWindowCachePre',
     /import \{[^}]*\breusableWindowCachePre\b[^}]*\} from '\.\/water-window\.js'/.test(INDEX_SRC))
   // ★issue#349:接线守卫同步扩到「模型签名」——调用点必须把**当前**事件算出的签名传进去,

@@ -291,7 +291,11 @@ console.log('[T0-8B] ★三条写入路径都不能绕过共同保护（源码�
   ok(/if \(!gate\.ok\) return \{ ok: false/.test(planFn) && /if \(!gate\.ok\) return \{ ok: false/.test(ledgerFn),
     '门不过 ⇒ 两个入口都**在写盘之前**返回失败（字节不变）')
   // 水位骨架：只跳过判据门，**绝不**跳过保护门
-  const wl = code.slice(code.indexOf('water level auto-handoff skipped criteria gate'), code.indexOf('water level auto-handoff skipped criteria gate') + 1200)
+  // P2a 第二批：checkWaterLevel 实体外置至 lib/continuation/water.js（index.js 保留薄壳），水位降级写账本段随之迁入该共享模块。
+  const waterModCode = readFileSync(new URL('../../lib/continuation/water.js', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  const wlAnchorAt = waterModCode.indexOf('water level auto-handoff skipped criteria gate')
+  ok(wlAnchorAt > 0, '水位降级写账本代码段在 lib/continuation/water.js 可定位')
+  const wl = waterModCode.slice(wlAnchorAt, wlAnchorAt + 1200)
   ok(/skipCriteria: true/.test(wl), '水位骨架降级路径显式传 skipCriteria: true（只跳质量门）')
   ok(/gate === 'mutation'/.test(wl) && /not bypassed/.test(wl), '★水位骨架遇保护门拒绝时**不绕过**并留痕')
   // checkMutationPre 内部：skipCriteria 只影响判据门
