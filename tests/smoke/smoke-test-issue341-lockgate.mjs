@@ -285,10 +285,11 @@ async function main() {
     const realCfg = fs.readFileSync(REAL_CFG, 'utf8')
     const cases = []
     // M1：async 版把门回收退回「只 catch 不回收」
-    const M1_FROM = '      gateReclaimed = reclaimDeadGate(gate, gateStaleMs)'
+    const M1_FROM = 'gateReclaimed = reclaimDeadGate(gate, gateStaleMs)'
     const m1Hits = real.split(M1_FROM).length - 1
     ok(m1Hits === 2, '变异定位:#341 门回收调用点恰命中 2 次（async+sync）', 'hits=' + m1Hits)
-    cases.push(['#341 async 回退(门不回收)', path.join(TMP, 'mut-341-async.mjs'), real.replace(/\n(\s*)gateReclaimed = reclaimDeadGate\(gate, gateStaleMs\)/g, '\n$1/* mutated: gate not reclaimed */')])
+    // Memory V2 下回收调用带 `if (acquisition === undefined)` 前缀保护，变异时直接把赋值改为 false（等价于退回「不回收死主门」）
+    cases.push(['#341 async 回退(门不回收)', path.join(TMP, 'mut-341-async.mjs'), real.replace(/gateReclaimed = reclaimDeadGate\(gate, gateStaleMs\)/g, 'gateReclaimed = false')])
     // M2：元数据不可解析的陈旧门不再回收（宽限分支摘掉）
     const M2_FROM = '    if (Date.now() - before.mtimeMs < staleMs) return false'
     ok(real.split(M2_FROM).length - 1 === 1, '变异定位:#341 陈旧空门宽限分支恰命中 1 次')
