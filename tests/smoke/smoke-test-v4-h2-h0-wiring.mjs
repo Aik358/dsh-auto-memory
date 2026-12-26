@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const IX = fs.readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
 const SH_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'recall', 'session-history.js'), 'utf8')
+const PLAN_PROJ_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'projection', 'plan.js'), 'utf8')
 let pass = 0, fail = 0
 const ok = (c, n, d) => { if (c) { pass++; console.log('  PASS ' + n + (d ? ' => ' + d : '')) } else { fail++; console.log('  FAIL ' + n + (d ? ' => ' + d : '')) } }
 
@@ -76,8 +77,8 @@ console.log('[H0] boardMode 解耦')
     const gateRe = /if \(\(String\(\(this\.config \|\| \{\}\)\.boardMode \|\| ''\)\.trim\(\)\.toLowerCase\(\) === 'graph'\)\) \{/g
     let m
     // P2a 第二批：searchHandoffCorpus 外置到 lib/recall/session-history.js（其结构化读臂闸门随之迁入），
-    //   合并 index.js 与外置共享模块源码做全局闸门守恒扫描，意图与总数判据不放宽。
-    const ALL_HOST_SRC = IX + '\n' + SH_SRC
+    //   writePlanSnapshot 亦外置至 projection/plan.js，故合并三文件源码做全局闸门守恒扫描，意图与总数判据不放宽。
+    const ALL_HOST_SRC = IX + '\n' + SH_SRC + '\n' + PLAN_PROJ_SRC
     while ((m = gateRe.exec(ALL_HOST_SRC))) {
       // 取闸门体（到下一个 6 空格缩进的 '}' 或 2000 字符内）
       const st = m.index + m[0].length
@@ -87,7 +88,7 @@ console.log('[H0] boardMode 解耦')
   }
   ok(!gateBodies.some((b) => /appendSidecarEventPre/.test(b)), 'H0-1 无「boardMode===graph」闸门包 appendSidecarEventPre（共 ' + gateBodies.length + ' 个 boardMode 闸门，逐个体检）')
   ok(gateBodies.length === 4, 'H0-1b 剩余 4 处 boardMode 闸门**都是渲染/注入门**（合法保留），数量未漂移', 'count=' + gateBodies.length)
-  ok(/await this\.appendSidecarEventPre\(projectDir, \{ actor: 'engine', event: 'written', target: 'PLAN\.md'/.test(IX), 'H0-2 PLAN 的 appendSidecarEventPre 无条件执行')
+  ok(/await (?:this|engine)\.appendSidecarEventPre\(projectDir, \{ actor: 'engine', event: 'written', target: 'PLAN\.md'/.test(IX + '\n' + PLAN_PROJ_SRC) && IX.includes('return writePlanSnapshotPre(this, projectDir, content, opts)'), 'H0-2 PLAN 的 appendSidecarEventPre 无条件执行（projection/plan.js）')
   ok(/await this\.appendSidecarEventPre\(projectDir, \{ actor: 'engine', event: 'written', target: path\.basename\(p\)/.test(IX), 'H0-3 账本的 appendSidecarEventPre 无条件执行')
   // H0-4：工具注册不再被 graphEnabled 闸门包住
   ok(!/if \(resolveBoardModePre\(engine\.config\.boardMode\)\.graphEnabled\) \{/.test(IX), 'H0-4 工具注册无 graphEnabled 闸门')

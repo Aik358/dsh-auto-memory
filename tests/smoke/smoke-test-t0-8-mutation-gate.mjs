@@ -278,11 +278,15 @@ console.log('[T0-8B] ★三条写入路径都不能绕过共同保护（源码�
   const idx = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
   const code = idx.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
   // 三条路径：① 工具层 memory_note（kind=plan/handoff）② 水位骨架直调 ③ 刷新仪式产物
-  ok(/async writePlanSnapshot\(projectDir, content, opts\) \{/.test(code), '① writePlanSnapshot 是唯一白板入口（带 opts）')
+  ok(/async writePlanSnapshot\(projectDir, content, opts\) \{\s*return writePlanSnapshotPre\(this, projectDir, content, opts\)\s*\}/.test(code), '① writePlanSnapshot 是唯一白板入口（带 opts，薄壳委托共享模块）')
   ok(/async writeHandoffLedger\(projectDir, content, opts\) \{/.test(code), '② writeHandoffLedger 是唯一账本入口（带 opts）')
-  const planFn = code.slice(code.indexOf('async writePlanSnapshot(projectDir, content, opts) {'), code.indexOf('async writeHandoffLedger(projectDir, content, opts) {'))
+  // P2a 第二批：writePlanSnapshot 实体迁至共享模块 lib/projection/plan.js（writePlanSnapshotPre），薄壳保留在 index.js。
+  //   检查器直接扫实现所在文件，并断言薄壳确实委托到该实现（防「入口绕开实现」）。
+  const planImpl = readFileSync(new URL('../../lib/projection/plan.js', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  const planFn = planImpl.slice(planImpl.indexOf('export async function writePlanSnapshotPre('))
   const ledgerFn = code.slice(code.indexOf('async writeHandoffLedger(projectDir, content, opts) {'), code.indexOf('async listHandoffLedgers('))
-  ok(/this\.checkMutationPre\(\{/.test(planFn), 'writePlanSnapshot 内部过 checkMutationPre（工具/仪式路径都被覆盖）')
+  ok(planFn.includes('this, projectDir, content, opts') || /return writePlanSnapshotPre\(this, projectDir, content, opts\)/.test(code), '薄壳确实委托 writePlanSnapshotPre')
+  ok(/engine\.checkMutationPre\(\{/.test(planFn), 'writePlanSnapshot 内部过 checkMutationPre（工具/仪式路径都被覆盖）')
   ok(/this\.checkMutationPre\(\{/.test(ledgerFn), 'writeHandoffLedger 内部过 checkMutationPre（水位骨架直调路径也被覆盖）')
   ok(/if \(!gate\.ok\) return \{ ok: false/.test(planFn) && /if \(!gate\.ok\) return \{ ok: false/.test(ledgerFn),
     '门不过 ⇒ 两个入口都**在写盘之前**返回失败（字节不变）')

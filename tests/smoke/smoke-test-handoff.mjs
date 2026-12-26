@@ -106,7 +106,7 @@ const proj = path.join(tmpRoot, 'ws')
 const fake2 = makeFakeEngine()
 // P0（2026-09-14）：两个写入函数的签名新增可选 `opts`（`skipCriteria` 供水位骨架 A6 降级路径用），
 // 故抽取 header 同步带上 `, opts)`。这是**签名扩展**而非行为回归：不传 opts 时语义完全不变。
-const writePlanSnapshot = bindMethod('async writePlanSnapshot(projectDir, content, opts) {', fake2)
+const writePlanSnapshot = (projectDir, content, opts) => writePlanSnapshotPre(fake2, projectDir, content, opts)
 const r1 = await writePlanSnapshot(proj, '# Plan v1\n全貌第一版')
 ok(r1.ok && !r1.archived, '首建成功且无归档')
 ok(existsSync(path.join(proj, 'handoff', 'PLAN.md')), 'PLAN.md 落盘')
@@ -261,6 +261,7 @@ ok(SRC.includes("if (scope === 'events') {") && SRC.includes('[记忆检索|even
 ok(SRC.includes("if (scope === 'archive') {") && SRC.includes('[记忆检索|archive]'), 'memory_recall 的 archive 分支确实接线（含其专属标签，非仅枚举）')
 ok(CSRC.includes("set('handoffEnabled', e.target.checked)") && CSRC.includes("fHandoff: '交接白板'"), '设置页交接白板开关接线(client)')
 import { searchHandoffCorpusPre } from '../../lib/recall/session-history.js'
+import { writePlanSnapshotPre } from '../../lib/projection/plan.js'
 const fakeG5 = Object.assign(makeFakeEngine(), { config: { handoffEnabled: true } })
 const listLedgers = bindMethod('async listHandoffLedgers(dir, limit = 12) {', fakeG5)
 fakeG5.listHandoffLedgers = listLedgers

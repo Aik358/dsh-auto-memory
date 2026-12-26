@@ -103,9 +103,10 @@ t('M7 端到端(真 fs): 两咽喉写盘 → index.json 生成 → expand 命中
     //   写 PlanSnapshot → writeSidecarEntryPre(projectDir, 'handoff/PLAN.md', …)
     //   写 HandoffLedger → writeSidecarEntryPre(projectDir, 'handoff/' + basename(p), …)
     const src = await readFile('lib/index.js', 'utf8')
+    const planSrc = await readFile('lib/projection/plan.js', 'utf8')
     assert.ok(src.includes("writeSidecarEntryPre(projectDir, 'handoff/' + path.basename(p)"), 'writeHandoffLedger 已挂 sidecar(正斜杠口径)')
-    assert.ok(src.includes("writeSidecarEntryPre(projectDir, 'handoff/PLAN.md'"), 'writePlanSnapshot 已挂 sidecar')
-    assert.ok(src.includes('仅 boardMode=graph'), '接线带闸门注释')
+    assert.ok(planSrc.includes("writeSidecarEntryPre(projectDir, 'handoff/PLAN.md'") && src.includes('return writePlanSnapshotPre(this, projectDir, content, opts)'), 'writePlanSnapshot 已挂 sidecar（外置 lib/projection/plan.js + index.js 薄壳）')
+    assert.ok((src + '\n' + planSrc).includes('仅 boardMode=graph'), '接线带闸门注释')
   } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}) }
 })
 

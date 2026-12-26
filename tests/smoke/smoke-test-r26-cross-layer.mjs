@@ -843,7 +843,7 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 // 值取自本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写），判据意图不变（宿主 index.js 不得无痕漂移）。
 // 2026-12-27 write-sop-fix 重钉：五步顺序 SOP、bound_event 焦点绑定路由、Inbox 待办提醒升级、静态段旧句清理与 [硬约束] 计数口径统一（用户裁定新契约）。
 // 值取本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写）：927F911E2FFA6447 -> 96774D9E6E56E934。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '1F2F6A08BB13AF35', 'P2a-batch2 第1组：session-history 三方法外置 lib/recall/session-history.js (prior 96774D9E6E56E934; 归因：index.js 移出 searchHandoffCorpus/searchSessionHistory/lexicalSessionScanFallback 实体至薄壳并新增静态 import)')
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'A99E5CC344A27152', 'P2a-batch2 第2组：PLAN 快照与零额度归档外置 lib/projection/plan.js (prior 1F2F6A08BB13AF35; 归因：index.js 移出 writePlanSnapshot/archivePlanZeroCostPre 实体至薄壳并新增静态 import)')
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
@@ -1111,7 +1111,7 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 // ★2026-12-24 重钉（#616/#618，含 GPT 终审严格 turn/end 闭合、recall 覆盖告警前置与根目录单次 readdir）：1721846 -> 1732258（Δ +10412），字符数由本守卫 actual 读出（IX = lib/index.js LF 归一化）。
 // 2026-12-26 重钉：去静态 dsh-llm 裸依赖（发布包普通用户安装零 ERR_MODULE_NOT_FOUND）+ 一次性唤回条数/待办提醒移出主快照（改走 pre-step 独立 auto-memory 消息），消除精简帧 2424↔2514 横跳重发。
 // V2 更新（2026-12-26）：原长度 1782115，现更新为 1869318（Memory V2 主控 + 接续三档合入后 LF 归一化实测长度，与上方 sha16 同源同批）。
-const BASELINE_DEBT_R153_CHARS = 1838658 // 2026-12-27 P2a-batch2 第1组重钉（1860823 → 1838658，Δ -22165：session-history 外置共享模块）
+const BASELINE_DEBT_R153_CHARS = 1823488 // 2026-12-27 P2a-batch2 第2组重钉（1838658 → 1823488，Δ -15170：projection/plan.js 外置共享模块）
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：

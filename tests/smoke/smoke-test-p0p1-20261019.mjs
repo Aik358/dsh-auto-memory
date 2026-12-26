@@ -36,9 +36,10 @@ ok(hits === 2, 'P1-1a inspect 与 import 两条路由都透传（实测 ' + hits
 ok(/o\.allowUnprovenUserFiles === true/.test(SRC), 'P1-1b 引擎层仍按 === true 严格判定')
 
 console.log('=== P1-2 白板自愈提前 ===')
-const iHeal = SRC.indexOf('healPlanDuplicateIdsPre(this.wbWsKeyPre(projectDir), existing)')
-const iPrep = SRC.indexOf('await preparePlanPre(planPath, existing,')
-ok(iHeal > 0, 'P1-2a 存在读盘后立即自愈调用')
+const PLAN_PROJ_SRC = readFileSync(new URL('../../lib/projection/plan.js', import.meta.url), 'utf8')
+const iHeal = PLAN_PROJ_SRC.indexOf('healPlanDuplicateIdsPre(engine.wbWsKeyPre(projectDir), existing)')
+const iPrep = PLAN_PROJ_SRC.indexOf('await preparePlanPre(planPath, existing,')
+ok(iHeal > 0, 'P1-2a 存在读盘后立即自愈调用（lib/projection/plan.js writePlanSnapshotPre）')
 ok(iPrep > 0 && iHeal < iPrep, 'P1-2b 自愈发生在 preparePlanPre 之前（顺序判据）')
 
 console.log('=== P0-4 唤回面可观测性 ===')
