@@ -11,6 +11,7 @@ const childDirectory = process.argv[2] === '--claim-owner' ? process.argv[3] : '
 const base = process.env.DAM_JOBS_TEST_ROOT || tmpdir()
 if (!childDirectory) await mkdir(base, { recursive: true })
 const root = childDirectory || await mkdtemp(path.join(base, 'dam-job-reliability-'))
+const dirForPaths = (e) => (e && e._fixtureDir) ? e._fixtureDir : root
 process.env.DSH_HOME = root
 const { MemoryEngine, flushDiagnostics } = await import('../lib/audit-engine.mjs')
 const nextTick = () => new Promise(resolve => setImmediate(resolve))
@@ -52,11 +53,12 @@ if (childDirectory) {
       } } })
     }
     user.session.events.push({ type: 'turn/end', data: { turn: 17, reason: { kind: 'completed' } } })
+    e._fixtureDir = root
     Object.defineProperty(e, 'autoStats', { value: { count: 0 } })
     Object.assign(e, {
       runtimeFor: () => runtime, refresh: async () => {}, memToday: () => '2026-12-03',
       _saveAutoCallState() {},
-      resolvePaths: async () => ({ logPath: 'original-round-log' }),
+      resolvePaths: async () => ({ logPath: 'original-round-log', projectDir: dirForPaths(e), handoffDir: path.join(dirForPaths(e), 'handoff'), userDir: path.join(dirForPaths(e), 'user') }),
       async appendText(file, text) { writes.push({ file, text }); return text },
     })
     return { writes, runtime }
@@ -79,9 +81,26 @@ if (childDirectory) {
         mock.timers.tick(187000)
         delayed.resolve(result('[LOG]\n- Stable fixture decision recorded once.'))
         await work
-        assert.equal(writes.length, 1)
-        assert.equal(writes[0].file, 'original-round-log')
-        assert.match(writes[0].text, /Stable fixture decision/)
+        // 判据更新（2026-12-26 Memory V2）：默认 autoConsolidateWriteMode='inbox' ⇒ 自动沉淀日志要点写收件箱 inbox 文件，
+        // 不直写当日日报 .md（不再调用 appendText(logPath)）；显式切 legacy 时才直写日报。
+        assert.equal(writes.length, 0, '默认 inbox 模式不得直写日报 appendText')
+        const fsPromises = await import('node:fs/promises')
+        const relFiles = await fsPromises.readdir(root, { recursive: true })
+        const inboxChunks = []
+        for (const rel of relFiles) {
+          if (!String(rel).includes('inbox')) continue
+          try { inboxChunks.push(await readFile(path.join(root, String(rel)), 'utf8')) } catch (_) {}
+        }
+        const inboxWritten = inboxChunks.join('\n')
+        assert.match(inboxWritten, /Stable fixture decision/, '默认 inbox 模式须把该要点写入收件箱且含正文')
+        // 正向反证：显式 legacy 模式仍走原 appendText 日报路径
+        const eLegacy = engine(), { writes: legacyWrites } = setupContext(eLegacy)
+        eLegacy.config = { subagentTimeoutSeconds: 240, autoConsolidateWriteMode: 'legacy' }
+        hosts(eLegacy, () => ({ result: Promise.resolve(result('[LOG]\n- Legacy direct log fixture.')) }))
+        await eLegacy.consolidateTurn(17, user)
+        assert.equal(legacyWrites.length, 1, '显式 legacy 模式应直写 1 次日历志')
+        assert.equal(legacyWrites[0].file, 'original-round-log')
+        assert.match(legacyWrites[0].text, /Legacy direct log fixture/)
         await e.consolidateTurn(17, user)
         assert.equal(launches(), 1)
       } finally { mock.timers.reset() }
