@@ -203,8 +203,8 @@ async function main() {
   // 判据重钉（P0 Commit 05 去 N+1）：listUnarchivedPre 移除了 1 次全量 list + 132 次循环 detail，改用单次 readEventStorePre
   const curateSrc = readFileSync(new URL('../../lib/legacy-compat/curate.js', import.meta.url), 'utf8')
   // P2a：writeCuratedEventsPre 外置到 legacy-compat/curate.js，其中含 1 处 eventStorePre.list(storePath, { all: true })（不带 withPercept）
-  eq(calls.length + (curateSrc.match(/eventStorePre\.list\(/g) || []).length, 10, 'index.js(9) + curate.js(1) 合计 eventStorePre.list 调用点恰好 10 处（去 N+1 后守恒）')
-  eq(calls.length, 9, 'index.js 内保留 9 处 eventStorePre.list 调用点')
+  eq(calls.length + (curateSrc.match(/eventStorePre\.list\(/g) || []).length, 8, 'index.js(7) + curate.js(1) 合计 eventStorePre.list 调用点恰好 8 处（去 N+1 后 10，fromEvents 改用 readEventStorePre 后 8）')
+  eq(calls.length, 7, 'index.js 内保留 7 处 eventStorePre.list 调用点（另 2 处白板渲染已改用 readEventStorePre 完整读库）')
   const withP = calls.filter((c) => c.includes('withPercept'))
   eq(withP.length, 1, '其中只有 1 处带 withPercept')
   ok(withP[0] && withP[0].includes("q.get('cursor')"), '带 withPercept 的那处是 event-list 路由（按 q.get(cursor) 识别）')

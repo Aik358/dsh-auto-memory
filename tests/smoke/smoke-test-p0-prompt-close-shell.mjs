@@ -15,7 +15,9 @@ let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log('  ✓ ' + m) } else { fail++; console.log('  ✗ ' + m) } }
 
 console.log('\n══ #497 · 接续仪式第 0 步必须用空 query 枚举 ══')
-const step0 = (SRC.match(/'0\. ★【先确认事件归属】[^']*'/) || [''])[0]
+// 判据更新（P2a 外置后）：第 0 步已随刷新仪式外置到 lib/legacy-compat/ritual.js，改从真实外置模块读取源码
+const SRC_RITUAL = readFileSync(new URL('../../lib/legacy-compat/ritual.js', import.meta.url), 'utf8')
+const step0 = (SRC_RITUAL.match(/'0\. ★【先确认事件归属】[^']*'/) || [''])[0]
 ok(step0.length > 100, '第 0 步提示词存在（长度 ' + step0.length + '）')
 ok(step0.includes('query=""'), '#497 第 0 步使用空串枚举 query=""')
 ok(!step0.includes('query="<本会话正在做'), '#497 第 0 步**不再**用关键词占位符')
@@ -65,7 +67,7 @@ ok(!joined2.includes('⚠空壳'), '#496 无空壳时输出不含标记')
 
 console.log('\n══ 变异验证（先删被检定义，再断言必红）══')
 // 变异 1：把 query="" 改回关键词占位符 ⇒ #497 判据必须红
-const mut497 = SRC.replace('query=""', 'query="<本会话正在做的事的关键词>"')
+const mut497 = SRC_RITUAL.replace('query=""', 'query="<本会话正在做的事的关键词>"')
 ok(!(/query=""[^']*枚举本工作区的全部事件/.test(mut497.match(/'0\. ★【先确认事件归属】[^']*'/) || [''])[0]), '#497 变异后第 0 步不再含空串枚举（判据会红）')
 // 变异 2：去掉「不等于结束」⇒ #495 判据必须红
 const mut495 = SRC.replace('不等于结束', '')
