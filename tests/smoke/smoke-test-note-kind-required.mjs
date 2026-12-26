@@ -108,8 +108,13 @@ try {
     ok(wrote.length === 0, '★非法值零写盘（四类真源前后逐字节相同）: ' + JSON.stringify(wrote.slice(0, 3)))
   }
 
-  const notesPath = path.join(home, '.dsh', 'memory', 'workspaces')
-  const memFiles = async () => (existsSync(notesPath) ? (await readdir(notesPath, { recursive: true })).map(String) : [])
+  // DSH_HOME 口径下默认集中式记忆根为 <DSH_HOME>/memory/workspaces（兼容 <home>/.dsh/memory/workspaces）
+  const rootsN = [path.join(home, 'memory', 'workspaces'), path.join(home, '.dsh', 'memory', 'workspaces')]
+  const memFiles = async () => {
+    const out = []
+    for (const r of rootsN) if (existsSync(r)) out.push(...(await readdir(r, { recursive: true })).map(String))
+    return out
+  }
 
   console.log('[4] 三条显式成功路径')
   {

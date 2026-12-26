@@ -125,7 +125,7 @@ const waterIdx = idxSrc.indexOf("kind: 'water'")
 ok(waterIdx > 0, '★正：水位检查点 kind=water（可在 T2 渲染里被折叠）')
 ok(idxSrc.slice(waterIdx - 300, waterIdx + 300).includes("sourceRef: 'auto:water'"), '★正：sourceRef=auto:water（可追溯是系统自动写的）')
 ok(idxSrc.slice(waterIdx - 600, waterIdx + 600).includes('idemKey'), '★正：有 idemKey（同分钟幂等，防重复检查点）')
-ok(/const r = materialWritten \|\| rt\.disposed \? null : await this\.writeHandoffLedger/.test(idxSrc), '★正：事件写成功则跳过账本（消污染源），失败才兜底')
+ok(/const r = \(materialWritten \|\| rt\.disposed \|\| !_allowWaterLedger\) \? null : await this\.writeHandoffLedger/.test(idxSrc) && /_allowWaterLedger = this\.config\.waterLevelAutoHandoff === true && String\(this\.config\.projectionMode/.test(idxSrc), '★正：事件写成功或未显式开启 legacy_files 骨架账本则跳过账本（消污染源），显式开启且写失败才兜底')
 ok(idxSrc.slice(waterIdx - 1500, waterIdx + 1500).includes('fail-soft'), '★正：事件写入 fail-soft（不得阻塞接续）')
 
 console.log('[E-10] planUpdatePending 写读错位（E-5）：必须写到 agent 的 runtime')

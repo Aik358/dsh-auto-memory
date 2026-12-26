@@ -142,7 +142,7 @@ try {
   assert.equal(handoffFilesNow.length, 25)
   ok('T5 切回全 legacy 且关闭提示后：Inbox 与事件交接仍可检索/可见，25 篇历史账本原样未动')
 
-  engine.config.continueDeliveryMode = 'compact_card'
+  await engine.saveConfig({ continueDeliveryMode: 'compact_card' })
   await engine.saveConfig({ continueDeliveryMode: 'legacy_ritual' })
   assert.equal(engine.config.autoContinueRefreshTimeoutSeconds, 90, '90s restored from backup')
   await engine.saveConfig({ continueDeliveryMode: 'compact_card' })

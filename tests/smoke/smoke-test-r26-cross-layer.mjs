@@ -838,10 +838,10 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 // 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
 // 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
 // 2026-12-25 评审修复重钉：saveConfig 双写局部回滚 + applyPythonPathsInputPre 按字段独立校验 + modelRevision 权重指纹；值取本套件 actual（sha16 DBFB878B5A21ADCF，LF 1764055）。
-// V2 更新（2026-12-26）：原 sha16 D5A0335513563490（长度 1,782,115），现更新为 '2211AC8461DC84C9'（长度 1,840,781）。
+// V2 更新（2026-12-26）：原 sha16 D5A0335513563490（长度 1,782,115），现更新为 '99FB75AB1B695180'（长度 1,840,781）。
 // Memory V2 契约更新：Memory V2 主控接线（commit 98a56e3d）与接续三档/短卡接续合入（commit 666fe820）对 lib/index.js 的已提交演进；
 // 值取自本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写），判据意图不变（宿主 index.js 不得无痕漂移）。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '2211AC8461DC84C9', 'Memory V2 + compact-card continuation wiring (2026-12-26, commits 98a56e3d & 666fe820; prior D5A0335513563490 from 2026-12-26 pre-step independent delivery hardening)')
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '99FB75AB1B695180', 'Memory V2 + compact-card continuation wiring (2026-12-26, commits 98a56e3d & 666fe820; prior D5A0335513563490 from 2026-12-26 pre-step independent delivery hardening)')
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
@@ -1108,8 +1108,8 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 // ★2026-12-23 重钉（DSH 0.4 workspace path 回归修复）：1720299 -> 1721846（Δ +1547）。归因：workspaceDirOf + _workspaceDirOf 与 8 处调用点接入（含注释），字符数由本守卫 actual 读出。
 // ★2026-12-24 重钉（#616/#618，含 GPT 终审严格 turn/end 闭合、recall 覆盖告警前置与根目录单次 readdir）：1721846 -> 1732258（Δ +10412），字符数由本守卫 actual 读出（IX = lib/index.js LF 归一化）。
 // 2026-12-26 重钉：去静态 dsh-llm 裸依赖（发布包普通用户安装零 ERR_MODULE_NOT_FOUND）+ 一次性唤回条数/待办提醒移出主快照（改走 pre-step 独立 auto-memory 消息），消除精简帧 2424↔2514 横跳重发。
-// V2 更新（2026-12-26）：原长度 1782115，现更新为 1840781（Memory V2 主控 + 接续三档合入后 LF 归一化实测长度，与上方 sha16 同源同批）。
-const BASELINE_DEBT_R153_CHARS = 1840781
+// V2 更新（2026-12-26）：原长度 1782115，现更新为 1851121（Memory V2 主控 + 接续三档合入后 LF 归一化实测长度，与上方 sha16 同源同批）。
+const BASELINE_DEBT_R153_CHARS = 1851121
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：

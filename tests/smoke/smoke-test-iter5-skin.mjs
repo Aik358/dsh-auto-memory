@@ -738,7 +738,8 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 //   Memory V2 契约更新：① 手写区 SettingsPage 的 section('window') 新增「记忆架构 V2 · 技术路线与回滚预案」面板（commit a84b0c24，1,616,916 / 6e7794e5…）；
 //   ② 接续三档与短卡 transfer 等合入（commit 666fe820，再增 +1,197 字符 → 1,618,113）。生成区由 build-iter5-skin 重生成且 --check --strict = SYNC-OK、gen-ev4-blocks --check = OK；
 //   值取自本套件自身 9-replace 管道 actual（classicLF = 1,618,113 字符，与 666fe820 提交逐字一致）。
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "8f960d97cce2f89d226a46730d98e17d11875d6117ebdd3364ae419609ce633c",   'Reviewed native-reference entry (LF-normalized) baseline')
+// V2 更新（2026-12-26 续）：waterLevelAutoHandoff 默认改为 false 且复选框 checked 表达式同步为 === true（SYNC-OK），按同管道重钉。
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "1da231b582c891ab1ebd0c272d7b4f7f9465a71d8c09d883f374abf697f1dee7",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。
