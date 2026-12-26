@@ -335,7 +335,7 @@ const agentModelKnown = {
   //    与接续开关无关 ⇒ 必须显式把 autoContinueEnabled 打开，否则链判定为假、不写账本，
   //    这条对照就测不到它想测的东西（本条报红即"新语义生效"而非回归）。
   const ledgerOn = []
-  const fOn = makeWaterFake({ handoffEnabled: true, autoContinueEnabled: true }, ledgerOn)
+  const fOn = makeWaterFake({ handoffEnabled: true, autoContinueEnabled: true, waterLevelAutoHandoff: true, projectionMode: 'legacy_files' }, ledgerOn)
   const wlOn = wlBind(fOn)
   await wlOn(agentModelKnown)
   ok(ledgerOn.length === 1 && String(ledgerOn[0]).includes('系统自动快照'), '对照:白板开时同一 fixture 照写骨架账本(证明上面那条不是空断言)')
