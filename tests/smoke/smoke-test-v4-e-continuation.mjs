@@ -102,8 +102,8 @@ ok(pushAt > 0 && asmAt > pushAt, '★正：绑定块在 assembleCarryPre **之�
 console.log('[E-7] 刷新仪式：第 0 步读回 eventId + 账本必须带 eventId')
 // ★R186（2026-11-07 · 合入上游 #522）：签名由 `refreshRitualPrompt()` → `refreshRitualPrompt(retryHint)`；
 //   旧锚现在只命中调用点（在定义之后）⇒ 切不到函数体。改用定义处唯一锚。
-const ritStart = idxSrc.indexOf('refreshRitualPrompt(retryHint) {')
-const ritBody = idxSrc.slice(ritStart, ritStart + 2500)
+const { refreshRitualPrompt } = await import(pathToFileURL(path.join(ROOT, 'lib', 'legacy-compat', 'ritual.js')).href)
+const ritBody = refreshRitualPrompt(null)
 ok(ritBody.includes('0. ★'), '★正：仪式有第 0 步（先确认事件归属）')
 ok(ritBody.includes('scope=') && ritBody.includes('events'), '★正：第 0 步用 memory_recall(scope=events) 查回事件')
 ok(ritBody.includes('memory_event(action=') && ritBody.includes('create'), '★正：查不到时给出建事件的明确动作')

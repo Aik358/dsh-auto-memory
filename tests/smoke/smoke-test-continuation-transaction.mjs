@@ -5,6 +5,7 @@ import path from 'node:path'
 import { continuationProbePre, continuationRitualEndPre, sessionTailPre } from '../../lib/continuation.js'
 import { writeStateJson, stateError } from '../../lib/continuation-state.js'
 import { shouldArmAutoContinuePre } from '../../lib/water-window.js'
+import { create as createLegacyRitual } from '../../lib/legacy-compat/ritual.js'
 
 // ★本仓 CRLF：归一化后再按 LF 边界提取
 const host = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -50,10 +51,11 @@ function engine() {
       prompt: async r => calls.push(['prompt', r.sessionId, r.requestId, r.content[0].text]),
     },
   }
-  for (const h of ['armAutoContinue(agent, wl, opts = null) {', 'async tickAutoContinue() {', 'continuationReceiptPre(sid) {', 'async hostAutoContinue() {', 'async decideAutoContinue(action, edgeAt, sessionId) {', 'async hostRefreshRitual(oldSid) {']) {
+  for (const h of ['armAutoContinue(agent, wl, opts = null) {', 'async tickAutoContinue() {', 'continuationReceiptPre(sid) {', 'async hostAutoContinue() {', 'async decideAutoContinue(action, edgeAt, sessionId) {']) {
     const fn = method(h, { continuedSourceState: (_file, sid) => marked.has(sid) ? { status: 'done', to: 'successor', successorFormat: 'raw' } : null }), name = /(?:async )?(\w+)\(/.exec(h)[1]
     e[name] = fn
   }
+  e.hostRefreshRitual = (...args) => createLegacyRitual({ DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS: 120, DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS: 60, diag() {} }).hostRefreshRitual.apply(e, args)
   return e
 }
 const wl = { ratio: .8, modelKnown: true }
@@ -211,13 +213,10 @@ await check('C11 unresponsive inspection is bounded and releases the execution l
   let reads = 0
   e._sessionController.inspect = async (sid, signal) => { assert(signal); return ++reads === 1 ? { events: [] } : new Promise(() => {}) }
   let maxProbeMs = 0
-  e.hostRefreshRitual = method('async hostRefreshRitual(oldSid) {', {
-    // ★v3.3.14 判据更新：probe 上限由写死 30s 改为可配置（默认 60s，允许 10–300）。
-    //   原断言 ms <= 30000 是「上限恒为 30s」时代的判据，现已过期；改为钉住**新的真实上界**：
-    //   任何 probe 的 ms 都必须 > 0 且不超过配置上界 300s（仍能证明「有界、不会无限等」）。
-    //   判据意图不变（不受理的 inspection 必须有界），只是边界值跟着代码演进上移。
+  e.hostRefreshRitual = createLegacyRitual({
+    DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS: 120, DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS: 60, diag() {},
     continuationProbePre: (probe, ms) => { maxProbeMs = Math.max(maxProbeMs, ms); assert(ms > 0 && ms <= 300000); return continuationProbePre(probe, Math.min(20, ms)) },
-  })
+  }).hostRefreshRitual.bind(e)
   const t0 = Date.now()
   const result = await e.decideAutoContinue('manual', null, 'source')
   // ★2026-11-08 用户裁定：仪式失败（这里=事件尾读取恒不响应 → probe 超时）**不阻断接续**。

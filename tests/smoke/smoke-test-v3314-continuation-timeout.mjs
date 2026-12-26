@@ -26,8 +26,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
+import { pathToFileURL, fileURLToPath } from 'node:url'
 import { MemoryEngine, apply } from '../lib/audit-engine.mjs'
 const IDX_PATH = new URL('../../lib/index.js', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+const RITUAL_PATH = new URL('../../lib/legacy-compat/ritual.js', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 
 let pass = 0, fail = 0
 const ok = (c, n, extra) => {
@@ -189,6 +191,24 @@ try {
   //   每轮 reset() 清 pending/reqs ⇒ 轮与轮之间无残留定时器串扰。
   clock = installFakeClock()
   /** 跑一轮仪式：清上一轮残留，返回 {res, 假时钟耗时, 本轮被请求的定时器毫秒数}。 */
+  // P2a：若子进程指定了变异后的 ritual.js 路径，通过 engine._legacyCompatRuntime 注入真实模块 URL（生产零测试后门）
+  if (process.env.V3314_MUT_RITUAL_URL) {
+    const { createCompatLoader } = await import('../../lib/compat-loader.js')
+    const mutRitual = createCompatLoader({
+      loaders: {
+        ritual: () => import(process.env.V3314_MUT_RITUAL_URL),
+        curate: () => import('../../lib/legacy-compat/curate.js'),
+        consolidation: () => import('../../lib/legacy-compat/consolidation.js'),
+      },
+      deps: {
+        truncateTail: (s, n) => (s && s.length > n ? s.slice(-n) : (s || '')),
+        diag: () => {},
+        DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS: 600,
+        DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS: 120,
+      },
+    })
+    engine._legacyCompatRuntime = mutRitual
+  }
   const runRitual = async (overrides, sid) => {
     clock.reset()
     const t0 = Date.now()
@@ -286,15 +306,24 @@ if (process.env.V3314_CHILD !== '1') {
   const { spawnSync } = await import('node:child_process')
   const { fileURLToPath } = await import('node:url')
   const realIdx = await fs.readFile(IDX_PATH, 'utf8')
+  const realRitual = await fs.readFile(RITUAL_PATH, 'utf8')
   const CHILD_ONLY_A = 'V3314_ONLY_A'
 
-  const runMutant = async (label, from, to, tag, mode) => {
-    const hits = realIdx.split(from).length - 1
+  const runMutant = async (label, from, to, tag, mode, target = 'ritual') => {
+    const baseText = target === 'ritual' ? realRitual : realIdx
+    const hits = baseText.split(from).length - 1
     ok(hits === 1, 'E 变异定位:' + label + ' 锚点恰命中 1 次', { hits })
     if (hits !== 1) return
-    const mp = path.join(os.tmpdir(), 'mut-v3314-' + tag + '.js')
-    await fs.writeFile(mp, realIdx.replace(from, to))
-    const env = Object.assign({}, process.env, { V3314_CHILD: '1', DAM_AUDIT_ENGINE_SOURCE: mp })
+    let env, mp
+    if (target === 'ritual') {
+      mp = path.join(os.tmpdir(), 'mut-v3314-ritual-' + tag + '.mjs')
+      await fs.writeFile(mp, realRitual.replace(from, to))
+      env = Object.assign({}, process.env, { V3314_CHILD: '1', V3314_MUT_RITUAL_URL: pathToFileURL(mp).href })
+    } else {
+      mp = path.join(os.tmpdir(), 'mut-v3314-' + tag + '.js')
+      await fs.writeFile(mp, realIdx.replace(from, to))
+      env = Object.assign({}, process.env, { V3314_CHILD: '1', DAM_AUDIT_ENGINE_SOURCE: mp })
+    }
     if (mode === 'A') env[CHILD_ONLY_A] = '1'
     if (mode === 'AB') env.V3314_ONLY_AB = '1'
     const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env, encoding: 'utf8', maxBuffer: 1 << 25, timeout: 120000 })
@@ -317,7 +346,7 @@ if (process.env.V3314_CHILD !== '1') {
   //   ★2026-11-07 修：末位实参原为 `true`，而 runMutant 只认 'A'/'AB' ⇒ 门没生效，
   //   子进程白跑了整个 B/C/D（实测 65,459ms）。改为 'A' 是**零产品改动**的 65s 提速。
   await runMutant('M2 默认总超时退回 90',
-    "autoContinueRefreshTimeoutSeconds: DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS,", "autoContinueRefreshTimeoutSeconds: 90,", 'M2', 'A')
+    "autoContinueRefreshTimeoutSeconds: DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS,", "autoContinueRefreshTimeoutSeconds: 90,", 'M2', 'A', 'index')
 
   // M3：cap 判据改成**恒真**（越界值不再回落默认）⇒ 下界负路径 D7 必红
   await runMutant('M3 probe cap 判据恒真',

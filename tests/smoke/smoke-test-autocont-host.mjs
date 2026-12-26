@@ -22,6 +22,7 @@ import { shouldArmAutoContinuePre } from '../../lib/water-window.js'
 // 表现为"接续静默不生效"。
 import { contTitleStampPre } from '../../lib/index.js'
 import { continuationProbePre, continuationRitualEndPre, sessionTailPre } from '../../lib/continuation.js'
+import { create as createLegacyRitual } from '../../lib/legacy-compat/ritual.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'index.js'), 'utf8')
@@ -160,7 +161,7 @@ function makeEngine(opts) {
   const fns = {}
   // 2026-09-10:hostAutoContinue 现在会调 this.inheritPermissionPreset / hostRefreshRitual 继承权限与刷材料,
   // 夹具是"从源码抽方法拼假 engine",新增的被调方法必须一并抽取,否则 this 上不存在(TypeError)。
-  for (const h of ['armAutoContinue(agent, wl, opts = null) {', 'async tickAutoContinue() {', 'continuationReceiptPre(sid) {', 'async hostAutoContinue() {', 'autoContinueState(selfSid) {', 'async decideAutoContinue(action, edgeAt, sessionId) {', 'async inheritPermissionPreset(oldAgent, newSid, opts = {}) {', 'agentForSessionId(sid) {', 'async inheritPermissionForContinue(fromSessionId, toSessionId, opts = {}) {', 'async hostRefreshRitual(oldSid) {', 'waterKey(sid) {', 'loadContinuedSessions() {', 'isContinuedSession(sid) {']) {
+  for (const h of ['armAutoContinue(agent, wl, opts = null) {', 'async tickAutoContinue() {', 'continuationReceiptPre(sid) {', 'async hostAutoContinue() {', 'autoContinueState(selfSid) {', 'async decideAutoContinue(action, edgeAt, sessionId) {', 'async inheritPermissionPreset(oldAgent, newSid, opts = {}) {', 'agentForSessionId(sid) {', 'async inheritPermissionForContinue(fromSessionId, toSessionId, opts = {}) {', 'waterKey(sid) {', 'loadContinuedSessions() {', 'isContinuedSession(sid) {']) {
     // 2026-09-14:armAutoContinue 起用模块级纯函数 shouldArmAutoContinuePre(会话真实模型未知时
     // 不许按比例 arm)。抽出的函数体在 new Function 里重建,作用域中没有模块级绑定 ⇒
     // 必须与 diag/AbortSignal 一并注入,否则抛 ReferenceError 并被 armAutoContinue 自身的
@@ -188,8 +189,16 @@ function makeEngine(opts) {
     const key = Object.keys(obj)[0]
     fns[key] = obj[key].bind(eng)
   }
+  // P2a：hostRefreshRitual 已外置至 legacy-compat/ritual.js，真 import create(deps) 绑定到同一夹具实例
+  const ritFns = createLegacyRitual({ DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS: 120, DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS: 60, diag: () => {} })
+  eng.hostRefreshRitual = (...args) => {
+    // 用 eng.refreshRitualPrompt 替身（与原 this.refreshRitualPrompt 一致），其余逻辑走真 ritual.js
+    return ritFns.hostRefreshRitual.apply(eng, args)
+  }
   // tick/decide 内部经 this.hostAutoContinue() 互调:全部方法挂回同一对象
   Object.assign(eng, fns)
+  eng.hostRefreshRitual = (...args) => ritFns.hostRefreshRitual.apply(eng, args)
+  fns.hostRefreshRitual = eng.hostRefreshRitual
   return { fns, calls, eng }
 }
 
@@ -494,20 +503,21 @@ console.log('[autocont-host] A11 终止旧回合 → 仪式真结束 → 新窗�
   ok(/if \(typeof sc\.cancel !== 'function'\)/.test(SRC), '源码:cancel 先探测可用性(旧 host 不至于抛错中断)')
   // ★2026-11-08：守卫口径由「必须有 inspect」改为「inspect 或 events 或 page 至少一个」——
   //   前者把 0.2.2-rc.1 的正常宿主判成缺陷（事故根因），后者才是真正的能力契约。
-  ok(/typeof sc\.inspect === 'function' \|\| typeof sc\.events === 'function' \|\| typeof sc\.page === 'function'/.test(SRC),
+  const RIT_SRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'legacy-compat', 'ritual.js'), 'utf8')
+  ok(/typeof sc\.inspect === 'function' \|\| typeof sc\.events === 'function' \|\| typeof sc\.page === 'function'/.test(RIT_SRC),
     '源码:事件尾读法接受 inspect / events / page 三选一（不再把 inspect 当必需）')
-  ok(!SRC.includes("reason: 'ritual-inspection-unavailable'"),
+  ok(!RIT_SRC.includes("reason: 'ritual-inspection-unavailable'"),
     '源码:ritual-inspection-unavailable 已消失（不再把能力缺失判成仪式失败）')
-  ok(SRC.includes('sessionTailPre(sc, sid') && !/sc\.inspect\(sid, signal\)/.test(SRC),
+  ok(RIT_SRC.includes('sessionTailPre(sc, sid') && !/sc\.inspect\(sid, signal\)/.test(RIT_SRC),
     '源码:事件尾统一走 sessionTailPre（无直接 sc.inspect 调用点）')
-  ok(SRC.includes("waited: 'stamp-fallback'"),
+  ok(RIT_SRC.includes("waited: 'stamp-fallback'"),
     '源码:读不到事件尾时降级为 stamp-fallback（弱点在 result/lastOk 里可见）')
   ok(/if \(ritual && !ritual\.ok && ritual\.reason && ritual\.reason !== 'cancelled'[^)]*\) \{[\s\S]{0,320}?diag\(/.test(SRC) &&
      !/if \(ritual && !ritual\.ok && !\['disabled', 'handoff-disabled'\]\.includes\(ritual\.reason\)\)/.test(SRC),
     '源码:非 cancelled 的仪式失败只记 diag，不再 throw 中断接续')
-  ok(SRC.includes('continuationRitualEndPre(snap.events, reqId, baseSeq)'),
+  ok(RIT_SRC.includes('continuationRitualEndPre(snap.events, reqId, baseSeq)'),
     '仪式结束绑定 requestId 与 turn/end，不接受首个工具调用')
-  ok(SRC.includes('const initial = canReadTail ? await probe('),
+  ok(RIT_SRC.includes('const initial = canReadTail ? await probe('),
     '基线与所有轮询检查均受 probe 截止时间保护')
   ok(/diag\('auto-continue agreed by user: edge='/.test(SRC), '源码:agree 分支记录触发来源(此前只有 reject 有日志)')
   ok(/stopped: st\.lastOk\.stopped \|\| ''/.test(SRC), '源码:stopped 透给浏览器轮询视图')

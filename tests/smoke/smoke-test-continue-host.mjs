@@ -32,6 +32,7 @@ writeFileSync(path.join(home, 'dsh-auto-memory.json'), JSON.stringify({
   userMemoryDir: path.join(root, '.user-root'),
   projectMemoryDir: '.project-memory',
   handoffEnabled: true,
+  continueDeliveryMode: 'legacy_ritual', // P2a：H1 验证旧刷新仪式 prompt 契约，显式指定 legacy_ritual（纯 V2 默认 compact_card 不返回仪式 prompt）
   externalSources: {},
 }), 'utf8')
 process.env.DSH_HOME = home

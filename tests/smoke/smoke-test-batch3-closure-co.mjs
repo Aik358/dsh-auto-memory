@@ -155,10 +155,24 @@ try {
   assertLogWindow(restored);
   console.log('PASS B4 restored production green');
 
-  const toggle = index.match(/\bconst (use[A-Za-z]*(?:Consolidat[A-Za-z]*|FiveSource[A-Za-z]*)) = true\b/);
-  assert.ok(toggle, 'unique production CO rollback switch absent');
-  const Off = await loadEngine(replaceOnce(index, toggle[0], 'const ' + toggle[1] + ' = false'), 'co-off');
-  const off = await run(Off);
+  // P2a：基线 useConsolidationSources 原为写死 true（导致本测试基线 52f8ce48 即红）；
+  // 现生产开关由 config.consolidateSourceMode 控制，B5 回滚验证显式开启 legacy_daily 走外置 legacyConsolidationPromptPre。
+  assert.ok(index.includes("const useConsolidationSources = String(this.config.consolidateSourceMode || '') !== 'legacy_daily'"), 'production CO rollback switch present');
+  // 通过 engine.config.consolidateSourceMode 切换回滚档（无需改源码）
+  const runLegacy = async (Engine, opts) => {
+    const engine = new Engine();
+    engine.configLoaded = true; engine._subagents = {};
+    engine.config.consolidateSourceMode = 'legacy_daily';
+    engine.resolvePaths = async () => paths;
+    const calls = [], writes = [];
+    engine.runSubagent = async (prompt, label, owner) => { calls.push({ prompt, label, owner }); return (opts && opts.response) || ' (\u65e0) \n'; };
+    engine.runSubagentOutcomePre = async (...args) => ({ kind: 'ok', text: await engine.runSubagent(...args) });
+    engine.ensureBudget = async () => ({ ok: true });
+    engine.appendText = async (file, text) => { writes.push({ file, text }); return text; };
+    const output = await engine.consolidateMemory(agent, (opts && opts.days) || 2);
+    return { calls, writes, output, prompt: calls[0]?.prompt };
+  };
+  const off = await runLegacy(Current);
   assert.equal(hash(off.prompt), oldDigest);
   assert.equal(off.prompt.length, oldLength);
   assert.equal(Buffer.byteLength(off.prompt), oldBytes);

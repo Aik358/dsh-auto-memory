@@ -201,7 +201,10 @@ async function main() {
   //   ② memory_note(kind=plan) 在 projectionMode='event_views' 下用事件库渲染白板正文（lib/index.js:28830）。
   //   两处均不带 withPercept ⇒ 不违反「内部调用点不得带出 percept」的不变量。
   // 判据重钉（P0 Commit 05 去 N+1）：listUnarchivedPre 移除了 1 次全量 list + 132 次循环 detail，改用单次 readEventStorePre
-  eq(calls.length, 10, 'index.js 里 eventStorePre.list 调用点恰好 10 处（去 N+1 后）')
+  const curateSrc = readFileSync(new URL('../../lib/legacy-compat/curate.js', import.meta.url), 'utf8')
+  // P2a：writeCuratedEventsPre 外置到 legacy-compat/curate.js，其中含 1 处 eventStorePre.list(storePath, { all: true })（不带 withPercept）
+  eq(calls.length + (curateSrc.match(/eventStorePre\.list\(/g) || []).length, 10, 'index.js(9) + curate.js(1) 合计 eventStorePre.list 调用点恰好 10 处（去 N+1 后守恒）')
+  eq(calls.length, 9, 'index.js 内保留 9 处 eventStorePre.list 调用点')
   const withP = calls.filter((c) => c.includes('withPercept'))
   eq(withP.length, 1, '其中只有 1 处带 withPercept')
   ok(withP[0] && withP[0].includes("q.get('cursor')"), '带 withPercept 的那处是 event-list 路由（按 q.get(cursor) 识别）')
@@ -214,7 +217,7 @@ async function main() {
   for (const lit of INTERNAL) ok(idxSrc.includes(lit), '内部调用点保持旧写法逐字未变：' + lit)
   // ★2026-10-25 同源上调（2 → 3）：新增的 L7251 那处也是 `list(storePath, { all: true })` 逐字写法，
   //   与既有 2 处同口径（证明新代码复用了既有读法，而不是另造一个读法）。
-  eq(idxSrc.split('eventStorePre.list(storePath, { all: true })').length - 1, 2, 'list(storePath,{all:true}) 共 2 处且逐字一致')
+  eq((idxSrc.split('eventStorePre.list(storePath, { all: true })').length - 1) + (curateSrc.split('eventStorePre.list(storePath, { all: true })').length - 1), 2, 'list(storePath,{all:true}) index.js(1)+curate.js(1) 共 2 处且逐字一致')
   const _uIdx = idxSrc.indexOf('async listUnarchivedPre(')
   const _uBlock = idxSrc.slice(_uIdx, _uIdx + 2200)
   ok(!_uBlock.includes('eventStorePre.detail('), '★正向反证：listUnarchivedPre 不再循环调用 detail（无 N+1 整库重读）')

@@ -32,10 +32,15 @@ const IX_SRC = fs.readFileSync(path.join(REPO, 'lib/index.js'), 'utf8')
 //   原锚 `'refreshRitualPrompt()'` 现在只会命中**调用点**（`this.refreshRitualPrompt()`），
 //   而调用点位置在函数定义之**后** ⇒ `z - a` 变负、函数体切不出来（实测 len=-58196）。
 //   改为「定义签名 + 左花括号」这个**只可能出现在定义处**的锚，判据意图不变（仍锁仪式文案内容）。
-const a = IX_SRC.indexOf('refreshRitualPrompt(retryHint) {')
-const z = IX_SRC.indexOf('/** 按会话 id 取活动 agent')
-ok(a > 0 && z > a, '能切出 refreshRitualPrompt 函数体', 'len=' + (z - a))
-const BODY = IX_SRC.slice(a, z)
+const RITUAL_URL = pathToFileURL(path.join(REPO, 'lib/legacy-compat/ritual.js')).href
+const RITUAL_SRC = fs.readFileSync(path.join(REPO, 'lib/legacy-compat/ritual.js'), 'utf8')
+const a = RITUAL_SRC.indexOf('export function refreshRitualPrompt(retryHint) {')
+const z = RITUAL_SRC.indexOf('export function create(', a)
+ok(a > 0 && z > a, '能切出外置 ritual.js 的 refreshRitualPrompt 函数体', 'len=' + (z - a))
+const BODY = RITUAL_SRC.slice(a, z)
+const { refreshRitualPrompt } = await import(RITUAL_URL)
+const actualPrompt = refreshRitualPrompt(null)
+ok(!/完整新全貌|最新完整全貌/.test(actualPrompt) && actualPrompt.includes('fromEvents=true'), '★真 import 真调用：refreshRitualPrompt(null) 返回新语义文案')
 ok(!/完整新全貌|最新完整全貌/.test(BODY), '★核心：仪式文案不再要求「完整新全貌」（那是 O(白板长度) 的输出源）')
 ok(/fromEvents=true/.test(BODY), '★核心：第 1 步改用 fromEvents=true（正文由事件库渲染）')
 ok(/memory_event\(action=set/.test(BODY), '★核心：改为写四段增量摘要 memory_event(action=set)')
