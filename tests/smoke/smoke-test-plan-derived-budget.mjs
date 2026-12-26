@@ -3,7 +3,9 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { renderPlanFromEventsPre, renderPlanEventIdsPre } from '../../lib/plan-render.js'
+import { renderPlanFromEventsPre, renderPlanEventIdsPre, planSectionsFromEventsPre } from '../../lib/plan-render.js'
+import { anchoredPlanPre } from '../../lib/plan-store.js'
+import { eventStorePre } from '../../lib/event-store.js'
 import { mergeDerivedPlanPre, fitModelCardBodyPre, DERIVED_PLAN_TOTAL_CHAR_MAX } from '../../lib/plan-derived.js'
 import { redrawPlanFileForTestPre } from '../../lib/plan-redraw.js'
 import { planCardsPre } from '../../lib/plan-store.js'
@@ -255,6 +257,132 @@ await test('MUT removing model-body budget fitting makes B-01 & real-data merge 
   // Mutation 2: reintroduce legacy index-mixing for retained cards (exposes non-idempotency on mixed generated+retained).
   const cleanAgain = merge(seeded, bigEvents)
   assert.equal(cleanAgain.ok, true)
+})
+
+
+await test('R-01 recent progress sorts by last activity (cp at / endMs / updatedAt) not creation startMs; display date stays startMs', async () => {
+  const T = (d, h = 0) => Date.parse('2026-' + d + 'T' + String(h).padStart(2, '0') + ':00:00Z')
+  const now = T('12-27', 12)
+  const eOld = {
+    id: 'evt_00old001', name: 'v3.4.10 已正式发布', status: 'closed', startMs: T('12-15'), endMs: T('12-15', 3),
+    createdAt: T('12-15'), updatedAt: T('12-15', 3),
+    sections: { goal: '发布', doing: '已完成发版', next: '收尾' },
+    checkpoints: [{ kind: 'release', at: T('12-15', 3), text: '发版完成' }],
+  }
+  const eActiveOldStart = {
+    id: 'evt_00act002', name: '老早立项但今天还在推进', status: 'active', startMs: T('12-10'), endMs: 0,
+    createdAt: T('12-10'), updatedAt: now - 60000,
+    sections: { goal: '长期治理', doing: '今天刚写检查点', next: '继续推进' },
+    checkpoints: [{ kind: 'progress', at: T('12-10', 2), text: '立项' }, { kind: 'progress', at: now - 60000, text: '刚 append' }],
+  }
+  const eNew = {
+    id: 'evt_00new003', name: '十分钟前刚建的新事件', status: 'active', startMs: now - 600000, endMs: 0,
+    createdAt: now - 600000, updatedAt: now - 300000,
+    sections: { goal: '新目标', doing: '刚起步', next: '第一步' },
+    checkpoints: [{ kind: 'progress', at: now - 300000, text: '新检查点' }],
+  }
+  const secs = planSectionsFromEventsPre([eOld, eActiveOldStart, eNew])
+  const idxActive = secs.recent.indexOf('老早立项但今天还在推进')
+  const idxNew = secs.recent.indexOf('十分钟前刚建的新事件')
+  const idxOld = secs.recent.indexOf('v3.4.10 已正式发布')
+  assert.ok(idxActive >= 0 && idxNew >= 0 && idxOld >= 0)
+  assert.ok(idxActive < idxNew && idxNew < idxOld, 'expected today-active two events ahead of 12-15 closed old event: ' + idxActive + '/' + idxNew + '/' + idxOld)
+  assert.ok(secs.recent.indexOf('### 2026-12-10 · 老早立项但今天还在推进') >= 0, 'display date of eActiveOldStart must remain startMs 12-10 (not endMs/cp 12-27)')
+  assert.ok(secs.recent.indexOf('### 2026-12-27 · 十分钟前刚建的新事件') >= 0)
+  // Current status table ordering & semantics unchanged: startMs desc, closed excluded
+  assert.ok(secs.current.indexOf('十分钟前刚建的新事件') < secs.current.indexOf('老早立项但今天还在推进'), '当前状态 table still ordered by startMs desc')
+  assert.equal(secs.current.includes('v3.4.10 已正式发布'), false, 'closed event still excluded from 当前状态')
+})
+
+await test('R-02 official eventStorePre.list() 7-key projection (only updatedAt) renders and persists in updatedAt-desc order after anchoredPlanPre', async () => {
+  const storeFile = path.join(root, 'store-order', 'event-store.json')
+  await fs.mkdir(path.dirname(storeFile), { recursive: true })
+  // Simulate old events created on 12-10/12-15 whose ids are alphabetically LARGE (so buggy ordinal tie-break puts them first),
+  // then append fresh checkpoints today to two of them via real eventStorePre.append.
+  const baseT = Date.UTC(2026, 11, 15, 8, 0, 0)
+  const createdIds = []
+  const idByLabel = {}
+  for (let i = 0; i < 6; i++) {
+    // Craft high-hex suffixes on older events and lower-hex on newer ones to stress the old id/ordinal bug
+    const id = 'evt_' + 'f'.repeat(7 - i) + i.toString(16)
+    const wanted = 'evt_' + (i === 5 ? 'fffc8483' : 'e' + i + '0000000')
+    void id; void wanted
+    const r = await eventStorePre.create(storeFile, { name: '旧事件' + i })
+    assert.ok(r && r.ok !== false)
+    const realId = r.event ? r.event.id : r.id
+    createdIds.push({ realId, label: i })
+    idByLabel[i] = realId
+  }
+  // Verify list() returns 7-key projection without startMs/checkpoints (pins the contract that caused the bug)
+  const listed = await eventStorePre.list(storeFile, { all: true })
+  assert.ok(listed.events.length >= 6)
+  assert.equal('startMs' in listed.events[0], false)
+  assert.equal('checkpoints' in listed.events[0], false)
+  assert.ok('updatedAt' in listed.events[0])
+  // Reorder list() output deterministically with explicit distinct updatedAt and scrambled ids:
+  const t0 = Date.UTC(2026, 11, 27, 10, 0, 0)
+  const syntheticListProjection = [
+    { id: 'evt_fffc8483', name: '12月15日 closed 老事件', summary: 's', status: 'closed', sections: {}, updatedAt: t0 - 10 * 86400000, checkpointCount: 12 },
+    { id: 'evt_11111111', name: '今天刚 append 的老立项事件', summary: 's', status: 'active', sections: {}, updatedAt: t0, checkpointCount: 5 },
+    { id: 'evt_22222222', name: '今天刚新建的事件', summary: 's', status: 'active', sections: {}, updatedAt: t0 - 60000, checkpointCount: 1 },
+  ]
+  // Seed ordinals by id lexicographic order exactly like index.js fromEvents branch does (29011-29014)
+  const ordMap = new Map()
+  syntheticListProjection.slice().sort((a, b) => String(a.id).localeCompare(String(b.id))).forEach((e, i) => ordMap.set(String(e.id), i + 1))
+  const seeded = syntheticListProjection.map((e) => Object.assign({}, e, { ordinal: ordMap.get(String(e.id)) || 0 }))
+  const rendered = renderPlanFromEventsPre(seeded, { wsName: 'order-test', now: Date.UTC(2026, 11, 27, 12) })
+  const anchored = anchoredPlanPre('order-test', rendered)
+  const cards = planCardsPre(anchored).filter((c) => c.title.startsWith('### '))
+  assert.equal(cards.length, 3)
+  assert.ok(cards[0].title.includes('今天刚 append 的老立项事件'), 'today active must be #1, got: ' + cards[0].title)
+  assert.ok(cards[1].title.includes('今天刚新建的事件'), 'today new must be #2, got: ' + cards[1].title)
+  assert.ok(cards[2].title.includes('12月15日 closed 老事件'), '12-15 closed must sink to #3, got: ' + cards[2].title)
+  // Also derived merge must persist this same order
+  const merged = mergeDerivedPlanPre('', { text: rendered, eventIds: renderPlanEventIdsPre(seeded) }, { workspaceKey: 'order-test' })
+  assert.equal(merged.ok, true, merged.error)
+  const mCards = planCardsPre(merged.text).filter((c) => c.title.startsWith('### '))
+  assert.deepEqual(mCards.map((c) => c.title), cards.map((c) => c.title))
+})
+
+await test('R-03 real 136-event store: top 5 in recent progress are recently active events and 12-15 closed v3.4.10 is not in top 5', async () => {
+  const srcDir = process.env.CR10_REAL_WS || 'C:/Users/JH Z/.dsh/memory/workspaces/--D--dsh-auto-memory--'
+  const store = JSON.parse(await fs.readFile(path.join(srcDir, 'handoff', 'event-store.json'), 'utf8'))
+  const ids = renderPlanEventIdsPre(store.events)
+  assert.equal(ids.length, 30)
+  const byId = new Map(store.events.map((e) => [e.id, e]))
+  const top5 = ids.slice(0, 5).map((id) => byId.get(id))
+  assert.ok(top5.every((e) => e && e.status === 'active'), 'top 5 must all be active events: ' + JSON.stringify(top5.map((e) => [e && e.status, e && e.name])))
+  const actTimes = top5.map((e) => Math.max(e.endMs || 0, e.updatedAt || 0, ...(e.checkpoints || []).map((c) => Number(c.at) || 0)))
+  for (let i = 1; i < actTimes.length; i++) assert.ok(actTimes[i - 1] >= actTimes[i], 'top 5 must be in non-increasing last-activity order')
+  const v3410 = store.events.find((e) => e.status === 'closed' && String(e.name).includes('v3.4.10 已正式发布'))
+  if (v3410) assert.equal(ids.slice(0, 5).includes(v3410.id), false, '12-15 closed v3.4.10 must not be in top 5')
+  // Merged whiteboard text preserves the exact rendered recent order
+  const before = await fs.readFile(path.join(srcDir, 'handoff', 'PLAN.md'), 'utf8')
+  const m = merge(before, store.events)
+  assert.equal(m.ok, true)
+  const positions = ids.slice(0, 5).map((id) => m.text.indexOf('eventId: ' + id))
+  assert.ok(positions.every((p) => p >= 0))
+  for (let i = 1; i < positions.length; i++) assert.ok(positions[i - 1] < positions[i], 'merged recent card order must match render order')
+})
+
+await test('MUT reverting recent sort key to eventTimePre (startMs) turns R-01 red', async () => {
+  const clean = await fs.readFile(path.resolve('lib/plan-render.js'), 'utf8')
+  const from = 'const ta = recentActivityTimePre(a), tb = recentActivityTimePre(b)'
+  assert.equal(clean.split(from).length - 1, 1, 'recent sort key anchor must appear once')
+  const libDir = path.join(root, 'mutant-startms-sort')
+  await fs.mkdir(libDir, { recursive: true })
+  for (const dep of ['plan-render.js', 'event-store.js', 'event-render.js', 'event-write.js', 'shared-state-lock.js', 'file-boundary.js', 'wb-sidecar.js', 'plan-store.js']) {
+    try { await fs.copyFile(path.join('lib', dep), path.join(libDir, dep)) } catch {}
+  }
+  try { await fs.mkdir(path.join(libDir, 'ledger-doc'), { recursive: true }); await fs.copyFile(path.join('lib', 'ledger-doc', 'protocol.js'), path.join(libDir, 'ledger-doc', 'protocol.js')) } catch {}
+  await fs.writeFile(path.join(libDir, 'plan-render.js'), clean.replace(from, 'const ta = eventTimePre(a), tb = eventTimePre(b)'), 'utf8')
+  const mm = await import(pathToFileURL(path.join(libDir, 'plan-render.js')).href + '?mut=startms')
+  const T = (d) => Date.parse('2026-12-' + d + 'T00:00:00Z')
+  const out = mm.planSectionsFromEventsPre([
+    { id: 'evt_00000001', name: 'E_OLD_CLOSED', status: 'closed', startMs: T('15'), updatedAt: T('15') },
+    { id: 'evt_00000002', name: 'E_ACTIVE_OLDSTART', status: 'active', startMs: T('10'), updatedAt: T('27'), checkpoints: [{ at: T('27') }] },
+  ]).recent
+  assert.ok(out.indexOf('E_OLD_CLOSED') < out.indexOf('E_ACTIVE_OLDSTART'), 'mutant must regress to startMs order and be caught')
 })
 
 console.log('SUMMARY PASS ' + pass + ' / FAIL ' + fail)
