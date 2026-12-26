@@ -31,7 +31,9 @@ ok(binding.includes('evt_00000001'), '★正：绑定块含 eventId')
 ok(binding.includes('实现事件接续'), '正：含事件名')
 ok(/status=active/.test(binding), '正：含原始状态值（模型可据此判断是否已 close）')
 ok(binding.includes('【事件绑定】'), '正：有固定标题（可被既有解析识别）')
-ok(binding.includes('不要用 memory_event(action=create) 重复建'), '★正：明确禁止重复建事件（防「同一任务变两个事件」）')
+// Memory V2 契约更新：原断言包含「不要用 memory_event(action=create) 重复建」，现验证温和版「继续推进此任务时请使用 eventId=」且不并入无关内容（V2 更新）
+ok(binding.includes('继续推进此任务时请使用 eventId=evt_00000001') && binding.includes('不要把无关内容并入本任务'), '★正：明确引导沿用本事件 eventId 且不并入无关内容（Memory V2 温和版防重复建事件）')
+ok(!binding.includes('不要用 memory_event(action=create) 重复建'), '★正：Memory V2 不再使用生硬禁止 create 的旧措辞')
 ok(binding.includes('进行'), '正：状态中文化（active→进行）')
 
 console.log('[E-2] 负路径：无事件 ⇒ **零字节**，不得输出占位')

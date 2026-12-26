@@ -165,7 +165,15 @@ try {
   // 真调 store.set ⇒ 应抛（证明校验没放松）
   let rawErr = '';
   try { await STORE.eventStorePre.set(brokenPath, 'evt_beefdead', { summary: 'x' }) } catch (e) { rawErr = String(e && e.message) }
-  ok(/missing:outcome/.test(rawErr), '★★★T36-7a store 层仍**抛错**（16 字段锁未放松）', rawErr.slice(0, 80));
+  // Memory V2 契约更新：缺失可空元数据（outcome/skillRef/pausedReason 等）不再阻断老任务写入（自动补齐默认值），
+  // 但显式非法枚举/非法字段仍 fail-closed 拒绝。
+  ok(rawErr === '', '★★★T36-7a Memory V2：仅缺可空历史元数据的老事件 set 成功补齐不再阻断（rawErr 为空）', rawErr.slice(0, 80));
+  fs.writeFileSync(brokenPath, JSON.stringify({ schema: 'v4_event_store_v1', events: [
+    { id: 'evt_beefdead', name: '非法枚举', summary: '旧', outcome: null, skillRef: null, status: 'archived', sections: { goal:'',doing:'',deadend:'',next:'' }, checkpoints: [], constraints: [], userPercept: [], agentTrace: [], sharedGround: [], commitments: [], createdAt: 1, updatedAt: 1 },
+  ] }), 'utf8');
+  let badEnumErr = '';
+  try { await STORE.eventStorePre.set(brokenPath, 'evt_beefdead', { summary: 'x' }) } catch (e) { badEnumErr = String(e && e.message) }
+  ok(/bad-status/.test(badEnumErr), '★★★T36-7a2 显式非法枚举 status:archived 仍 fail-closed 拒绝', badEnumErr.slice(0, 80));
   // 断言源码里有可读错误的包装（守卫，非功能证据）
   ok(IX.indexOf('该事件是**旧形状**') >= 0 && IX.indexOf('memory_upgrade') > 0, '★★★T36-7b 工具层把它包装成**可读错误 + 可行下一步**（守卫）');
 
