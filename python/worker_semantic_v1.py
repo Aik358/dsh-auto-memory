@@ -701,11 +701,14 @@ class SemanticWorker(base.Worker):
         tool_failures = sum(
             1 for s in window if isinstance(s, dict) and
             (s.get('errorName') or s.get('errorCode') or s.get('toolOk') is False))
-        recency = 0.0
+        # P0: 缺失/非法 occurredAt 取中性 0.5（无候选仍 0.0），排除 bool/NaN/inf/异常未来时间
+        import time as _t
+        import math as _t_math
+        recency = 0.5 if candidates else 0.0
         occurred = (candidates[0] or {}).get('occurredAt') if candidates else None
-        if isinstance(occurred, (int, float)) and occurred > 0:
-            import time as _t
-            age_days = max(0.0, (_t.time() * 1000 - occurred) / 86400000.0)
+        now_ms = _t.time() * 1000
+        if (type(occurred) in (int, float) and occurred > 0 and occurred <= now_ms and _t_math.isfinite(occurred)):
+            age_days = max(0.0, (now_ms - occurred) / 86400000.0)
             recency = 1.0 / (1.0 + age_days / 30.0)
         return {
             'denseTop': round(float(top), 6),
