@@ -47,8 +47,8 @@ function seedStore(events) {
   fs.writeFileSync(STORE, JSON.stringify({ schema: 'v4_event_store_v1', events, updatedAt: 1 }), 'utf8')
 }
 const EV = (id, name, status) => ({
-  id, name, status, summary: '', sections: { goal: '', doing: '', deadend: '', next: '' },
-  checkpoints: [], constraints: [], userPercept: [], agentTrace: [], sharedGround: [], commitment: [],
+  id: id === 'evt_1' ? 'evt_00000001' : id === 'evt_2' ? 'evt_00000002' : 'evt_' + String(id).padStart(8, '0').slice(-8), name, status, summary: '', sections: { goal: '', doing: '', deadend: '', next: '' },
+  checkpoints: [], constraints: [], userPercept: [], agentTrace: [], sharedGround: [], commitments: [],
   createdAt: 1, updatedAt: 1,
 })
 const PROPOSAL = (names) => ({
@@ -156,22 +156,22 @@ try {
   }
 
   console.log('')
-  console.log('== E. 不物理删除旧事件（用户裁定 Q4）==')
+  console.log('== E. 不物理删除旧事件且严格符合 schema（用户裁定 Q4 + Memory V2 防脏库门）==')
   {
-    seedStore([EV('evt_1', '旧事件一', 'active'), EV('evt_2', '已归档的', 'archived')])
+    seedStore([EV('evt_1', '旧事件一', 'active'), EV('evt_2', '已关闭的', 'closed')])
     const proposal = PROPOSAL(['新事件甲'])
     const r = await applyRegroupPre({ proposal, storePath: STORE, backupDir: BK, token: proposalTokenPre(proposal), apply: true, allowLegacyRegroupWrite: true })
     const store = await readStorePre(STORE)
-    ok(r.ok === true, 'E-1 落盘成功')
+    ok(r.ok === true, 'E-1 落盘成功', r.error)
     ok(store.events.length === 3, 'E-2 ★★旧事件**没有被删除**（2 旧 + 1 新 = 3）', store.events.length)
-    const old1 = store.events.find((e) => e.id === 'evt_1')
-    ok(!!old1 && old1.status === 'archived', 'E-3 ★旧 active 被标 archived（不是删）', old1 && old1.status)
-    ok(!!old1 && !!old1.archivedAt && old1.archivedBy === 'regroup', 'E-4 归档带时间与来源标记')
-    const already = store.events.find((e) => e.id === 'evt_2')
-    ok(!!already && already.status === 'archived', 'E-5 已归档的不重复处理')
-    const created = store.events.filter((e) => e.origin === 'regroup-ai')
-    ok(created.length === 1 && created[0].name === '新事件甲', 'E-6 新事件已创建且带 origin', created.length)
-    ok(Array.isArray(created[0].memberLedgers) && created[0].memberLedgers.length === 1, 'E-7 ★成员账本被记录（可回溯）', created[0].memberLedgers.join(','))
+    const old1 = store.events.find((e) => e.id === 'evt_00000001')
+    ok(!!old1 && old1.status === 'closed' && !!old1.outcome, 'E-3 ★旧 active 被收口为合法 closed（绝不写非法 archived）', old1 && old1.status)
+    ok(old1 && !('archivedAt' in old1) && !('archivedBy' in old1), 'E-4 不写入非 schema 字段 archivedAt/archivedBy')
+    const already = store.events.find((e) => e.id === 'evt_00000002')
+    ok(!!already && already.status === 'closed', 'E-5 已 closed 的不重复处理')
+    const created = store.events.filter((e) => e.rationale && e.rationale.includes('批量重整'))
+    ok(created.length === 1 && created[0].name === '新事件甲', 'E-6 新事件已创建且带合法 rationale', created.length)
+    ok(Array.isArray(created[0].members) && created[0].members.length === 1, 'E-7 ★来源清单记录到合法字段 members（可回溯）', (created[0].members || []).join(','))
   }
 
   console.log('')
