@@ -285,6 +285,7 @@ t('D5 ★负向：任一档位与前两档不一致则 FAIL（防止断言恒真
 //    ⇒ 断言口径必须是"调用点在场", 而不是"函数存在"。
 // ─────────────────────────────────────────────────────────────
 const IDX_SRC = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
+const SH_SRC = readFileSync(new URL('../../lib/recall/session-history.js', import.meta.url), 'utf8')
 const CLI_SRC = readFileSync(new URL('../../lib/client.js', import.meta.url), 'utf8')
 
 t('E1 P2-4 注入端真的调用了 whiteboardTagMapPre(不是只定义)', () => {
@@ -301,9 +302,10 @@ t('E2 P3-2 第3层唤醒句在场(且指明两工具名)', () => {
 })
 
 t('E3 P2-3 searchHandoffCorpus 已升 tag/段级优先(结构化臂 + 词法兜底两段都在)', () => {
-  const i = IDX_SRC.indexOf('async searchHandoffCorpus(')
-  assert(i > 0, 'searchHandoffCorpus 不在场')
-  const body = IDX_SRC.slice(i, i + 3000)
+  const i = SH_SRC.indexOf('export async function searchHandoffCorpusPre(')
+  assert(i > 0, 'searchHandoffCorpus 实现不在场（lib/recall/session-history.js）')
+  assert(IDX_SRC.includes('searchHandoffCorpusPre.call(this, terms, limit, p)'), 'index.js 薄壳必须委托给 searchHandoffCorpusPre')
+  const body = SH_SRC.slice(i, i + 3000)
   assert(body.includes('by_tag') || body.includes('byTag'), 'P2-3: 结构化臂必须消费 by_tag 倒排')
   assert(body.includes('白板结构化/'), 'P2-3: 结构化命中必须带可辨识 label(白板结构化/)')
   assert(body.includes('const scan = async (label, filePath, maxMatches)'), 'P2-3: 词法臂(兜底)必须原样保留')

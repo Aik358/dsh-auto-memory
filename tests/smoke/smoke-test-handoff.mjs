@@ -260,10 +260,11 @@ ok(SRC.includes("if (scope === 'events') {") && SRC.includes('[记忆检索|even
 // 新增：archive 分支确实存在（负路径 —— 只声明枚举而无分支等于没接线）
 ok(SRC.includes("if (scope === 'archive') {") && SRC.includes('[记忆检索|archive]'), 'memory_recall 的 archive 分支确实接线（含其专属标签，非仅枚举）')
 ok(CSRC.includes("set('handoffEnabled', e.target.checked)") && CSRC.includes("fHandoff: '交接白板'"), '设置页交接白板开关接线(client)')
+import { searchHandoffCorpusPre } from '../../lib/recall/session-history.js'
 const fakeG5 = Object.assign(makeFakeEngine(), { config: { handoffEnabled: true } })
 const listLedgers = bindMethod('async listHandoffLedgers(dir, limit = 12) {', fakeG5)
 fakeG5.listHandoffLedgers = listLedgers
-const searchCorpus = bindMethod('async searchHandoffCorpus(terms, limit, p) {', fakeG5)
+const searchCorpus = (terms, limit, p) => searchHandoffCorpusPre.call(fakeG5, terms, limit, p)
 const seeded = path.join(tmpRoot, 'ws-g5', 'handoff')
 mkdirSync(path.join(seeded, 'archive'), { recursive: true })
 writeFileSync(path.join(seeded, 'PLAN.md'), '# 白板\nM-CM 交接白板:白板归档里藏着关键词斑马')
@@ -277,7 +278,7 @@ ok(hits.length >= 3 && whereAll.includes('白板 PLAN.md') && whereAll.includes(
 ok(hits.reduce((a, h) => a + h.matches.length, 0) <= 8, 'limit 预算生效')
 const hitsLedgerOnly = await searchCorpus(['长颈鹿'], 8, { handoffDir: seeded })
 ok(hitsLedgerOnly.length === 1 && hitsLedgerOnly[0].where.includes('handoff-20260906-080001'), '词命中定位到正确账本篇')
-const searchCorpusOff = bindMethod('async searchHandoffCorpus(terms, limit, p) {', Object.assign(makeFakeEngine(), { config: { handoffEnabled: false }, listHandoffLedgers: listLedgers }))
+const searchCorpusOff = (terms, limit, p) => searchHandoffCorpusPre.call(Object.assign(makeFakeEngine(), { config: { handoffEnabled: false }, listHandoffLedgers: listLedgers }), terms, limit, p)
 ok((await searchCorpusOff(['斑马'], 8, { handoffDir: seeded })).length === 0, 'handoffEnabled=false 语料检索返回空')
 
 console.log('[handoff] G5.5 M-CM4 自动窗口检测(resolveWaterWindow)')

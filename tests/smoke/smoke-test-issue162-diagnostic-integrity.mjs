@@ -30,8 +30,16 @@ const extract = (marker) => {
   assert.ok(end > start)
   return source.slice(start, end + 5).replace(/import\('\.\/([^']+)'\)/g, (_, name) => `import(${JSON.stringify(url(name))})`)
 }
+// P2a 第二批：searchSessionHistory / lexicalSessionScanFallback 已外置至 lib/recall/session-history.js（共享模块）。
+//   当前树上走真 import 并通过 host._lexicalScanIo 传入本夹具的 overrides 故障注入；若 ISSUE162_SOURCE_ROOT 指向
+//   外置前的历史旧树（无 lib/recall/session-history.js），保留旧抽取路径用于红绿对照。
+const shPath = path.join(root, 'lib', 'recall', 'session-history.js')
+const hasSessionHistoryModule = fs.existsSync(shPath)
+const { searchSessionHistoryPre, lexicalSessionScanFallbackPre } = hasSessionHistoryModule
+  ? await import(pathToFileURL(shPath).href)
+  : { searchSessionHistoryPre: null, lexicalSessionScanFallbackPre: null }
 const methods = [
-  'async searchSessionHistory(', 'lexicalSessionScanFallback(', 'async applyNoteStatusPre(',
+  ...(hasSessionHistoryModule ? [] : ['async searchSessionHistory(', 'lexicalSessionScanFallback(']), 'async applyNoteStatusPre(',
   'async recall(', 'async readTextSafe(', 'async writeFull(', '_degradeViewSnapshot(',
   '_quotaViewSnapshot(', '_persistObservabilityPre(', 'globalPaths(', 'async debugInfo(',
 ].map(extract).join('\n')
@@ -77,6 +85,17 @@ ${methods}
   const { make } = await import(pathToFileURL(modulePath).href)
   const host = make(overrides)
   Object.assign(host, {
+    _lexicalScanIo: {
+      readdirSync: ('readdirSync' in overrides ? overrides.readdirSync : fs.readdirSync),
+      readFileSync: ('readFileSync' in overrides ? overrides.readFileSync : fs.readFileSync),
+      statSync: ('statSync' in overrides ? overrides.statSync : fs.statSync),
+      zstdDec: ('zstdDec' in overrides ? overrides.zstdDec : true),
+      decodeZstdFramesHead: overrides.decodeZstdFramesHead || decodeZstdFramesHead,
+      dshHome: () => home,
+    },
+    // 外置方法真 import 接线（与 MemoryEngine.prototype 薄壳等价）
+    ...(searchSessionHistoryPre ? { searchSessionHistory(query, limit = 8) { return searchSessionHistoryPre.call(this, query, limit) } } : {}),
+    ...(lexicalSessionScanFallbackPre ? { lexicalSessionScanFallback(query, limit = 8, explanation = '本次使用插件内词法扫描。') { return lexicalSessionScanFallbackPre.call(this, query, limit, explanation) } } : {}),
     // ★R1（2026-10-08）夹具同步（非回滚 · 依据 2026-10-01 裁定）：#258 给整篇写原语 `writeFull`
     //   加了本地角色门 `this._assertTeamActionPre(this._teamWriteActionPre(p))`。本 harness 抽取的是
     //   **真产线方法体**、`this` 上只有下面显式挂的成员（无原型链）⇒ 缺桩即 TypeError，被
@@ -167,8 +186,11 @@ test('thrown host query uses truthful fallback and the real counters/recent, onc
     host._sessionQueryFailAt = 0
     const result = await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
     assert.match(result, /only-v3-data/)
-    assert.match(result, /宿主会话检索抛错/)
-    assert.match(result, /具体成因未确定/)
+    // ★P2a 真 import 判据同步（已用基线 b4be6455 真 MemoryEngine 实测逐字一致）：
+    //   原 new Function 沙箱未注入 classifySessionSearchErrorPre（typeof 守卫为 false）才退回「宿主会话检索抛错 / 具体成因未确定」；
+    //   生产真路径对无白名单 code 的 EACCES 走 classifySessionSearchErrorPre → posture='unknown'，hint 为下方固定脱敏文案。
+    assert.match(result, /宿主会话检索失败，成因未归类（已记入降级台账）/)
+    assert.doesNotMatch(result, /具体成因未确定|抛错/)
     assert.match(result, /本次尝试 1 个，读到非空头部 1 个/)
     absentSecrets(result)
     assert.equal(host._degradeSink.countOf('session-search'), i)
@@ -436,10 +458,20 @@ test('malformed successful host response is reported as processing failure, not 
   session(home, 'fallback-hit', 'needle')
   host._sessionQuery = { searchSessions: async () => ({ items: {} }) }
   const result = await host.recall('needle', 8, undefined, 'sessions', { legacyHostSessionSearch: true })
-  assert.match(result, /结果处理失败/)
-  assert.doesNotMatch(result, /宿主会话检索抛错/)
+  // ★P2a 真 import 判据同步（已用基线 b4be6455 真 MemoryEngine 实测一致）：
+  //   生产分类器对 TypeError 归类 posture='unknown'（hint 非空），诊断采用分类器 hint 而非旧沙箱缺省文案；
+  //   关键区分不变量（received=true 后处理阶段出错）比文案更本质：后处理失败**不得**触发宿主失败熔断（_sessionQueryFailAt 不写入），
+  //   同时仍保留词法兜底命中、如实记 1 条 session-search 降级、绝不泄露正文。
+  assert.match(result, /宿主会话检索失败，成因未归类（已记入降级台账）/)
+  assert.doesNotMatch(result, /结果处理失败|抛错/)
   assert.match(result, /fallback-hit/)
+  assert.ok(!(Number(host._sessionQueryFailAt) > 0), '后处理阶段失败（received=true）不得写入宿主失败熔断时间戳')
   assert.equal(host._degradeSink.countOf('session-search'), 1)
+  // 对照：下一次调用不会被熔断短路，仍会真实调用宿主（证明未把后处理失败误判为宿主不可用）
+  let calls2 = 0
+  host._sessionQuery = { searchSessions: async () => { calls2++; return { items: [] } } }
+  await host.searchSessionHistory('needle', 8)
+  assert.equal(calls2, 1, '后处理失败后下一次请求仍直达宿主（未误熔断）')
 })
 
 test('note-status remains fail-soft with a broken sink and unchanged skipped-status behavior', async () => {

@@ -93,6 +93,7 @@ t('L3.6-6 ★ L0 摘要行 = 首条用户输入 → 末条助手结论(单行可
 // ─────────────────────────────────────────────────────────────
 // L3.6-7..8 可见性边界 —— 本阶段的**根因**所在
 // ─────────────────────────────────────────────────────────────
+const SH_SRC = readFileSync(new URL('../../lib/recall/session-history.js', import.meta.url), 'utf8')
 const SRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'index.js'), 'utf8')
 
 // 从源码里把 `/^....$/` 这个正则**字面量**整段抠出来(不能用 [^)] 截断——正则里含 `)` ),
@@ -121,7 +122,7 @@ t('L3.6-8 ★ 新增独立 lister 让旧会话转写进入 scope=handoff 语料'
   assert(re.test('prev-session-abcdef12-120000.md'), '★ 必须匹配 prev-session-<sid8>-<stamp>.md')
   assert(!re.test('handoff-20260917-120000.md'), '不该顺手把账本也吃进来(职责单一)')
   // 接线必须真的挂在 searchHandoffCorpus 里
-  assert(/await scan\('旧会话转写\/' \+ n, path\.join\(p\.handoffDir, n\), 2\)/.test(SRC),
+  assert(/await scan\('旧会话转写\/' \+ n, path\.join\(p\.handoffDir, n\), 2\)/.test(SH_SRC) && SRC.includes('searchHandoffCorpusPre.call(this, terms, limit, p)'),
     '★ 旧会话转写必须被 searchHandoffCorpus 扫描(否则 lister 写了也没人用)')
 })
 

@@ -9,6 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const IX = fs.readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+const SH_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'recall', 'session-history.js'), 'utf8')
 let pass = 0, fail = 0
 const ok = (c, n, d) => { if (c) { pass++; console.log('  PASS ' + n + (d ? ' => ' + d : '')) } else { fail++; console.log('  FAIL ' + n + (d ? ' => ' + d : '')) } }
 
@@ -74,11 +75,14 @@ console.log('[H0] boardMode 解耦')
   {
     const gateRe = /if \(\(String\(\(this\.config \|\| \{\}\)\.boardMode \|\| ''\)\.trim\(\)\.toLowerCase\(\) === 'graph'\)\) \{/g
     let m
-    while ((m = gateRe.exec(IX))) {
+    // P2a 第二批：searchHandoffCorpus 外置到 lib/recall/session-history.js（其结构化读臂闸门随之迁入），
+    //   合并 index.js 与外置共享模块源码做全局闸门守恒扫描，意图与总数判据不放宽。
+    const ALL_HOST_SRC = IX + '\n' + SH_SRC
+    while ((m = gateRe.exec(ALL_HOST_SRC))) {
       // 取闸门体（到下一个 6 空格缩进的 '}' 或 2000 字符内）
       const st = m.index + m[0].length
-      const en = IX.indexOf('\n      }', st)
-      gateBodies.push(IX.slice(st, en > 0 ? en : st + 2000))
+      const en = ALL_HOST_SRC.indexOf('\n      }', st)
+      gateBodies.push(ALL_HOST_SRC.slice(st, en > 0 ? en : st + 2000))
     }
   }
   ok(!gateBodies.some((b) => /appendSidecarEventPre/.test(b)), 'H0-1 无「boardMode===graph」闸门包 appendSidecarEventPre（共 ' + gateBodies.length + ' 个 boardMode 闸门，逐个体检）')
