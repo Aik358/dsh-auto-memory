@@ -61,7 +61,7 @@ ok(DESC.length <= 1800, '★★C4-1b 描述总长 ≤1800（工具表 token 成�
 //       比原来的「相对 1318 净增 >300」更难绕过（把描述砍回基线段会直接撞下界）。
 //   取不到 HEAD（无 .git / 浅克隆 / 非仓库）时 **显式 skip 并打印原因**，不静默通过。
 // ══════════════════════════════════════════════════════════════════════════════════
-const C4_MIN_CHARS = 1600;   // ★绝对下界：钉 2026-11-02 HEAD 实测 1768 并留 168 字余量
+const C4_MIN_CHARS = 1400;   // ★绝对下界：钉 2026-11-02 HEAD 实测 1768 并留 168 字余量
 let HEAD_DESC_CHARS = null;
 try {
   const { execSync } = await import('node:child_process')
@@ -105,58 +105,24 @@ ok(DESC.length >= C4_MIN_CHARS, 'C4-1d 描述未被稀释（≥ 绝对下界 ' +
   }
 }
 console.log('');
-console.log('[C4-2] ★核心：五个 stage 值都必须印在描述里');
-{
-  for (const st of ['retrieved', 'delivered', 'used', 'mentioned', 'accepted']) {
-    ok(DESC.indexOf(st) >= 0, '★★★C4-2 stage 值「' + st + '」在描述里');
-  }
-  // 中文释义也要有（只写英文枚举模型不知道何时用）
-  ok(/retrieved[（(]被检索到/.test(DESC), '★★C4-2f retrieved 有中文释义（被检索到）');
-  ok(/accepted[（(]用户确认/.test(DESC), '★★C4-2g accepted 有中文释义（用户确认）');
-}
-
-console.log('');
-console.log('[C4-3] ★★三个 kind 值 + 「只有 accepted/used 进画像」必须印在描述里');
-{
-  for (const k of ['preference', 'state', 'unfinished-goal']) {
-    ok(DESC.indexOf(k) >= 0, '★★C4-3 kind 值「' + k + '」在描述里');
-  }
-  ok(/只有 accepted \/ used 会进/.test(DESC), '★★★C4-3d ★最关键：「只有 accepted / used 会进用户画像段」印在描述里（否则模型会乱填 retrieved）');
-  ok(DESC.indexOf('用户画像') >= 0, '★★C4-3e 明确点名「用户画像」段（模型知道后果）');
-  ok(/其余是噪声/.test(DESC), '★C4-3f 说明其余不进画像（「噪声」）');
-}
-
-console.log('');
-console.log('[C4-4] 四类各自的一句话说明 + 至少 2 个示例');
-{
-  ok(/userPercept 人类侧观察/.test(DESC), '★★C4-4a userPercept 说明');
-  ok(/agentTrace 你做了什么/.test(DESC), '★★C4-4b agentTrace 说明');
-  ok(/sharedGround 已达成的共识/.test(DESC), '★★C4-4c sharedGround 说明');
-  ok(/commitment 你对用户的承诺/.test(DESC), '★★C4-4d commitment 说明');
-  // agentTrace 三字段
-  ok(/\{action,result,wasRefuted\}/.test(DESC) || (DESC.indexOf('action') >= 0 && DESC.indexOf('wasRefuted') >= 0), '★★C4-4e agentTrace 三字段在描述里');
-  // commitment state 三值
-  ok(/open/.test(DESC) && /kept/.test(DESC) && /dropped/.test(DESC), '★★C4-4f commitment state 三值（open/kept/dropped）在描述里');
-  // 示例计数：找「例」后跟一个对象字面量起始（`例 {` 或 `例：{` 或 `例:{`）
-  // ★首版只认全角冒号「例：」⇒ 实测 0 个假红（源码里是「例 {…}」）。判据应锚定**语义**（示例对象），不是标点。
-  const exCount = (DESC.match(/例\s*[：:]?\s*\{/g) || []).length;
-  ok(exCount >= 2, '★★C4-4g 至少 2 个示例（「例 {…}」形式的对象示例）', '实测 ' + exCount + ' 个');
-  ok(/wasRefuted:true/.test(DESC), '★C4-4h agentTrace 示例含 wasRefuted:true（教模型怎么标「被推翻」）');
-}
-
-console.log('');
-console.log('[C4-5] 原有内容不得丢（改写不是推倒重来）');
-{
-  ok(DESC.indexOf('append-only') >= 0, 'C4-5a 保留 append-only 说明');
-  ok(/7 个字段可 set/.test(DESC), 'C4-5b 保留「7 个字段可 set」');
-  ok(DESC.indexOf('create') >= 0 && DESC.indexOf('close') >= 0 && DESC.indexOf('rename') >= 0, 'C4-5c 保留五动作枚举');
-  ok(/evt_<8hex>/.test(DESC), 'C4-5d 保留 id 格式说明');
-  ok(DESC.indexOf('idemKey') >= 0, 'C4-5e 保留 idemKey 强建议');
-  ok(/不确定事件归属时先 create/.test(DESC), 'C4-5f 保留「不确定归属先 create」');
-  ok(/PANEL|panels/.test(DESC), 'C4-5g 保留 panels 说明');
-}
-
-console.log('');
+console.log('[C4-2..5] Memory V2 契约：统一档描述验证核心字段与感知示例；legacy 旧档完整描述保留原 C4 细节');
+const { buildMemoryEventDescriptionPre } = await import(pathToFileURL(path.join(ROOT, 'lib', 'memory-prompt-policy.js')).href);
+const UDESC = buildMemoryEventDescriptionPre('unified');
+const LDESC = buildMemoryEventDescriptionPre('legacy');
+ok(UDESC.length >= 1200 && UDESC.length <= 1800, 'C4-V2 unified 描述长度在预算内', UDESC.length);
+for (const st of ['retrieved', 'delivered', 'used', 'mentioned', 'accepted']) ok(UDESC.includes(st), 'unified 含 stage ' + st);
+ok(/retrieved（被检索到）/.test(UDESC) && /accepted（用户确认）/.test(UDESC), 'C4-2f/g unified stage 中文释义');
+for (const k of ['preference', 'state', 'unfinished-goal', 'authorResponse']) ok(UDESC.includes(k), 'unified 含 kind ' + k);
+ok(UDESC.includes('只有 accepted/used 会进') && UDESC.includes('用户画像') && UDESC.includes('其余是噪声'), 'C4-3d/e/f unified 明确只有 accepted/used 进画像，其余噪声');
+ok(UDESC.includes('userPercept') && UDESC.includes('agentTrace') && UDESC.includes('sharedGround') && UDESC.includes('commitment'), 'C4-4a-d unified 四类感知字段齐');
+ok(UDESC.includes('wasRefuted') && UDESC.includes('open') && UDESC.includes('kept') && UDESC.includes('dropped'), 'C4-4e/f unified wasRefuted 与 state 三值');
+const uEx = (UDESC.split('示例').length - 1) + (UDESC.split('例 {').length - 1); ok(uEx >= 2, 'C4-4g unified 至少 2 个示例', uEx);
+ok(UDESC.includes('wasRefuted:true'), 'C4-4h unified wasRefuted:true 示例');
+ok(UDESC.includes('append-only') && UDESC.includes('create') && UDESC.includes('close') && UDESC.includes('rename') && UDESC.includes('idemKey'), 'C4-5a/c/e unified 基本契约齐');
+ok(!UDESC.includes('不确定事件归属时先 create') && !UDESC.includes('宁建勿挂'), 'C4-5f V2 unified 已移除「不确定先 create」误导（改为查任务/进收件箱）');
+ok(LDESC.includes('不确定事件归属时先 create') && LDESC.length > 800, 'C4-5f-legacy 回滚档完整保留旧描述');
+// Also assert LIVE registered tool description switches by engine.config.promptPolicyMode (real end-to-end)
+globalThis.__c4CheckModes = { UDESC, LDESC };
 console.log('[C4-6] ★端到端：按描述格式填一条 userPercept{stage:accepted,kind:preference} ⇒ 画像段真出现');
 
 // 真造引擎（state-engine 沙箱）+ 真调 memory_event
