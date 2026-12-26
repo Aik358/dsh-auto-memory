@@ -308,7 +308,7 @@ console.log('\n[E2E-P1] 正路径：显式 sourceKind=user 真人长问题 + 后
   const { listInboxRecordsPre, inboxPathPre } = await import('../../lib/memory-inbox.js')
   const runP1Case = async (label, extraConfig, writeMode) => {
     const cleanQuestion = '请核查发布流水线回滚开关与灰度配置的一致性 REALP1INTENT'
-    const h = makeHarness(label, { episodicMinSegments: 1, autoConsolidateWriteMode: writeMode, ...extraConfig })
+    const h = makeHarness(label, { episodicMinSegments: 1, ...(writeMode !== undefined ? { autoConsolidateWriteMode: writeMode } : {}), ...extraConfig })
     // 前序轮次（不同 turn，验证限窗不会串入）
     h.pushEvents([turnStartEv(1), userMsgEv('历史轮问题 PREV_TURN_Q_SHOULD_NOT_APPEAR ' + LONG_SUFFIX, 'user'), assistantMsgEv('历史轮回复 ' + LONG_SUFFIX, 1), turnEndEv(1)])
     h.pushEvents([
@@ -371,7 +371,7 @@ console.log('\n[E2E-P1] 正路径：显式 sourceKind=user 真人长问题 + 后
     if (writeMode === 'legacy') {
       ok(foundWritten, 'P1 今日日志文件真实写入沉淀要点（autoConsolidateWriteMode=legacy，全链路无提前 skip）', 'logFiles=' + JSON.stringify(logFiles))
     } else {
-      // Memory V2 默认契约：autoConsolidateWriteMode=inbox 时要点写 Inbox，不双写日报 .md，也不建壳事件。
+      // Memory V2 契约：inbox 档或 bound_event 在无会话焦点时，要点写 Inbox，不双写日报 .md，也不建壳事件。
       const inboxRecords = (await listInboxRecordsPre(inboxPathPre(resolved.projectDir))).items || []
       const inInbox = inboxRecords.some((rec) => String(rec.text || '').includes('沉淀来源与轮窗回归验证') || (rec.meta && JSON.stringify(rec).includes('注入上下文不会进入长期记忆要点'))) || inboxRecords.some((rec) => String(rec.text || '').includes('注入上下文不会进入长期记忆要点'))
       ok(inInbox, 'P1-V2 默认 inbox 档要点真实写入 Inbox（全链路无提前 skip）', JSON.stringify(inboxRecords.map((r) => String(r.text).slice(0, 60))))
@@ -380,12 +380,15 @@ console.log('\n[E2E-P1] 正路径：显式 sourceKind=user 真人长问题 + 后
       ok(!fs.existsSync(storeFile), 'P1-V2 默认 inbox 档事件库不建壳事件（event-store.json 未生成）', storeFile)
     }
   }
-  // 第一组：Memory V2 默认 autoConsolidateWriteMode='inbox'（makeHarness 未覆盖即为生产默认）
+  // 第一组（2026-12-27 用户裁定新默认）：autoConsolidateWriteMode='bound_event'（绑定焦点事件，无焦点才回退 Inbox）
+  // 该 harness 会话无 memory_event/memory_log 写调用 ⇒ bound_event 绑不到焦点，须回退写 Inbox 且不建壳事件；
+  // 同时补正向反证：显式传 inbox 档也走同一回退，显式传 legacy 走原日志文件。
   {
     const probe = makeHarness('p1-default-probe')
-    ok(String(probe.engine.config.autoConsolidateWriteMode || 'inbox') === 'inbox', 'P1 确认生产默认 autoConsolidateWriteMode=inbox')
+    ok(String(probe.engine.config.autoConsolidateWriteMode || '') === 'bound_event', 'P1 确认生产默认 autoConsolidateWriteMode=bound_event')
   }
-  await runP1Case('p1', {}, 'inbox')
+  await runP1Case('p1', {}, undefined)
+  await runP1Case('p1-explicit-inbox', {}, 'inbox')
   // 第二组：显式回滚 autoConsolidateWriteMode='legacy'，原样跑通旧写今日日志全部断言
   await runP1Case('p1-legacy', {}, 'legacy')
 } finally {

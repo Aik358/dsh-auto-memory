@@ -841,8 +841,9 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 // V2 更新（2026-12-26）：原 sha16 D5A0335513563490（长度 1,782,115），现更新为 '927F911E2FFA6447'（长度 1,840,781）。
 // Memory V2 契约更新：Memory V2 主控接线（commit 98a56e3d）与接续三档/短卡接续合入（commit 666fe820）对 lib/index.js 的已提交演进；
 // 值取自本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写），判据意图不变（宿主 index.js 不得无痕漂移）。
-// P2a 外置重钉（2026-12-27）：ritual/curate/consolidation 旧兼容实现迁 lib/legacy-compat/ 后 index.js LF 归一化实际 sha16=5E1E2D769AD8A176（原 927F911E2FFA6447）；path: API 词法 89 与 22 工具不变。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '09E1FFE53298B9C0', 'P2a legacy-compat lazy-load extraction (2026-12-27; prior 927F911E2FFA6447)')
+// 2026-12-27 write-sop-fix 重钉：五步顺序 SOP、bound_event 焦点绑定路由、Inbox 待办提醒升级、静态段旧句清理与 [硬约束] 计数口径统一（用户裁定新契约）。
+// 值取本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写）：927F911E2FFA6447 -> 20AFABDE1DAC225F。
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '20AFABDE1DAC225F', 'write-sop-fix five-step SOP + bound_event routing + inbox todo notice (2026-12-27; prior 927F911E2FFA6447 from 2026-12-26 Memory V2 wiring)')
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
@@ -1110,7 +1111,7 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 // ★2026-12-24 重钉（#616/#618，含 GPT 终审严格 turn/end 闭合、recall 覆盖告警前置与根目录单次 readdir）：1721846 -> 1732258（Δ +10412），字符数由本守卫 actual 读出（IX = lib/index.js LF 归一化）。
 // 2026-12-26 重钉：去静态 dsh-llm 裸依赖（发布包普通用户安装零 ERR_MODULE_NOT_FOUND）+ 一次性唤回条数/待办提醒移出主快照（改走 pre-step 独立 auto-memory 消息），消除精简帧 2424↔2514 横跳重发。
 // V2 更新（2026-12-26）：原长度 1782115，现更新为 1869318（Memory V2 主控 + 接续三档合入后 LF 归一化实测长度，与上方 sha16 同源同批）。
-const BASELINE_DEBT_R153_CHARS = 1858757
+const BASELINE_DEBT_R153_CHARS = 1879858 // 2026-12-27 write-sop-fix 重钉（原 1877814 → 1879858，Δ 2044）
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：
