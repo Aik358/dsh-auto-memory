@@ -226,6 +226,91 @@ await t('T10 端到端修复验证：memory_event 只传顶层 text（不传 che
   assert.equal(ev2.checkpoints.filter(c => c.idemKey === 'origin-e2e-key-1').length, 1, 'idemKey replay must dedupe to 1')
 })
 
+
+await t('T11 [Codex审查修复] sessionLocateCache 在同目录新增 compact 新文件后立即重定位，不读旧文件', async () => {
+  const { readSessionWindow, clearSessionWindowCaches } = await import('../../lib/session-transcript.js')
+  const { zstdCompressSync } = await import('node:zlib')
+  const wsRoot = path.join(workDir, 'cache-ws-root')
+  const wsCwd = path.join(workDir, 'cache-ws-cwd')
+  fs.mkdirSync(wsCwd, { recursive: true })
+  const sDir = path.join(wsRoot, 'ws-hash', 'sess-cache-1')
+  fs.mkdirSync(sDir, { recursive: true })
+  const mkEv = (seq, text) => JSON.stringify({ type: 'user/message', seq, time: 1700000000000 + seq, data: { source: { kind: 'user' }, content: [{ type: 'text', text }] } })
+  const hdr = JSON.stringify({ type: 'session', id: 'sess-cache-1', cwd: wsCwd, version: 4, createdAt: 1700000000000 })
+  const f1 = path.join(sDir, 'session.jsonl.zstd')
+  fs.writeFileSync(f1, zstdCompressSync(Buffer.from(hdr + '\n' + mkEv(10, '旧文件里的原始第一句') + '\n')))
+  // First read populates cache with session.jsonl.zstd
+  const r1 = await readSessionWindow({ sessionsRoot: wsRoot, sessionId: 'sess-cache-1', seqs: [10], workspaceCwd: wsCwd, radius: 2 })
+  assert.ok(r1.ok && r1.messages.some(m => m.text.includes('旧文件里的原始第一句')), 'r1 should read old file first: ' + JSON.stringify(r1).slice(0, 200))
+
+  // Now compact creates a NEWER session.v2.jsonl.zstd with mtime strictly in the future (ensuring pickBestFile picks it)
+  const f2 = path.join(sDir, 'session.v2.jsonl.zstd')
+  fs.writeFileSync(f2, zstdCompressSync(Buffer.from(hdr + '\n' + mkEv(10, 'compact后新文件里的第一句') + '\n' + mkEv(20, 'compact后新增的原话') + '\n')))
+  const future = new Date(Date.now() + 5000)
+  fs.utimesSync(f2, future, future)
+
+  // Must re-resolve directory and read the NEW file (before fix, cached path would return old file)
+  const r2 = await readSessionWindow({ sessionsRoot: wsRoot, sessionId: 'sess-cache-1', seqs: [20], workspaceCwd: wsCwd, radius: 2 })
+  assert.ok(r2.ok === true, 'r2 must find seq 20 in new compacted file (not stale cached file): ' + JSON.stringify({ code: r2.code, partial: r2.partial }))
+  assert.ok(r2.messages.some(m => m.seq === 20 && m.text.includes('compact后新增的原话')))
+  clearSessionWindowCaches()
+})
+
+await t('T12 [Codex审查修复] hitKey 绑定来源检查点作用域：从另一个 eventId/cpKey 上下文重放同一 hitKey 被拒绝', async () => {
+  // Construct a valid C result via allowRelatedSearch=true with fake searchCandidatesFn to mint a real hitKey
+  const evC = {
+    id: 'evt_cand_owner', name: '候选测试事件', status: 'active', constraints: [],
+    checkpoints: [{ at: Date.now() - 10000, kind: 'progress', text: '独特的候选检索锚点短语 ZQ9988', idemKey: 'cand-cp-1' }],
+  }
+  const fakeSearch = async () => [{ sessionId: 'sess-from-other-ws', seq: 42, snippet: '候选片段', at: Date.now() }]
+  const rMint = await tb.resolveTimelineEvidenceViewPre({
+    events: [evC], eventId: 'evt_cand_owner', cpKey: '', op: 'verify',
+    workspaceKey: pa.ws, workspaceCwd: pa.ws, allowRelatedSearch: true, searchCandidatesFn: fakeSearch,
+  })
+  assert.equal(rMint.grade, 'C')
+  assert.ok(Array.isArray(rMint.hits) && rMint.hits.length >= 1, 'must mint at least one candidate hitKey')
+  const hk = rMint.hits[0].hitKey
+
+  // Replay from a DIFFERENT eventId (different scopeKey) in same workspace -> must NOT return C window
+  const rReplayOtherEvent = await tb.resolveTimelineEvidenceViewPre({
+    events: [evC], eventId: 'evt_other_event', cpKey: '', op: 'window', hitKey: hk,
+    workspaceKey: pa.ws, workspaceCwd: pa.ws, allowRelatedSearch: false,
+  })
+  assert.equal(rReplayOtherEvent.grade, 'D', 'hitKey replay from different eventId scope must be rejected')
+
+  // Replay from the ORIGINAL eventId scope (same workspace) -> accepted past hitKey gate (may return C or C-unreadable, never D hit-expired)
+  const rSameScope = await tb.resolveTimelineEvidenceViewPre({
+    events: [evC], eventId: 'evt_cand_owner', cpKey: '', op: 'window', hitKey: hk,
+    workspaceKey: pa.ws, workspaceCwd: pa.ws, allowRelatedSearch: false,
+  })
+  assert.notEqual(rSameScope.reason, 'hit-expired', 'original scope must pass hitKey scope gate')
+})
+
+await t('T13 [Codex审查修复] 前端 fetchInboxRecord 接收并使用传入的 sid，不再强绑全局 currentSessionIdClient()', async () => {
+  const cl = fs.readFileSync(path.join(process.cwd(), 'lib/client.js'), 'utf8').replace(/\r\n/g, '\n')
+  assert.ok(cl.includes('fetchInboxRecord: function (rid, sid)'))
+  assert.ok(cl.includes('expand: rid, sessionId: sid || currentSessionIdClient()'))
+  // Hook rule: useMemo in DamTimelineRightTabBody must appear before if (!sid) early return
+  const bi = cl.indexOf('function DamTimelineRightTabBody(props)')
+  const sliceB = cl.slice(bi, bi + 900)
+  assert.ok(sliceB.indexOf('useMemo') < sliceB.indexOf('if (!sid)'), 'Hooks (useMemo) must run unconditionally before early return in DamTimelineRightTabBody')
+})
+
+await t('T14 [Codex审查修复] Inbox 记录 linkedEventId 与当前事件不符时阻断展示正文（防张冠李戴）', async () => {
+  const evM = {
+    id: 'evt_target_a', name: '事件A', status: 'active', constraints: [],
+    checkpoints: [{ at: Date.now(), kind: 'log', text: '引用了 inbox:rec_mismatch1 的随记记录内容', idemKey: 'inb-mis-1', sourceRecordId: 'rec_mismatch1' }],
+  }
+  const r = await tb.resolveTimelineEvidenceViewPre({
+    events: [evM], eventId: 'evt_target_a', cpKey: '', op: 'verify',
+    workspaceKey: pa.ws, workspaceCwd: pa.ws, allowRelatedSearch: false,
+    readInboxFn: async () => ({ ok: true, found: true, id: 'rec_mismatch1', linkedEventId: 'evt_DIFFERENT_B', text: '这是属于另一个事件 B 的私密随记正文，不应展示在 A 里！' }),
+  })
+  if (r.grade === 'B' && r.inboxRecordId) {
+    assert.notEqual(r.inboxText || '', '这是属于另一个事件 B 的私密随记正文，不应展示在 A 里！', 'mismatched linkedEventId must NOT expose inboxText')
+  }
+})
+
 console.log(`\nTIMELINE INTEGRATION SUMMARY: PASS=${pass} FAIL=${fail}`)
 fs.rmSync(workDir, { recursive: true, force: true })
 process.exit(fail ? 1 : 0)
