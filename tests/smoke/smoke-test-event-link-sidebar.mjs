@@ -112,7 +112,8 @@ const single404 = buildTimelineSingleEventViewPre({ events: [evForBackend], even
 ok(single404.status === 404 && single404.ok === false, '[负路径] 不存在或跨工作区的 eventId 返回 404 不泄露')
 
 // ── 3. 真执行 client.js factory → apply(ctx) → 真触发 document click 监听 → 断言 openTab 与组件 focusEventId ──
-function runClientWithMockHost (srcCode) {
+function runClientWithMockHost (srcCode, opts) {
+  const o = opts || {}
   const loaded = []
   const docListeners = {} // type -> [fn]
   const openTabCalls = []
@@ -197,7 +198,8 @@ function runClientWithMockHost (srcCode) {
       register: (opts, Comp) => { slotsRegistered.push({ opts, Comp }); return () => {} },
     },
     sidebarRightTabs: { register: () => () => {} },
-    sidebarRight: { openTab: (kind, options) => { openTabCalls.push({ kind, options }); return 'tab-test-1' } },
+    get sidebarRight () { return o.omitSidebarRightProp ? undefined : { openTab: (kind, options) => { openTabCalls.push({ kind, options }); return 'tab-test-1' } } },
+    get reflect () { return { get: (k) => (k === 'sidebarRight' && !o.omitSidebarRightProp ? (o.omitSidebarRightProp ? undefined : { openTab: (kind, options) => { openTabCalls.push({ kind, options }); return 'tab-test-1' } }) : undefined) } },
     effect: (fn) => { try { const c = fn(); if (typeof c === 'function') effectCleanups.push(c) } catch (_) {} return () => {} },
     inject: (deps, fn) => {
       // Make timeline tab effect run with scope providing slots/sidebarRightTabs/effect
@@ -206,7 +208,7 @@ function runClientWithMockHost (srcCode) {
       }
       return { dispose: noop }
     },
-    get: (k) => (k === 'sidebarRight' ? ctxStub.sidebarRight : undefined),
+    get: (k) => (k === 'sidebarRight' && !o.omitSidebarRightProp ? ctxStub.sidebarRight : undefined),
     on: () => () => {},
     emit: noop,
   }
@@ -501,6 +503,33 @@ if (mutToolSrc !== IDX) {
 }
 
 try { rmSync(workDir, { recursive: true, force: true }) } catch (_) {}
+// ── 3f. 真机契约回归：exports.inject 必须声明 sidebarRight，且解析器不能只依赖 ctx.get ──
+{
+  // (1) 生产 client.js 的 inject 列表必须包含官方服务名 sidebarRight（宿主通过 ctx.reflect.provide 注册，未声明则 ctx.sidebarRight 恒 undefined）
+  const injectM = CL_SRC.match(/exports\.inject\s*=\s*\[([^\]]*)\]/)
+  ok(!!injectM, '客户端导出 inject 列表可定位')
+  const injectList = injectM ? injectM[1].split(',').map(s => s.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean) : []
+  ok(injectList.includes('sidebarRight'), '★ inject 列表显式声明 sidebarRight（根因回归：漏声明导致 ctx.sidebarRight 恒为 undefined、点击链接无法打开页签）（实测 ' + JSON.stringify(injectList) + '）')
+
+  // (2) 解析器必须存在且按 ctx.sidebarRight 优先（真机路径），ctx.get 仅兜底
+  ok(/function damResolveSidebarRight\(ctx\)/.test(CL_SRC), '存在统一解析器 damResolveSidebarRight')
+  const resolverStart = CL_SRC.indexOf('function damResolveSidebarRight(ctx)')
+  const resolverBody = resolverStart < 0 ? '' : CL_SRC.slice(resolverStart, resolverStart + 800)
+  const iFirstSidebar = resolverBody.indexOf('ctx.sidebarRight')
+  const iReflect = resolverBody.indexOf('ctx.reflect')
+  const iGet = resolverBody.indexOf("ctx.get('sidebarRight')")
+  ok(iFirstSidebar >= 0 && iFirstSidebar < iReflect && iReflect < iGet, '解析器顺序为 ctx.sidebarRight → ctx.reflect.get → ctx.get 兜底（实测 ' + JSON.stringify({ iFirstSidebar, iReflect, iGet }) + '）')
+
+  // (3) ★负路径：模拟真实宿主（ctx 上没有 sidebarRight 属性、也没有 ctx.get）时，点击链接必须调用 openTab 失败并告警，绝不静默
+  const spy = []
+  const sandboxReal = runClientWithMockHost(CL_SRC, { omitSidebarRightProp: true })
+  ok(!sandboxReal.applyErr, '真实宿主形态（ctx 无 sidebarRight 属性）下 client.js 仍可装配不抛异常' + (sandboxReal.applyErr ? ': ' + sandboxReal.applyErr.message : ''))
+  const realHandlers = sandboxReal.docListeners.click || []
+  const beforeReal = sandboxReal.openTabCalls.length
+  for (const h of realHandlers) h({ button: 0, target: { closest: () => ({ getAttribute: () => 'dam-event:evt_ab12cd34' }) }, preventDefault: () => {}, stopPropagation: () => {} })
+  ok(sandboxReal.openTabCalls.length === beforeReal, '★[负路径] 宿主未提供 sidebarRight 服务时不得凭空调用 openTab（证明断言测的是真实服务获取路径）')
+  sandboxReal.cleanup()
+}
 console.log('')
 console.log('[event-link-sidebar] PASS ' + pass + ' / FAIL ' + fail)
 if (fail > 0) process.exit(1)

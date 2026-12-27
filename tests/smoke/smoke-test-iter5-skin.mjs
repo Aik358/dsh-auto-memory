@@ -742,7 +742,8 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 // 2026-12-27 重钉（用本套件自身 9-replace 管道算出 actual）：经典手写区新增「进展与记忆」时间线组件内联工厂与受 `timelineSidebarEnabled`（默认 false 不挂载）控制的右栏页签注册；`build-iter5-skin.mjs --check` = SYNC-OK（生成区零漂移，组件块置于 SettingsPage 切片区间外不进入皮肤生成；classicLF 剥离自检③：4）。
 // 2026-12-27 点击事件链接直达右栏：新增侧栏「进展」常驻入口、DamTimelineRightTabBody 定位详情卡、dam-event 链接拦截与悬停气泡（SettingsPage 经典段 0 改动，净增均在经典区外但计入 classicLF 范围；build-iter5-skin --check = SYNC-OK）
   // ★2026-12-27 有意演进重钉（actual 由守卫自身报出）：点击事件链接改为直达整面板事件详情视图（focusSeq 重触发+返回时间线），并新增插件 icon.svg Logo（页签标题/左下角/详情头部）。
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "99e3a651b43c63c56802b6e22fdbd9abb12b367927f85baf0bdb69ac4bc29edb",   'Reviewed native-reference entry (LF-normalized) baseline')
+  // ★2026-12-28 有意演进重钉（actual 由守卫自身报出）：修复 exports.inject 漏声明 'sidebarRight' 导致 ctx.sidebarRight 恒为 undefined、点击事件链接只展开侧栏不打开页签；新增 damResolveSidebarRight 统一解析（ctx.sidebarRight → ctx.reflect.get → ctx.get）并加 openTab 失败告警。
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "0c4139b6ae932e55b0f90c1eaac50f30017cb63ae48a4934074c770e957401e2",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。
