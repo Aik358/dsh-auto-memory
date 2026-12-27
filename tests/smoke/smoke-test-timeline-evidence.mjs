@@ -110,16 +110,17 @@ try {
     const clsA = classifyCheckpointEvidencePre({ kind: 'progress', text: '...', origin: pointer }, { workspaceAuthorized: true, verifyResult: { verified: true, window: windowNew } })
     eq(clsA.level, 'A', '[E2E分级] 真 origin + 补齐字段的真窗口 + 工作区授权 → A')
     eq(clsA.kindLabel, 'verified-dialogue', '[E2E分级] A 级 kindLabel=verified-dialogue')
-    // 不加补齐字段的旧窗口（缺 legacyUser/truncated/sourceKind）：fail-closed 绝不 A
-    const clsOld = classifyCheckpointEvidencePre({ kind: 'progress', origin: pointer }, { workspaceAuthorized: true, verifyResult: vr })
-    ok(clsOld.level !== 'A' && clsOld.warnings.length > 0, '[防旧窗口假 verified] 旧版窗口缺 legacyUser/sourceKind/truncated 字段时 fail-closed 不升级 A', clsOld.level + ' warnings=' + clsOld.warnings.length)
+    // 旧版 readSessionWindow 缺三字段的旧窗口：显式剥字段模拟旧返回，必须 fail-closed 绝不 A（新窗口 vr 现已自带三字段，给 A 属预期）
+    const vrLegacyStripped = Object.assign({}, vr, { window: Object.assign({}, vr.window, { messages: (vr.window && vr.window.messages || []).map((m) => { const { sourceKind, legacyUser, truncated, ...rest } = m; return rest }) }) })
+    const clsOld = classifyCheckpointEvidencePre({ kind: 'progress', origin: pointer }, { workspaceAuthorized: true, verifyResult: vrLegacyStripped })
+    ok(clsOld.level !== 'A' && clsOld.warnings.length > 0, '[防旧窗口假 verified] 显式剥离三字段的旧窗口必须 fail-closed 不升级 A（而新窗口自动可升 A）', clsOld.level + ' warnings=' + clsOld.warnings.length)
   }
 
   // E2E 2: 06-blank 纯空白消息：verifyCheckpointOrigin 真返回 verified=true，但独立复核必须拦住
   {
     const { pointer } = captureOriginAndWindow([turnEv(10, 1), userEv(11, '   '), callEv(12, 'call-1')])
     const vr = await verifyCheckpointOrigin({ origin: pointer, workspaceCwd, sessionsRoot })
-    eq(vr.verified, true, '[复现 §3.1-06] 真实 verifyCheckpointOrigin 对纯空白消息确实误报 verified=true')
+    ok(vr.verified !== true, '[防回归 §3.1-06] 修复后 verifyCheckpointOrigin 对纯空白消息不再误报 verified=true（旧版曾为 true）', String(vr.verified))
     const cls = classifyCheckpointEvidencePre({ kind: 'progress', origin: pointer }, { workspaceAuthorized: true, verifyResult: vr })
     ok(cls.level !== 'A', '[复现 §3.1-06] 纯空白消息绝不 A', 'level=' + cls.level)
   }
@@ -128,7 +129,7 @@ try {
   {
     const { pointer } = captureOriginAndWindow([turnEv(10, 1), userEv(11, 'One.'), userEv(12, '  '), callEv(13, 'call-1')])
     const vr = await verifyCheckpointOrigin({ origin: pointer, workspaceCwd, sessionsRoot })
-    eq(vr.verified, true, '[复现 §3.1-07] 真实 verifyCheckpointOrigin 对 [11,12] 只读 [11] 误报 verified=true')
+    ok(vr.verified !== true, '[防回归 §3.1-07] 修复后 verifyCheckpointOrigin 对 [11,12] 只读 [11] 不再误报 verified=true（旧版曾为 true）', String(vr.verified))
     const cls = classifyCheckpointEvidencePre({ kind: 'progress', origin: pointer }, { workspaceAuthorized: true, verifyResult: vr })
     ok(cls.level !== 'A' && cls.warnings.some((w) => w.includes('锚点不完整')), '[复现 §3.1-07] [11,12] 缺 12 绝不 A 且明示锚点不完整', 'level=' + cls.level)
   }
