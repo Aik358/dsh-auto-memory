@@ -370,8 +370,15 @@ console.log('\n[E2E-P1] 正路径：显式 sourceKind=user 真人长问题 + 后
     }
     if (writeMode === 'legacy') {
       ok(foundWritten, 'P1 今日日志文件真实写入沉淀要点（autoConsolidateWriteMode=legacy，全链路无提前 skip）', 'logFiles=' + JSON.stringify(logFiles))
+    } else if (writeMode === 'bound_event' || writeMode === undefined || writeMode === '') {
+      // 2026-12-28 用户裁定治理：默认 bound_event 无焦点事件时不再回退 Inbox（防止子代理总结经主会话沉淀刷屏未认领随记），改交 proposal-queue 待人工审批
+      const inboxRecords = (await listInboxRecordsPre(inboxPathPre(resolved.projectDir))).items || []
+      ok(inboxRecords.length === 0, 'P1-V2 默认 bound_event 无焦点时 Inbox 零新增（2026-12-28 防洪治理，不再回退 Inbox）', JSON.stringify(inboxRecords.map(r => String(r.text || '').slice(0, 40))))
+      ok(!foundWritten && !fs.existsSync(resolved.logPath), 'P1-V2 默认 bound_event 无焦点时不写今日日志 .md 文件', 'logPath=' + resolved.logPath)
+      const storeFile = path.join(resolved.handoffDir, 'event-store.json')
+      ok(!fs.existsSync(storeFile), 'P1-V2 默认 bound_event 无焦点时不建壳事件（event-store.json 未生成）', storeFile)
     } else {
-      // Memory V2 契约：inbox 档或 bound_event 在无会话焦点时，要点写 Inbox，不双写日报 .md，也不建壳事件。
+      // 显式 inbox 档契约（不受 bound_event 防洪变更影响）：无 eventId 时写 Inbox，不双写日报 .md，也不建壳事件。
       const inboxRecords = (await listInboxRecordsPre(inboxPathPre(resolved.projectDir))).items || []
       const inInbox = inboxRecords.some((rec) => String(rec.text || '').includes('沉淀来源与轮窗回归验证') || (rec.meta && JSON.stringify(rec).includes('注入上下文不会进入长期记忆要点'))) || inboxRecords.some((rec) => String(rec.text || '').includes('注入上下文不会进入长期记忆要点'))
       ok(inInbox, 'P1-V2 默认 inbox 档要点真实写入 Inbox（全链路无提前 skip）', JSON.stringify(inboxRecords.map((r) => String(r.text).slice(0, 60))))

@@ -69,6 +69,7 @@ if (childDirectory) {
       useClock()
       try {
         const e = engine(), { writes, runtime } = setupContext(e), delayed = Promise.withResolvers()
+        e.config = { ...e.config, autoConsolidateWriteMode: 'inbox' }
         const launches = hosts(e, () => ({ result: delayed.promise }))
         const work = e.consolidateTurn(17, user)
         await nextTick()
@@ -81,9 +82,9 @@ if (childDirectory) {
         mock.timers.tick(187000)
         delayed.resolve(result('[LOG]\n- Stable fixture decision recorded once.'))
         await work
-        // 判据更新（2026-12-26 Memory V2）：默认 autoConsolidateWriteMode='inbox' ⇒ 自动沉淀日志要点写收件箱 inbox 文件，
-        // 不直写当日日报 .md（不再调用 appendText(logPath)）；显式切 legacy 时才直写日报。
-        assert.equal(writes.length, 0, '默认 inbox 模式不得直写日报 appendText')
+        // 判据更新（2026-12-28 防洪治理）：显式 autoConsolidateWriteMode='inbox' 仍写收件箱、不直写日报 appendText（本用例核心验证 227s 延迟只写一次+落点忠实）；
+        // 默认 bound_event 无焦点时不再写 Inbox（另由 smoke-test-consolidate-no-inbox-flood 专项覆盖）。
+        assert.equal(writes.length, 0, 'inbox 模式不得直写日报 appendText')
         const fsPromises = await import('node:fs/promises')
         const relFiles = await fsPromises.readdir(root, { recursive: true })
         const inboxChunks = []
@@ -92,7 +93,7 @@ if (childDirectory) {
           try { inboxChunks.push(await readFile(path.join(root, String(rel)), 'utf8')) } catch (_) {}
         }
         const inboxWritten = inboxChunks.join('\n')
-        assert.match(inboxWritten, /Stable fixture decision/, '默认 inbox 模式须把该要点写入收件箱且含正文')
+        assert.match(inboxWritten, /Stable fixture decision/, '显式 inbox 模式须把该要点写入收件箱且含正文')
         // 正向反证：显式 legacy 模式仍走原 appendText 日报路径
         const eLegacy = engine(), { writes: legacyWrites } = setupContext(eLegacy)
         eLegacy.config = { subagentTimeoutSeconds: 240, autoConsolidateWriteMode: 'legacy' }

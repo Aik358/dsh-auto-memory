@@ -45,7 +45,7 @@ function extractFn(src, header) {
 const bodyOf = (src, header) => extractFn(src, header)
 
 // —— G1:客户端模块自身导出声明 remote/remote.session ——
-ok(SRC.includes("exports.inject = ['slots', 'sessions', 'remote', 'remote.session']"),
+ok((() => { const m = SRC.match(/exports\.inject\s*=\s*\[([^\]]*)\]/); const list = m ? m[1].split(',').map(s => s.trim().replace(/^['"]|['"]$/g, '')) : []; return list.includes('remote') && list.includes('remote.session'); })(),
   'G1 exports.inject declares remote + remote.session (06fbd10)')
 
 // —— G2:真实抽取 extractSessionId 并驱动 ——

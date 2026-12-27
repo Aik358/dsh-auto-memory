@@ -4,13 +4,43 @@ import { pathToFileURL } from 'node:url';
 import { createHarness } from './_harness.mjs';
 
 const T = createHarness('pp-prestep');
-const OUT = 'C:/Users/JH Z/AppData/Local/Temp/dam-asar-extract';
-const NM = OUT + '/node_modules';
-const sessionStorePath = NM + '/@deepseek-ai/dsh-session-store/lib/index.js';
-if (!fs.existsSync(sessionStorePath)) {
-  const extraction = spawnSync(process.execPath, ['tools/extract-asar-libs.mjs', OUT], { cwd: process.cwd(), encoding: 'utf8', timeout: 180000 });
-  if (extraction.status !== 0 || !fs.existsSync(sessionStorePath)) { console.error(extraction.stdout); console.error(extraction.stderr); throw new Error('failed to extract compiled host libs'); }
+const path = await import('node:path');
+const os = await import('node:os');
+const OUT = process.env.PP_PRESTEP_ASAR_OUT || path.join(process.env.TEMP || os.tmpdir(), 'dam-pp-prestep-asar-' + process.pid);
+function findSessionStore(dir) {
+  const cands = [
+    path.join(dir, 'node_modules', '@deepseek-ai', 'dsh-session-store', 'lib', 'index.js'),
+    path.join(dir, '@deepseek-ai', 'dsh-session-store', 'lib', 'index.js'),
+  ];
+  for (const c of cands) if (fs.existsSync(c)) return c;
+  return null;
 }
+// Run extraction into a node_modules-backed layout so Node ESM bare specifiers (e.g. @deepseek-ai/cordis) resolve normally
+const NM_DIR = path.join(OUT, 'node_modules');
+fs.mkdirSync(NM_DIR, { recursive: true });
+let sessionStorePath = findSessionStore(NM_DIR);
+if (!sessionStorePath) {
+  const rawOut = path.join(OUT, '_raw');
+  const extraction = spawnSync(process.execPath, ['tools/extract-asar-libs.mjs', rawOut], { cwd: process.cwd(), encoding: 'utf8', timeout: 180000 });
+  if (extraction.status !== 0) { console.error(extraction.stdout); console.error(extraction.stderr); throw new Error('failed to extract compiled host libs'); }
+  // Link top-level package scopes/dirs into NM_DIR (junctions so cross-package imports resolve from one node_modules)
+  for (const entry of fs.readdirSync(rawOut, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    if (entry.name.startsWith('@')) {
+      const scopeDir = path.join(NM_DIR, entry.name);
+      fs.mkdirSync(scopeDir, { recursive: true });
+      for (const pkg of fs.readdirSync(path.join(rawOut, entry.name))) {
+        const dst = path.join(scopeDir, pkg);
+        if (!fs.existsSync(dst)) fs.symlinkSync(path.join(rawOut, entry.name, pkg), dst, 'junction');
+      }
+    } else {
+      const dst = path.join(NM_DIR, entry.name);
+      if (!fs.existsSync(dst)) fs.symlinkSync(path.join(rawOut, entry.name), dst, 'junction');
+    }
+  }
+  sessionStorePath = findSessionStore(NM_DIR);
+}
+if (!sessionStorePath) throw new Error('failed to locate extracted dsh-session-store');
 const ssUrl = pathToFileURL(sessionStorePath).href;
 const SS = await import(ssUrl);
 const KIND = 'pp-prestep-probe';
