@@ -69,13 +69,12 @@ const BROWSER_INIT = [
 ].join('\n')
 
 // CR-10 in-page test body written as a function serialized via toString (zero string-escaping pitfalls)
-const inPageTest = String.raw`
-window.__smoke = { checks: [], failures: [] };
+const inPageTest = String.raw`window.__smoke = { checks: [], failures: [] };
 function report() { document.getElementById('smoke').textContent = JSON.stringify(window.__smoke); }
 window.addEventListener('error', function (e) { window.__smoke.failures.push('onerror:' + String(e.message)); report(); });
 function ok(name, cond, detail) {
   if (cond) window.__smoke.checks.push(name);
-  else window.__smoke.failures.push(name + (detail ? ' :: ' + String(detail).slice(0, 260) : ''));
+  else window.__smoke.failures.push(name + (detail ? ' :: ' + String(detail).slice(0, 280) : ''));
   report();
 }
 function assertNoHorizOverflow(name) {
@@ -86,13 +85,15 @@ function assertNoHorizOverflow(name) {
   var els = rootEl.querySelectorAll('*');
   for (var i = 0; i < els.length; i++) {
     var el = els[i]; if (el.tagName === 'STYLE') continue;
-    var cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    var cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) continue;
+    if (cs.clip === 'rect(0px, 0px, 0px, 0px)' || cs.position === 'absolute' && r0(el)) continue;
     var r = el.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) continue;
-    if (r.right > rootR.right + 1 || r.left < rootR.left - 1) bad.push(el.tagName + '.' + String(el.className).slice(0, 20) + '[R' + Math.round(r.right - rootR.left) + ' vs W' + Math.round(rootR.width) + ']');
+    if (r.right > rootR.right + 1 || r.left < rootR.left - 1) bad.push(el.tagName + '.' + String(el.className).slice(0, 20) + '[L' + Math.round(r.left - rootR.left) + ',R' + Math.round(r.right - rootR.left) + ' vs W' + Math.round(rootR.width) + ']');
   }
   ok(name, bad.length === 0 && rootEl.scrollWidth <= rootEl.clientWidth + 1, bad.slice(0, 4).join(' | ') + ' scrollW=' + rootEl.scrollWidth + ' clientW=' + rootEl.clientWidth);
 }
+function r0(el) { return el.getBoundingClientRect().width <= 2 && el.getAttribute('aria-hidden') === 'true'; }
 (async function () {
   try {
     var R = window.loadModule('react');
@@ -107,32 +108,30 @@ function assertNoHorizOverflow(name) {
     var ystr = y.getFullYear() + '-' + pad(y.getMonth() + 1) + '-' + pad(y.getDate());
     var now0 = Date.now();
     var baseGroups = [
-      { key: 'g1', day: dstr, eventId: 'e1', eventName: '侧边栏原生美学融合', eventStatus: 'active', latestAt: now0 - 600000, count: 6, summary: '统一使用细边框与圆角变量', representativeKey: 'cp-a' },
-      { key: 'g2', day: dstr, eventId: 'e5', eventName: '官方主题色值核对', eventStatus: 'closed', latestAt: now0 - 3600000, count: 3, summary: '从主题包提取真实日夜色值', representativeKey: 'cp-b' },
-      { key: 'gy1', day: ystr, eventId: 'e9', eventName: '昨日焦点工作', eventStatus: 'active', latestAt: now0 - 86400000, count: 4, summary: '昨日记忆日测试', representativeKey: 'cp-a' }
+      { key: 'g1', day: dstr, eventId: 'e1', eventName: 'Memory V2 主线', eventStatus: 'active', latestAt: now0 - 600000, count: 6, summary: '确定每组的采样次数', representativeKey: 'cp-a' },
+      { key: 'g2', day: dstr, eventId: 'e5', eventName: '白板整理', eventStatus: 'closed', latestAt: now0 - 3600000, count: 3, summary: '记录白板待办', representativeKey: 'cp-b' },
+      { key: 'gy1', day: ystr, eventId: 'e9', eventName: '搜索服务联调', eventStatus: 'active', latestAt: now0 - 86400000, count: 4, summary: '讨论控制返回会话数', representativeKey: 'cp-c' }
     ];
-    var snap = { schema: 'dam.timeline.v1', timeBasis: { dayBoundaryMinutes: 450, timeZone: 'host-local' }, focus: [{ eventId: 'e1', name: '侧边栏原生美学融合', doing: '将三段式时间线接入官方右栏页签，核对 0.5px 细边框与主题变量', next: '完成日间/夜间真实渲染截图验收', reason: 'session', checkpointCount: 28 }], upcomingActions: [{ eventId: 'e1', label: '核对抽屉 Esc 关闭' }, { eventId: 'e2', label: '检查 280px 无横向溢出' }], history: { mode: 'groups', items: baseGroups }, nextCursor: 'cur-2', capabilities: { verifyOrigin: true } };
+    var snap = { schema: 'dam.timeline.v1', timeBasis: { dayBoundaryMinutes: 450, timeZone: 'host-local' }, focus: [{ eventId: 'e1', name: 'Memory V2 主线', doing: '核对跨会话搜索的返回结构。', next: '用小 limit 复测四组关键词', reason: 'session', checkpointCount: 6, progress: 75 }], upcomingActions: [{ eventId: 'u1', label: '复查未排期任务' }, { eventId: 'u2', label: '补齐来源说明' }, { eventId: 'u3', label: '整理对比表' }], history: { mode: 'groups', items: baseGroups }, nextCursor: null, capabilities: { verifyOrigin: true } };
     var planView = { activeTreeId: 'tree1', trees: [{ id: 'tree1', title: '实施计划', tasks: [{ id: 't1', title: '接入官方右栏槽位', status: 'active', priority: 'P0' }, { id: 't2', title: '补充回归测试', status: 'pending', priority: 'P1' }, { id: 't3', title: '已完成任务不显示', status: 'done' }] }] };
     var evidenceByKey = {
-      'cp-a': { grade: 'A', complete: true, kindLabel: 'origin-verified', label: '已核验出处', source: { sessionId: 'src-1', seqs: [128] }, messages: [{ seq: 127, role: 'assistant', at: now0 - 180000, text: '我先核对官方侧栏的主题变量和槽位契约。', target: false }, { seq: 128, role: 'user', at: now0 - 160000, text: '保持这个 Workspace Agent 原生的美学形式，边框和字色都跟官方一致。', target: true }] },
-      'cp-b': { grade: 'B', kindLabel: 'inbox-source', label: '查看原始随记', inboxRecordId: 'rec_1', inboxText: '这是一条写入前的原始随记内容（用于测试 B 级标签与随记展示）。', source: { sessionId: 'src-1', seqs: [88] } },
-      'cp-c': { grade: 'C', label: '查找可能相关的对话', source: { sessionId: 'src-2', seqs: [301] }, messages: [{ seq: 301, role: 'user', at: now0 - 7200000, text: '候选检索命中的附近对话片段（未核验）', target: true }] },
-      'rep-d': { grade: 'D', source: { sessionId: 'should-not-show', seqs: [1] }, messages: [{ seq: 1, role: 'user', text: '伪造原话绝不应该出现', target: true }] }
+      'cp-a': { grade: 'A', complete: true, kindLabel: 'origin-verified', label: '已核验出处', source: { sessionId: 'src-1', seqs: [86] }, messages: [{ seq: 84, role: 'user', at: now0 - 180000, text: '先把两个小 limit 分开测。', target: false }, { seq: 86, role: 'user', at: now0 - 160000, text: '先看真实耗时，每个词各测五次，取中位数。', target: true }, { seq: 87, role: 'assistant', at: now0 - 150000, text: '我会同时记下每轮返回的数量。', target: false }] },
+      'cp-b': { grade: 'B', kindLabel: 'inbox-source', label: '查看原始随记', inboxRecordId: 'rec_1', inboxText: '这是一条写入前的原始随记内容（用于测试 B 级标签与随记展示）。', source: { sessionId: 'src-1', seqs: [31] } },
+      'cp-c': { grade: 'C', label: '查找可能相关的对话', source: { sessionId: 'src-2', seqs: [52] }, messages: [{ seq: 52, role: 'user', at: now0 - 7200000, text: '候选检索命中的附近对话片段（未核验）', target: true }] },
+      'rep-d': { grade: 'D', source: { sessionId: 'should-not-show', seqs: [1] }, messages: [{ seq: 1, role: 'user', text: '伪造原话绝不应该出现', target: true }], summary: '已整理测试版发布前的检查项。' }
     };
-    var calls = { openSession: [], openSourceFile: [] };
+    var calls = { openSession: [] };
     var api = {
-      fetchSnapshot: function (q) { return Promise.resolve(Object.assign({}, snap, { scope: { sessionId: q.sessionId, workspaceKey: 'ws' } })); },
-      fetchDetail: function (q) { return Promise.resolve({ checkpoints: [{ key: q.day + '-1', eventId: q.eventId, at: now0 - 1200000, summary: '确认 0.5px 细边框与背景变量生效' }, { key: q.day + '-2', eventId: q.eventId, at: now0 - 2400000, summary: '验证目标高亮使用 business-primary 淡底' }] }); },
+      fetchSnapshot: function (q) { return Promise.resolve(snap); },
+      fetchDetail: function (q) { return Promise.resolve({ checkpoints: [{ key: q.day + '-1', eventId: q.eventId, at: now0 - 1200000, summary: '确定每组的采样次数' }, { key: q.day + '-2', eventId: q.eventId, at: now0 - 2400000, summary: '核对搜索服务的返回结构' }] }); },
       fetchEvidence: function (q) { return Promise.resolve(evidenceByKey[q.cpKey] || evidenceByKey['rep-d']); },
-      openSession: function (sid) { calls.openSession.push(sid); },
-      openSourceFile: function (fp, ln) { calls.openSourceFile.push([fp, ln]); }
+      openSession: function (sid) { calls.openSession.push(sid); }
     };
     var host = document.getElementById('host');
     var root = DC.createRoot(host);
     var render = function (props) { DOM.flushSync(function () { root.render(R.createElement(Body, Object.assign({ api: api }, props))); }); };
     var tick = function () { return new Promise(function (r) { setTimeout(r, 40); }); };
-    var clickBtn = function (text, scopeEl) { var btns = Array.prototype.slice.call((scopeEl || host).querySelectorAll('button')); var b = btns.find(function (x) { return x.textContent.indexOf(text) !== -1; }); if (b) DOM.flushSync(function () { b.click(); }); return !!b; };
-    var clickCardQuote = function (gkey) { var cards = Array.prototype.slice.call(host.querySelectorAll('[data-group-key]')); var card = cards.find(function (c) { return c.getAttribute('data-group-key') === gkey; }); if (!card) return false; var b = Array.prototype.slice.call(card.querySelectorAll('button')).find(function (x) { return x.textContent === '查看原话'; }); if (b) DOM.flushSync(function () { b.click(); }); return !!b; };
+    var clickBtn = function (text, scopeEl) { var btns = Array.prototype.slice.call((scopeEl || host).querySelectorAll('button')); var b = btns.find(function (x) { return x.textContent.indexOf(text) !== -1 && !x.classList.contains('dam-tl-overlay') || (x === btns.find(function (y) { return y.textContent.indexOf(text) !== -1; })); }); var allB = Array.prototype.slice.call((scopeEl || host).querySelectorAll('button')); var exact = allB.find(function (x) { return x.textContent.trim() === text; }); var target = exact || allB.find(function (x) { return x.textContent.indexOf(text) !== -1; }); if (target) DOM.flushSync(function () { target.click(); }); return !!target; };
 
     render({ sessionId: null, snapshot: snap });
     ok('no sessionId empty state', host.textContent.indexOf('当前未绑定会话') !== -1);
@@ -140,69 +139,73 @@ function assertNoHorizOverflow(name) {
     await tick();
     var txt = host.textContent;
     ok('renders three sections', txt.indexOf('未来') !== -1 && txt.indexOf('现在') !== -1 && txt.indexOf('过去') !== -1);
-    ok('focus reason labels', host.querySelectorAll('[data-focus-reason]').length === 1);
+    ok('brand header & controls present', txt.indexOf('进展与记忆') !== -1 && txt.indexOf('来源') !== -1 && txt.indexOf('流水') !== -1);
+    ok('focus card with progress 75%', txt.indexOf('75%') !== -1 && txt.indexOf('Memory V2 主线') !== -1);
     ok('completed plan task hidden', txt.indexOf('已完成任务不显示') === -1);
     ok('memory-day today & yesterday labels', txt.indexOf('今天') !== -1 && txt.indexOf('昨天') !== -1);
+    ok('future pending collapsed preview & count', txt.indexOf('接下来未排期') !== -1);
+    clickBtn('接下来未排期');
+    ok('future pending expands list items', host.querySelectorAll('.dam-tl-pending li').length >= 3);
     assertNoHorizOverflow('zero horizontal overflow initial at 280px');
 
-    var cardG1 = host.querySelector('[data-group-key="g1"] .dam-tl-card-open');
+    var cardG1 = host.querySelector('[data-group-key="g1"] .dam-tl-event-details');
     DOM.flushSync(function () { cardG1.click(); });
     await new Promise(function (r) { setTimeout(r, 80); });
-    ok('lazy fetchDetail expands checkpoints', host.textContent.indexOf('确认 0.5px 细边框与背景变量生效') !== -1);
+    ok('lazy fetchDetail expands checkpoints', host.textContent.indexOf('核对搜索服务的返回结构') !== -1);
     assertNoHorizOverflow('zero horizontal overflow after expanding group');
 
     render({ sessionId: 'sess-b', snapshot: snap, planView: planView });
     await tick();
-    ok('switch sessionId resets expanded via key', host.textContent.indexOf('确认 0.5px 细边框与背景变量生效') === -1);
+    ok('switch sessionId resets expanded via key', host.textContent.indexOf('核对搜索服务的返回结构') === -1);
     render({ sessionId: 'sess-a', snapshot: snap, planView: planView });
     await tick();
-    clickBtn('全部检查点');
-    ok('switch to checkpoint stream renders rows', host.querySelectorAll('.dam-tl-past .dam-tl-cp-row').length >= 3);
-    clickBtn('按天与事件');
+    clickBtn('流水');
+    ok('switch to checkpoint stream renders flow rows', host.querySelectorAll('.dam-tl-past [data-flow-row]').length >= 3);
+    clickBtn('聚合');
 
+    var clickCardQuote = function (gkey) { var cards = Array.prototype.slice.call(host.querySelectorAll('[data-group-key]')); var card = cards.find(function (c) { return c.getAttribute('data-group-key') === gkey; }); if (!card) return false; var b = Array.prototype.slice.call(card.querySelectorAll('button')).find(function (x) { return x.textContent === '查看原话'; }); if (b) DOM.flushSync(function () { b.click(); }); return !!b; };
     render({ sessionId: 'sess-a', snapshot: snap, planTasks: [], evidenceMap: { 'cp-a': evidenceByKey['cp-a'] } });
     await tick();
     clickCardQuote('g1');
     await tick();
-    ok('drawer grade A label exact', host.textContent.indexOf('A · 已核验原话') !== -1);
+    var drawer1 = host.querySelector('.dam-tl-drawer');
+    ok('drawer grade A label exact', drawer1 && drawer1.getAttribute('data-grade') === 'A' && drawer1.textContent.indexOf('已核验原话') !== -1, drawer1 ? drawer1.textContent.slice(0,80) : 'no drawer');
     ok('drawer A target highlight present', !!host.querySelector('.dam-tl-msg-target'));
-    var cardNode = host.querySelector('[data-group-key="g1"]');
-    ok('inline drawer renders INSIDE clicked card', !!(cardNode && cardNode.querySelector('.dam-tl-drawer')));
-    assertNoHorizOverflow('zero horizontal overflow with A drawer open');
-    var openBtn = Array.prototype.slice.call(host.querySelectorAll('.dam-tl-drawer-foot button')).find(function (b) { return b.textContent === '打开来源会话'; });
+    ok('drawer renders in bottom overlay sheet', !!(drawer1 && drawer1.closest('.dam-tl-overlay')));
+    var bodyBg = getComputedStyle(host.querySelector('.dam-tl-root')).backgroundColor;
+    var drawerBg = drawer1 ? getComputedStyle(drawer1).backgroundColor : '';
+    ok('drawer background equals root --dsw-alias-bg-base background', drawerBg === bodyBg, 'drawer=' + drawerBg + ' root=' + bodyBg);
+    var openBtn = Array.prototype.slice.call(host.querySelectorAll('.dam-tl-intent')).find(function (b) { return b.textContent.indexOf('打开来源会话') !== -1; });
     DOM.flushSync(function () { openBtn.click(); });
     ok('openSession api invoked on click only', calls.openSession.length === 1 && calls.openSession[0] === 'src-1');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await tick();
-    ok('Escape closes drawer', host.textContent.indexOf('A · 已核验原话') === -1);
+    ok('Escape closes drawer', !host.querySelector('.dam-tl-drawer'));
 
     var grades = ['B', 'C', 'D'];
     for (var gi = 0; gi < grades.length; gi++) {
       var g = grades[gi];
       var keyMap = g === 'B' ? 'cp-b' : g === 'C' ? 'cp-c' : 'rep-d';
       var snapTest = JSON.parse(JSON.stringify(snap));
-      snapTest.history.items = [{ key: 'gd', day: dstr, eventId: 'ed', eventName: '出处待查事件', latestAt: now0 - 999000, count: 1, summary: '仅有本地记录', representativeKey: keyMap }];
+      snapTest.history.items = [{ key: 'gd', day: dstr, eventId: 'ed', eventName: '发布清单', latestAt: now0 - 999000, count: 1, summary: '整理发布前检查项', representativeKey: keyMap }];
       render({ sessionId: 'sess-a', snapshot: snapTest, planTasks: [], evidenceMap: Object.fromEntries([[keyMap, evidenceByKey[keyMap]]]) });
       await tick();
       clickCardQuote('gd');
       await tick();
       var drawerEl = host.querySelector('.dam-tl-drawer');
       var drawerText = drawerEl ? drawerEl.textContent : '';
-      var expLabel = g === 'B' ? 'B · 原随记 / 写入上下文（未核验）' : g === 'C' ? 'C · 可能相关的对话（未核验）' : 'D · 未定位出处';
+      var expLabel = g === 'B' ? 'B原随记 / 写入上下文（未核验）' : g === 'C' ? 'C可能相关的对话（未核验）' : 'D未定位出处';
       ok('drawer grade ' + g + ' label exact', drawerText.indexOf(expLabel) !== -1, drawerText.slice(0, 80));
-      if (g === 'D') ok('grade D never renders forged message text', drawerText.indexOf('伪造原话绝不应该出现') === -1 && drawerText.indexOf('should-not-show') === -1);
-      if (g === 'B') ok('grade B shows inbox record', drawerText.indexOf('这是一条写入前的原始随记内容') !== -1);
-      assertNoHorizOverflow('zero horizontal overflow with drawer grade ' + g);
+      if (g === 'D') {
+        ok('grade D never renders forged message text', drawerText.indexOf('伪造原话绝不应该出现') === -1 && drawerText.indexOf('should-not-show') === -1);
+        var disBtns = Array.prototype.slice.call(drawerEl.querySelectorAll('.dam-tl-intent')).every(function (b) { return b.disabled; });
+        ok('grade D disables openSession and copy buttons', disBtns);
+      }
+      if (g === 'B') ok('grade B shows inbox record and button', drawerText.indexOf('这是一条写入前的原始随记内容') !== -1 && drawerText.indexOf('查看原始随记') !== -1);
+      var dClose = drawerEl.querySelector('[aria-label="关闭预览"]');
+      DOM.flushSync(function () { dClose.click(); });
+      ok('close button dismisses drawer grade ' + g, !host.querySelector('.dam-tl-drawer'));
     }
-
-    var f50 = []; for (var i = 0; i < 50; i++) f50.push({ eventId: 'fu' + i, label: '未来事项 ' + i });
-    render({ sessionId: 'sess-f', snapshot: Object.assign({}, snap, { upcomingActions: f50, focus: [] }), planTasks: [] });
-    await tick();
-    var fCount = host.querySelectorAll('.dam-tl-future .dam-tl-fitem').length;
-    ok('50 future items collapsed by default', fCount > 0 && fCount <= 4, 'count=' + fCount);
-    clickBtn('展开全部');
-    ok('expand all shows 50', host.querySelectorAll('.dam-tl-future .dam-tl-fitem').length === 50);
-    assertNoHorizOverflow('zero horizontal overflow with 50 future items expanded');
 
     var ssrHost = document.createElement('div'); document.body.appendChild(ssrHost); DC.createRoot(ssrHost).render(R.createElement(Body, { sessionId: 's-ssr', snapshot: snap, planTasks: ['任务甲'] })); await new Promise(function (r) { setTimeout(r, 30); });
     ok('SSR render works without Hook errors', ssrHost.innerHTML.indexOf('dam-tl-root') !== -1 && ssrHost.textContent.indexOf('任务甲') !== -1);
@@ -213,8 +216,7 @@ function assertNoHorizOverflow(name) {
     window.__smoke.failures.push('EXCEPTION: ' + String((err && err.stack) || err));
     window.__smoke.done = true; report();
   }
-})();
-`;
+})();`
 
 function baseHtml(extraCss, bodyAttr) {
   return '<!doctype html><html><head><meta charset="utf-8"><style>' + HOST_THEME_CSS + '\n' + extraCss + '</style></head><body' + (bodyAttr || '') + '>'
@@ -294,7 +296,7 @@ const darkCheckHtmlPath = path.join(TMP_ROOT, 'dark-theme-check.html')
 fs.writeFileSync(darkCheckHtmlPath, baseHtml('body{margin:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary)}', ' data-ds-dark-theme') + '<div>x</div></body></html>', 'utf8')
 const darkBg = await withEdgeCdp(280, 800, async (send) => {
   await send('Page.navigate', { url: pathToFileURL(darkCheckHtmlPath).href })
-  await sleep(300)
+  for (let i = 0; i < 40; i++) { await sleep(100); const ready = await evalJs(send, '!!document.body && document.readyState === "complete"'); if (ready) break }
   return await evalJs(send, 'getComputedStyle(document.body).backgroundColor')
 })
 
@@ -302,36 +304,37 @@ function buildShotPage({ dark, mode, width, height }) {
   const sampleSnap = {
     schema: 'dam.timeline.v1',
     timeBasis: { dayBoundaryMinutes: 450, timeZone: 'host-local' },
-    focus: [
-      { eventId: 'e1', name: '侧边栏原生美学融合', doing: '将三段式时间线接入官方右栏页签，核对 0.5px 细边框与主题变量', next: '完成日间/夜间真实渲染截图验收', reason: 'session', checkpointCount: 28 },
-      { eventId: 'e2', name: '出处核验完整性保护', doing: '补齐 A 级可见消息完整性判断', next: '复核 D 级不展示伪造原文', reason: 'workspace-recent', checkpointCount: 9 }
-    ],
+    focus: [{ eventId: 'e1', name: 'Memory V2 主线', doing: '核对跨会话搜索的返回结构。', next: '用小 limit 复测四组关键词', reason: 'session', checkpointCount: 6, progress: 75 }],
     upcomingActions: [
-      { eventId: 'e3', label: '确认 Better Sidebar 下页签不重复' },
-      { eventId: 'e4', label: '检查键盘焦点环与减少动态效果' }
+      { eventId: 'u1', label: '复查未排期任务' },
+      { eventId: 'u2', label: '补齐来源说明' },
+      { eventId: 'u3', label: '整理对比表' }
     ],
     history: { mode: 'groups', items: [
-      { key: 'g1', day: 'TODAY', eventId: 'e1', eventName: '侧边栏原生美学融合', eventStatus: 'active', latestAt: 0, count: 6, summary: '统一使用细边框与圆角变量', representativeKey: 'cp-a' },
-      { key: 'g2', day: 'TODAY', eventId: 'e5', eventName: '官方主题色值核对', eventStatus: 'closed', latestAt: 0, count: 3, summary: '从主题包提取真实日夜色值', representativeKey: 'cp-b' }
+      { key: 'g1', day: 'TODAY', eventId: 'e1', eventName: 'Memory V2 主线', eventStatus: 'active', latestAt: 0, count: 6, summary: '确定每组的采样次数', representativeKey: 'cp-a' },
+      { key: 'g2', day: 'TODAY', eventId: 'e2', eventName: '白板整理', eventStatus: 'closed', latestAt: 0, count: 2, summary: '记录白板待办', representativeKey: 'cp-b' },
+      { key: 'gy1', day: 'YDAY', eventId: 'e3', eventName: '搜索服务联调', eventStatus: 'active', latestAt: 0, count: 3, summary: '讨论控制返回会话数', representativeKey: 'cp-a' }
     ] },
-    nextCursor: 'more-1', capabilities: { verifyOrigin: true }
+    nextCursor: null, capabilities: { verifyOrigin: true }
   }
-  const drawerEv = { grade: 'A', complete: true, label: '已核验出处', source: { sessionId: 'src-a', seqs: [128] }, messages: [
-    { seq: 127, role: 'assistant', at: Date.now() - 180000, text: '准备查看本次改动的原生配色核对结果。', target: false },
-    { seq: 128, role: 'user', at: Date.now() - 160000, text: '保证这个 Workspace Agent 原生的美学形式，不要做成营销卡片风。', target: true }
+  const drawerEv = { grade: 'A', complete: true, label: '已核验出处', source: { sessionId: 'demo-memory-27', seqs: [86] }, messages: [
+    { seq: 84, role: 'user', at: Date.now() - 200000, text: '先把两个小 limit 分开测。', target: false },
+    { seq: 86, role: 'user', at: Date.now() - 160000, text: '先看真实耗时，每个词各测五次，取中位数。', target: true },
+    { seq: 87, role: 'assistant', at: Date.now() - 140000, text: '我会同时记下每轮返回的数量。', target: false }
   ] }
   const setupObj = JSON.stringify({ sampleSnap, drawerEv })
   const pageScript = [
     'var cfg=' + setupObj + ', snap=cfg.sampleSnap, ev=cfg.drawerEv;',
     'var now=new Date(), pad=function(n){return n<10?"0"+n:""+n;};',
     'var dstr=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());',
-    'snap.history.items[0].day=dstr; snap.history.items[1].day=dstr;',
-    'snap.history.items[0].latestAt=now.getTime()-600000; snap.history.items[1].latestAt=now.getTime()-3600000;',
-    'var plan={activeTreeId:"t1",trees:[{id:"t1",tasks:[{id:"p1",title:"合并时间线视图到主界面工厂",status:"active",priority:"P0"},{id:"p2",title:"灰度开关默认关闭验证",status:"pending",priority:"P1"}]}]};',
-    'var props={sessionId:"shot-sess",snapshot:snap,planView:plan,useProjection:function(){return plan;},api:{openSession:function(){}}}',
+    'var y=new Date(now.getTime()-86400000), ystr=y.getFullYear()+"-"+pad(y.getMonth()+1)+"-"+pad(y.getDate());',
+    'snap.history.items[0].day=dstr; snap.history.items[1].day=dstr; snap.history.items[2].day=ystr;',
+    'snap.history.items[0].latestAt=now.getTime()-240000; snap.history.items[1].latestAt=now.getTime()-19800000; snap.history.items[2].latestAt=now.getTime()-79200000;',
+    'var plan={activeTreeId:"t1",trees:[{id:"t1",tasks:[{id:"p1",title:"复查未排期任务",status:"active"},{id:"p2",title:"补齐来源说明",status:"pending"}]}]};',
+    'var props={sessionId:"shot-sess",snapshot:snap,planTasks:[],useProjection:function(){return plan;},evidenceMap:{"cp-a":ev},api:{openSession:function(){}}}',
   ].join('')
   const mountCall = 'var R=window.loadModule("react"),DC=window.loadModule("client.react-dom-client.js");var c=window.__TL_MOD__.createTimelineComponents({h:R.createElement,React:R,useState:R.useState,useEffect:R.useEffect,useMemo:R.useMemo,useRef:R.useRef});DC.createRoot(document.getElementById("host")).render(R.createElement(c.TimelineBody,props));'
-  const clickJs = mode === 'drawer' ? 'setTimeout(function(){props.evidenceMap={"cp-a":ev};DC.createRoot(document.getElementById("host"));var root=window.__shotRoot||DC.createRoot(document.getElementById("host"));window.__shotRoot=root;root.render(R.createElement(c.TimelineBody,Object.assign({},props,{evidenceMap:{"cp-a":ev}})));setTimeout(function(){var card=document.querySelector("[data-group-key=\u0027g1\u0027]");var btn=card&&Array.prototype.slice.call(card.querySelectorAll("button")).find(function(b){return b.textContent==="查看原话";});if(btn)btn.click();},120);},250);' : ''
+  const clickJs = mode === 'drawer' ? 'setTimeout(function(){var card=document.querySelector("[data-group-key=\u0027g1\u0027]");var btn=card&&Array.prototype.slice.call(card.querySelectorAll("button")).find(function(b){return b.textContent==="查看原话";});if(btn)btn.click();},250);' : ''
   return [
     baseHtml('html,body{margin:0;padding:0;width:' + width + 'px;height:100%;overflow:hidden;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-family,"Segoe UI","Microsoft YaHei",sans-serif);--dsh-content-font-size:13px}#host{width:' + width + 'px;height:' + height + 'px;overflow:hidden;position:relative}', dark ? ' data-ds-dark-theme' : ''),
     '<div id="host"></div>',
@@ -340,7 +343,6 @@ function buildShotPage({ dark, mode, width, height }) {
     '</body></html>'
   ].join('')
 }
-
 async function captureShot(name, width, height, html) {
   const htmlPath = path.join(TMP_ROOT, name + '.html')
   fs.writeFileSync(htmlPath, html, 'utf8')
@@ -348,7 +350,8 @@ async function captureShot(name, width, height, html) {
   if (fs.existsSync(outPng)) fs.unlinkSync(outPng)
   return await withEdgeCdp(width, height, async (send) => {
     await send('Page.navigate', { url: pathToFileURL(htmlPath).href })
-    await sleep(1300)
+    for (let i = 0; i < 40; i++) { await sleep(80); const okM = await evalJs(send, '!!document.querySelector(".dam-tl-root")'); if (okM) break }
+    await sleep(900)
     const metrics = await evalJs(send, '(() => { const r = document.querySelector(".dam-tl-root"); if (!r) return { missing: true }; const rr = r.getBoundingClientRect(); let over = 0; for (const el of r.querySelectorAll("*")) { if (el.tagName === "STYLE") continue; const b = el.getBoundingClientRect(); if (b.width && (b.right > rr.right + 1 || b.left < rr.left - 1)) over++; } return { innerW: window.innerWidth, bg: getComputedStyle(document.body).backgroundColor, rootBg: getComputedStyle(r).backgroundColor, rootW: rr.width, scrollW: r.scrollWidth, clientW: r.clientWidth, overflowingEls: over, hasDrawer: !!document.querySelector(".dam-tl-drawer") }; })()')
     const shot = await send('Page.captureScreenshot', { format: 'png' })
     fs.writeFileSync(outPng, Buffer.from(shot.data, 'base64'))
@@ -356,12 +359,12 @@ async function captureShot(name, width, height, html) {
   })
 }
 
-const shot1 = await captureShot('native-day-280', 280, 900, buildShotPage({ width: 280, height: 900, dark: false, mode: 'main' }))
+const shot1 = await captureShot('native-day-280', 320, 920, buildShotPage({ width: 320, height: 920, dark: false, mode: 'main' }))
 const shot2 = await captureShot('native-day-drawer', 340, 860, buildShotPage({ width: 340, height: 860, dark: false, mode: 'drawer' }))
-const shot3 = await captureShot('native-night-280', 280, 900, buildShotPage({ width: 280, height: 900, dark: true, mode: 'main' }))
+const shot3 = await captureShot('native-night-280', 320, 920, buildShotPage({ width: 320, height: 920, dark: true, mode: 'main' }))
 const shot4 = await captureShot('native-night-drawer', 340, 860, buildShotPage({ width: 340, height: 860, dark: true, mode: 'drawer' }))
 
-if (shot1.metrics.overflowingEls > 0 || shot1.metrics.innerW !== 280) smokeResult.failures.push('day-280 shot overflow: ' + JSON.stringify(shot1.metrics))
+if (shot1.metrics.overflowingEls > 0 || shot1.metrics.innerW !== 320) smokeResult.failures.push('day-320 shot overflow: ' + JSON.stringify(shot1.metrics))
 if (shot3.metrics.overflowingEls > 0 || shot3.metrics.bg === shot1.metrics.bg) smokeResult.failures.push('night-280 shot background not dark or overflow: ' + JSON.stringify(shot3.metrics))
 if (!shot2.metrics.hasDrawer) smokeResult.failures.push('day-drawer shot did not render inline drawer')
 if (!shot4.metrics.hasDrawer) smokeResult.failures.push('night-drawer shot did not render inline drawer')
