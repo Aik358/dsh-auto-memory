@@ -102,15 +102,16 @@ function r0(el) { return el.getBoundingClientRect().width <= 2 && el.getAttribut
     window.__smoke.reactVersion = R.version;
     var comps = window.__TL_MOD__.createTimelineComponents({ h: R.createElement, React: R, useState: R.useState, useEffect: R.useEffect, useMemo: R.useMemo, useRef: R.useRef });
     var Body = comps.TimelineBody;
-    var today = new Date(); var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    var now0 = Date.now(); var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    var memoryNow = new Date(now0 - 450 * 60000);
+    var today = new Date(memoryNow.getFullYear(), memoryNow.getMonth(), memoryNow.getDate(), 12, 0, 0, 0);
+    var y = new Date(memoryNow.getFullYear(), memoryNow.getMonth(), memoryNow.getDate() - 1, 12, 0, 0, 0);
     var dstr = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
-    var y = new Date(today.getTime() - 86400000);
     var ystr = y.getFullYear() + '-' + pad(y.getMonth() + 1) + '-' + pad(y.getDate());
-    var now0 = Date.now();
     var baseGroups = [
-      { key: 'g1', day: dstr, eventId: 'e1', eventName: 'Memory V2 主线', eventStatus: 'active', latestAt: now0 - 600000, count: 6, summary: '确定每组的采样次数', representativeKey: 'cp-a' },
-      { key: 'g2', day: dstr, eventId: 'e5', eventName: '白板整理', eventStatus: 'closed', latestAt: now0 - 3600000, count: 3, summary: '记录白板待办', representativeKey: 'cp-b' },
-      { key: 'gy1', day: ystr, eventId: 'e9', eventName: '搜索服务联调', eventStatus: 'active', latestAt: now0 - 86400000, count: 4, summary: '讨论控制返回会话数', representativeKey: 'cp-c' }
+      { key: 'g1', day: dstr, eventId: 'e1', eventName: 'Memory V2 主线', eventStatus: 'active', latestAt: today.getTime(), count: 6, summary: '确定每组的采样次数', representativeKey: 'cp-a' },
+      { key: 'g2', day: dstr, eventId: 'e5', eventName: '白板整理', eventStatus: 'closed', latestAt: today.getTime() - 3600000, count: 3, summary: '记录白板待办', representativeKey: 'cp-b' },
+      { key: 'gy1', day: ystr, eventId: 'e9', eventName: '搜索服务联调', eventStatus: 'active', latestAt: y.getTime(), count: 4, summary: '讨论控制返回会话数', representativeKey: 'cp-c' }
     ];
     var snap = { schema: 'dam.timeline.v1', timeBasis: { dayBoundaryMinutes: 450, timeZone: 'host-local' }, focus: [{ eventId: 'e1', name: 'Memory V2 主线', doing: '核对跨会话搜索的返回结构。', next: '用小 limit 复测四组关键词', reason: 'session', checkpointCount: 6, progress: 75 }], upcomingActions: [{ eventId: 'u1', label: '复查未排期任务' }, { eventId: 'u2', label: '补齐来源说明' }, { eventId: 'u3', label: '整理对比表' }], history: { mode: 'groups', items: baseGroups }, nextCursor: null, capabilities: { verifyOrigin: true } };
     var planView = { activeTreeId: 'tree1', trees: [{ id: 'tree1', title: '实施计划', tasks: [{ id: 't1', title: '接入官方右栏槽位', status: 'active', priority: 'P0' }, { id: 't2', title: '补充回归测试', status: 'pending', priority: 'P1' }, { id: 't3', title: '已完成任务不显示', status: 'done' }] }] };
@@ -325,11 +326,11 @@ function buildShotPage({ dark, mode, width, height }) {
   const setupObj = JSON.stringify({ sampleSnap, drawerEv })
   const pageScript = [
     'var cfg=' + setupObj + ', snap=cfg.sampleSnap, ev=cfg.drawerEv;',
-    'var now=new Date(), pad=function(n){return n<10?"0"+n:""+n;};',
-    'var dstr=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());',
-    'var y=new Date(now.getTime()-86400000), ystr=y.getFullYear()+"-"+pad(y.getMonth()+1)+"-"+pad(y.getDate());',
+    'var now=new Date(), pad=function(n){return n<10?"0"+n:""+n;}, memoryNow=new Date(now.getTime()-450*60000);',
+    'var today=new Date(memoryNow.getFullYear(),memoryNow.getMonth(),memoryNow.getDate(),12,0,0,0), y=new Date(memoryNow.getFullYear(),memoryNow.getMonth(),memoryNow.getDate()-1,12,0,0,0);',
+    'var dstr=today.getFullYear()+"-"+pad(today.getMonth()+1)+"-"+pad(today.getDate()), ystr=y.getFullYear()+"-"+pad(y.getMonth()+1)+"-"+pad(y.getDate());',
     'snap.history.items[0].day=dstr; snap.history.items[1].day=dstr; snap.history.items[2].day=ystr;',
-    'snap.history.items[0].latestAt=now.getTime()-240000; snap.history.items[1].latestAt=now.getTime()-19800000; snap.history.items[2].latestAt=now.getTime()-79200000;',
+    'snap.history.items[0].latestAt=today.getTime(); snap.history.items[1].latestAt=today.getTime()-3600000; snap.history.items[2].latestAt=y.getTime();',
     'var plan={activeTreeId:"t1",trees:[{id:"t1",tasks:[{id:"p1",title:"复查未排期任务",status:"active"},{id:"p2",title:"补齐来源说明",status:"pending"}]}]};',
     'var props={sessionId:"shot-sess",snapshot:snap,planTasks:[],useProjection:function(){return plan;},evidenceMap:{"cp-a":ev},api:{openSession:function(){}}}',
   ].join('')

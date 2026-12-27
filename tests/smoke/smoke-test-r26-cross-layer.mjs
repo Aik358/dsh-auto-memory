@@ -846,6 +846,7 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 // 2026-12-28 round3 C 重钉：只接 debugInfo 的 opt-in 只读主快照统计与安全忽略标记，不改投递内容。
 //   LF-normalized index.js：sha16 C71366186C99A47D -> CE01100E8D0976C8；长度 1742461 -> 1743362（Δ +901）。
 eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'CE01100E8D0976C8', '2026-12-28 round3 C debug-only diagnostics re-stamp (exports 43 and routes 89 unchanged)')
+// 2026-12-27 P1 consolidate 提案审批闭环接线重钉：E42A8CCF6030438D -> D06AC32F5F17969C（长度 1782929 -> 1800221）。归因：userPts 非 legacy 落 proposal-queue、memory_rules 增 proposals/approve/reject、consolidateMemory 拼事件库检查点增量材料、DEFAULT_CONFIG 补 5 个召回/生命周期默认键。
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
