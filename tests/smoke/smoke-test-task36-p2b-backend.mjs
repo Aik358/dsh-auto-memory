@@ -344,7 +344,9 @@ try {
   //   改为：真拿到引擎方法 + 断言它是函数 + 调用点确实把范围传下去了。
   ok(typeof engine.buildWorkspaceManifestPre === 'function', '★★★T36-9c-1 buildWorkspaceManifestPre 是真方法（不是占位）');
   ok(engine.buildWorkspaceManifestPre.length >= 1, '★★★T36-9c-2 方法签名接受范围参数（length=' + engine.buildWorkspaceManifestPre.length + '）');
-  ok(IX.indexOf('engineRef.runSubagent(') >= 0 && IX.indexOf('buildWorkspaceManifestPre(_scopeOpt, _scopeKeys, _scopeWs, scopedInventory)') >= 0,
+  // 2026-12-27 P2 外置：startUpgradeJobPre 已逐字移至 lib/upgrade/job.js（薄壳委托，行为不变），计数范围合并该实现模块
+  const IX_UPG_ALL = IX + '\n' + fs.readFileSync(path.join(ROOT, 'lib/upgrade/job.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'lib/upgrade/state-and-baseline.js'), 'utf8')
+  ok(IX_UPG_ALL.indexOf('engineRef.runSubagent(') >= 0 && IX_UPG_ALL.indexOf('buildWorkspaceManifestPre(_scopeOpt, _scopeKeys, _scopeWs, scopedInventory)') >= 0,
     '★★★T36-9c-3 start 真调 runSubagent（后台化，不阻塞）且 manifest 带范围调用');
 } finally {
   globalThis.setInterval = iv; globalThis.setTimeout = to; globalThis.fetch = fe;
