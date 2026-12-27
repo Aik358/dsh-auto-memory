@@ -739,7 +739,8 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 //   ② 接续三档与短卡 transfer 等合入（commit 666fe820，再增 +1,197 字符 → 1,618,113）。生成区由 build-iter5-skin 重生成且 --check --strict = SYNC-OK、gen-ev4-blocks --check = OK；
 //   值取自本套件自身 9-replace 管道 actual（classicLF = 1,618,113 字符，与 666fe820 提交逐字一致）。
 // V2 更新（2026-12-26 续）：waterLevelAutoHandoff 默认改为 false 且复选框 checked 表达式同步为 === true（SYNC-OK），按同管道重钉。
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "1e3e66cdfccab8634e836ce9461b74a7f583ce9273a811cc7b370bef9efafeb7",   'Reviewed native-reference entry (LF-normalized) baseline')
+// 2026-12-27 重钉（用本套件自身 9-replace 管道算出 actual）：经典手写区新增「进展与记忆」时间线组件内联工厂与受 `timelineSidebarEnabled`（默认 false 不挂载）控制的右栏页签注册；`build-iter5-skin.mjs --check` = SYNC-OK（生成区零漂移，组件块置于 SettingsPage 切片区间外不进入皮肤生成；classicLF 剥离自检③：4）。
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "393c29665a8912eefe601bbd72d6705f4a476a971d60575ef915e110d2a53b09",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。
