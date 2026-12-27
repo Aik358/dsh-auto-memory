@@ -9,6 +9,7 @@
  *   3) 非授予模型请求里主快照字节不变 ⇒ 模拟官方 RuntimeContextProjection deepEqual 后 runtime-context 零重发。
  */
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -74,6 +75,7 @@ ok(contexts.size === 1 && contexts.has('dsh:auto-memory-pre'), '2a systemPrompt.
 const cfg = engine.config
 ok(cfg.fullGapFullEnabled === false && cfg.runTierInjectEnabled === false && cfg.snapshotTieredInject === true && cfg.fullInjectWaterPct === 'off',
   '2b 零配置文件时纯出厂默认：fullGapFullEnabled=false / runTierInjectEnabled=false / fullInjectWaterPct=off')
+ok(cfg.mainSnapshotTransport === 'runtime-context' && cfg.memoryDeliveryDiagnostics === false, '2c DEFAULT_CONFIG transport=runtime-context / diagnostics=false')
 
 // 3. Simulate official host RuntimeContextProjection + pre-step waterfall.
 const ws = path.join(isolatedRoot, 'proj')
@@ -107,7 +109,7 @@ engine.refresh = async () => {}
 engine.capturePathsFor = () => {}
 
 let pendingTail = ''
-engine._activationHost = { onPreStep() {}, renderTailFor() { const t = pendingTail; pendingTail = ''; return t } }
+engine._activationHost = { onPreStep() {}, renderTailFor() { const t = pendingTail; pendingTail = ''; return t }, debugView() { return { enabled: true } } }
 const st = engine.stateFor(agent)
 Object.assign(st, { ws, loadedAt: Date.now(), userText: '- 测试用户规约 R1', slimEventT1: [{ line: '事件卡 E1' }], slimEventTotal: 1 })
 // Pending reflection for yesterday (stable plugin-date string in past)
@@ -166,6 +168,37 @@ ok(m6AfterRtc === 0, '3g M6 投递后后续 17 个工具 step 主快照 0 次 ru
 const h2a = await stepOnce(2, 1, [humanMsg('second human message')])
 const h2b = await stepOnce(2, 2, [humanMsg('third human message same turn shape')])
 ok(h2a.main === h2b.main && h2b.rtcCount === 0, '4 连续同形态精简帧字节一致，第二次 runtime-context 重发次数 = 0（实得 ' + h2b.rtcCount + '）')
+
+// 5. Real debugInfo integration is strictly opt-in and never appends a Session message.
+engine._lastAgent = agent
+const eventCountBeforeDiagnostics = events.length
+const defaultMainSnapshotAtDiagnostics = renderAll(false).find(s => s.name === 'dsh:auto-memory-pre')?.text || ''
+const mainSha256BeforeDiagnostics = createHash('sha256').update(defaultMainSnapshotAtDiagnostics, 'utf8').digest('hex')
+engine.config.memoryDeliveryDiagnostics = false
+const debugOff = await engine.debugInfo()
+const mainWhenDiagnosticsOff = renderAll(false).find(s => s.name === 'dsh:auto-memory-pre')?.text || ''
+ok(!Object.hasOwn(debugOff, 'mainSnapshotDelivery'), '5a diagnostics=false omits the optional projection and does not scan history')
+ok(createHash('sha256').update(mainWhenDiagnosticsOff, 'utf8').digest('hex') === mainSha256BeforeDiagnostics, '5b diagnostics=false SHA-256 equals the pre-diagnostic main snapshot bytes')
+ok(events.length === eventCountBeforeDiagnostics, '5c diagnostics=false performs no Session append')
+
+engine.config.memoryDeliveryDiagnostics = true
+engine.config.mainSnapshotTransport = 'pre-step'
+const debugOn = await engine.debugInfo()
+const mainWhenDiagnosticsOn = renderAll(false).find(s => s.name === 'dsh:auto-memory-pre')?.text || ''
+const expectedMainFrames = events.filter(ev => ev.type === 'user/message' && ev.data?.source?.kind === 'runtime-context'
+  && Array.isArray(ev.data.source.sections) && ev.data.source.sections.some(section => section.name === 'dsh:auto-memory-pre')).length
+ok(debugOn.mainSnapshotTransportIgnored === true, '5d legacy pre-step config is reported as ignored by the current host')
+ok(debugOn.mainSnapshotDelivery?.available === true && debugOn.mainSnapshotDelivery.runtimeContextFrames === expectedMainFrames
+  && Number.isSafeInteger(debugOn.mainSnapshotDelivery.totalAppendedBytes)
+  && Number.isSafeInteger(debugOn.mainSnapshotDelivery.recentBytesEstimate)
+  && typeof debugOn.mainSnapshotDelivery.runtimeContextResent === 'boolean', '5e diagnostics=true reads real frame/re-send/byte counters')
+ok(createHash('sha256').update(mainWhenDiagnosticsOn, 'utf8').digest('hex') === mainSha256BeforeDiagnostics, '5f diagnostics=true SHA-256 equals the default main snapshot bytes exactly')
+ok(events.length === eventCountBeforeDiagnostics, '5g diagnostics=true remains read-only and performs no Session append')
+console.log('[main snapshot] chars=' + defaultMainSnapshotAtDiagnostics.length + ' runtimeContextFrames=' + expectedMainFrames
+  + ' appendedBytes=' + debugOn.mainSnapshotDelivery.totalAppendedBytes
+  + ' replayBytesEstimate=' + debugOn.mainSnapshotDelivery.replayBytesEstimate
+  + ' recent20Bytes=' + debugOn.mainSnapshotDelivery.recentBytesEstimate
+  + ' SHA256=' + mainSha256BeforeDiagnostics + ' (diagnostics=false/true identical)')
 
 try { fs.rmSync(isolatedRoot, { recursive: true, force: true }) } catch (_) {}
 console.log('\n[prestep-stable-delivery] ALL ' + passed + ' PASSED')

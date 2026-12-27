@@ -843,8 +843,9 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 // 值取自本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写），判据意图不变（宿主 index.js 不得无痕漂移）。
 // 2026-12-27 write-sop-fix 重钉：五步顺序 SOP、bound_event 焦点绑定路由、Inbox 待办提醒升级、静态段旧句清理与 [硬约束] 计数口径统一（用户裁定新契约）。
 // 值取本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写）：927F911E2FFA6447 -> 96774D9E6E56E934。
-// 2026-12-27 P1 consolidate 提案审批闭环接线重钉：E42A8CCF6030438D -> D06AC32F5F17969C（长度 1782929 -> 1800221）。归因：userPts 非 legacy 落 proposal-queue、memory_rules 增 proposals/approve/reject、consolidateMemory 拼事件库检查点增量材料、DEFAULT_CONFIG 补 5 个召回/生命周期默认键。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'C71366186C99A47D', '2026-12-27 timeline-v1 + sessionSearchMode 安全默认接线重钉 (prior D06AC32F5F17969C from P1-consol-approval-wiring; 新增 DEFAULT_CONFIG 安全默认键 13 个、现有 event-list/event-detail view=timeline-v1 分流、scope=sessions auto 可选分支；路由仍 89、导出仍 43)')
+// 2026-12-28 round3 C 重钉：只接 debugInfo 的 opt-in 只读主快照统计与安全忽略标记，不改投递内容。
+//   LF-normalized index.js：sha16 C71366186C99A47D -> CE01100E8D0976C8；长度 1742461 -> 1743362（Δ +901）。
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'CE01100E8D0976C8', '2026-12-28 round3 C debug-only diagnostics re-stamp (exports 43 and routes 89 unchanged)')
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
@@ -1112,7 +1113,9 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 // ★2026-12-24 重钉（#616/#618，含 GPT 终审严格 turn/end 闭合、recall 覆盖告警前置与根目录单次 readdir）：1721846 -> 1732258（Δ +10412），字符数由本守卫 actual 读出（IX = lib/index.js LF 归一化）。
 // 2026-12-26 重钉：去静态 dsh-llm 裸依赖（发布包普通用户安装零 ERR_MODULE_NOT_FOUND）+ 一次性唤回条数/待办提醒移出主快照（改走 pre-step 独立 auto-memory 消息），消除精简帧 2424↔2514 横跳重发。
 // V2 更新（2026-12-26）：原长度 1782115，现更新为 1869318（Memory V2 主控 + 接续三档合入后 LF 归一化实测长度，与上方 sha16 同源同批）。
-const BASELINE_DEBT_R153_CHARS = 1742461 // 2026-12-27 memory_event create/append 回执附 [侧栏直达格式] 可点击 Markdown 链接规范（点击展开右栏定位事件）
+// ★2026-12-28 round3 C 重钉：debugInfo 仅在 memoryDeliveryDiagnostics=true 时读取 Session append 计数；主快照链不变。
+//   本套件 IX 复算：1742461 -> 1743362（Δ +901），sha16=CE01100E8D0976C8；含 dormant-field 兼容说明，导出/工具/路由锁保持原值。
+const BASELINE_DEBT_R153_CHARS = 1743362
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：
