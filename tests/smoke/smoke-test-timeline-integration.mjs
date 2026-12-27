@@ -292,7 +292,8 @@ await t('T13 [Codex审查修复] 前端 fetchInboxRecord 接收并使用传入�
   assert.ok(cl.includes('expand: rid, sessionId: sid || currentSessionIdClient()'))
   // Hook rule: useMemo in DamTimelineRightTabBody must appear before if (!sid) early return
   const bi = cl.indexOf('function DamTimelineRightTabBody(props)')
-  const sliceB = cl.slice(bi, bi + 900)
+  const biEnd = cl.indexOf('function DamTimelineFooterEntry', bi)
+  const sliceB = cl.slice(bi, biEnd !== -1 ? biEnd : bi + 2400)
   assert.ok(sliceB.indexOf('useMemo') < sliceB.indexOf('if (!sid)'), 'Hooks (useMemo) must run unconditionally before early return in DamTimelineRightTabBody')
 })
 
