@@ -305,7 +305,7 @@ console.log('== I. ★决策层与工具白名单正交（Lead 复核要求）==
   // ★②（Lead 复核要求）：壳 agent 路径失败必须**点名缺什么**，不能只报 handler-threw。
   //   判据取自源码（守卫，非功能证据）—— 因为壳路径需要真 engine 才能跑；但它是可证伪的：
   //   把 code 改回 handler-threw，本条立刻红。
-  const IX2 = (await readFile(path.join(ROOT, 'lib', 'index.js'), 'utf8'))
+  const IX2 = (await readFile(path.join(ROOT, 'lib', 'index.js'), 'utf8')) + String.fromCharCode(10) + (await readFile(path.join(ROOT, 'lib', 'upgrade', 'job.js'), 'utf8'))
   T.ok(IX2.indexOf("'shell-agent-missing-ctx'") >= 0, 'I-4 ★壳 agent 失败有点名错误码 shell-agent-missing-ctx')
   T.ok(/if \(shelled\)[\s\S]{0,240}shell-agent-missing-ctx/.test(IX2), 'I-5 ★该错误码只在 shelled 分支返回（真 agent 路径仍报 handler-threw）')
   T.ok(IX2.indexOf('壳 agent 缺少完整会话上下文') >= 0, 'I-6 错误文案点名缺的是完整会话上下文（无 ctx/parent）')
@@ -343,13 +343,13 @@ console.log('== H. ★label 匹配（字符串枚举写错不报错，必须真�
 console.log('')
 console.log('== G. 接线守卫（源码级，明确标注「守卫，非功能证据」）==')
 {
-  const IX = (await readFile(path.join(ROOT, 'lib', 'index.js'), 'utf8')).split(String.fromCharCode(13) + String.fromCharCode(10)).join(String.fromCharCode(10))
+  const IX = (await readFile(path.join(ROOT, 'lib', 'index.js'), 'utf8')).split(String.fromCharCode(13) + String.fromCharCode(10)).join(String.fromCharCode(10)) + String.fromCharCode(10) + (await readFile(path.join(ROOT, 'lib', 'upgrade', 'job.js'), 'utf8')).split(String.fromCharCode(13) + String.fromCharCode(10)).join(String.fromCharCode(10))
   T.ok(IX.indexOf('hubAccessIdsPre(') >= 0, 'G-1 [守卫] hubSessionIdsPre 已改走 hubAccessIdsPre（合并子代理身份）')
   T.ok(IX.indexOf('upgradeGateVerdictPre(') >= 0, 'G-2 [守卫] upgradeWriteGatePre 已接纯决策层')
   T.ok(IX.indexOf("reason: verdict.reason") >= 0 && IX.indexOf('upgradeGateVerdictPre({ state: gateState') >= 0, 'G-3 [守卫] 闸门区分了整理执行者分支（决策层返回 reason，闸门不再只看 phase）')
   T.ok(IX.indexOf('replayUpgradePendingWritesPre(') >= 0, 'G-4 [守卫] 存在 replay 引擎方法（终态/启动共用）')
-  const fin = IX.indexOf('async finishUpgradeJobPre(')
-  const finEnd = IX.indexOf(String.fromCharCode(10) + '  }' + String.fromCharCode(10), fin)
+  const fin = IX.indexOf('async function finishUpgradeJobPreExternalPre(')
+  const finEnd = IX.indexOf(String.fromCharCode(10) + '}' + String.fromCharCode(10), fin)
   T.ok(fin > 0 && IX.slice(fin, finEnd).indexOf('replayUpgradePendingWritesPre(') >= 0, 'G-5 [守卫] finishUpgradeJobPre 内接 replay（终态路径）')
   T.ok(IX.indexOf('resolvePendingTargetPre(') >= 0, 'G-6 [守卫] 落点解析走新纯决策层 resolvePendingTargetPre') 
   T.ok(IX.indexOf('resolvePaths({ session: { id: \'\', header: { cwd: d.target } } })') < 0, 'G-7 ★[守卫] 旧的「把 target 当 cwd 喂回 resolvePaths」已不存在')

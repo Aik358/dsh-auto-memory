@@ -44,7 +44,7 @@ function ck({ name, ok, detail }) {
   console.log(`${ok ? '  OK  ' : '  FAIL'} ${name}${detail ? '  — ' + detail : ''}`)
 }
 
-const raw = fs.readFileSync(SRC, 'utf8')
+const raw = fs.readFileSync(SRC, 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'lib', 'upgrade', 'job.js'), 'utf8')
 const lines = raw.split(/\r?\n/)
 console.log(`源: lib/index.js  ${Buffer.byteLength(raw, 'utf8')} B / ${lines.length} 行`)
 

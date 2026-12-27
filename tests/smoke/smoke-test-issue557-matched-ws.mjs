@@ -28,7 +28,8 @@ import vm from 'node:vm'
 import { createHash } from 'node:crypto'
 
 const ROOT = path.resolve(new URL('.', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), '..', '..')
-const IX = fs.readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+const JOB_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'upgrade', 'job.js'), 'utf8')
+const IX = fs.readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8') + '\n' + JOB_SRC.replace(/export (?:async )?function /g, (m) => m.includes('async') ? 'async function ' : 'function ')
 const CX = fs.readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8')
 // ★本套件所有锚点都在 LF 域里写 ⇒ 必须先归一化再切（源码是 CRLF，混用会「静默不命中」= 假绿/假红）
 const IXN = IX.split('\r\n').join('\n')
@@ -124,31 +125,28 @@ console.log('\n== A. buildUpgradeWorkspacesPre 真执行：matchedWsKey / unmatc
 
 console.log('\n== B. resolveUpgradeScopeRowsPre：unmatched 语义 + 不破坏 fail-open 不变量 ==')
 {
-  const body = extractMethod(IX, 'resolveUpgradeScopeRowsPre(scope, workspaceKeys, currentWs, rows) {')
+  const body = extractMethod(JOB_SRC, 'export function resolveUpgradeScopeRowsPreExternalPre(scope, workspaceKeys, currentWs, rows) {')
   ok(!!body, 'B-0 能抽出 resolveUpgradeScopeRowsPre')
-  const inst = { wsKey: WK, diag: () => {} }
-  const F = new vm.Script('(function(self, ...a){ const f = ' + body.replace(/^resolveUpgradeScopeRowsPre\(scope, workspaceKeys, currentWs, rows\) \{/, 'function(scope, workspaceKeys, currentWs, rows) {') + '; return f.call(self, ...a) })').runInThisContext()
+  const { resolveUpgradeScopeRowsPreExternalPre } = await import('../../lib/upgrade/job.js')
+  const inst = { wsKey: WK }
+  const F = (self, ...a) => resolveUpgradeScopeRowsPreExternalPre.apply(self, a)
   const ROWS = [{ wsKey: WK(WS_A) }, { wsKey: WK(WS_B) }]
   const ALL = [WK(WS_A), WK(WS_B)].sort().join(',')
   const keysOf = (r) => r.rows.map((x) => x.wsKey).sort().join(',')
   const call = (s, k, c) => F(inst, s, k, c, ROWS)
-
   const hit = call('current', [], WS_A)
   eq(keysOf(hit), WK(WS_A), 'B-1 current 命中 ⇒ 收窄到该区')
   eq(hit.unmatched, 'false', 'B-2 current 命中 ⇒ unmatched=false')
-
   const miss = call('current', [], path.join(FIX, 'nope'))
-  eq(keysOf(miss), ALL, '★★B-3 [不变量] current 未命中 ⇒ **仍回全量**（既有 8 条断言守的就是这条，不许改成空清单）')
-  eq(miss.unmatched, 'true', '★★B-4 current 未命中 ⇒ unmatched=true（信号，驱动路由 400）')
-
-  // subset 未命中：unmatched 必须恒 false（不扩张语义）
+  eq(keysOf(miss), ALL, '★★B-3 [不变量] current 未命中 ⇒ **仍回全量**')
+  eq(miss.unmatched, 'true', '★★B-4 current 未命中 ⇒ unmatched=true')
   const sub = call('subset', ['--ZZZ--'], '')
   eq(keysOf(sub), ALL, 'B-5 subset 全不存在 ⇒ 仍回全量')
-  eq(sub.unmatched, 'false', '★★B-6 subset 未命中 ⇒ unmatched **恒 false**（语义不外溢到非 current 档）')
+  eq(sub.unmatched, 'false', '★★B-6 subset 未命中 ⇒ unmatched **恒 false**')
   const subEmpty = call('subset', [], '')
   eq(subEmpty.unmatched, 'false', 'B-7 subset 空选 ⇒ unmatched=false')
   const bogus = call('bogus', [], '')
-  eq(keysOf(bogus), ALL, 'B-8 未知 scope ⇒ 按 all（resolver 内部仍「不猜」，与既有 S14 一致）')
+  eq(keysOf(bogus), ALL, 'B-8 未知 scope ⇒ 按 all')
   eq(bogus.unmatched, 'false', 'B-9 未知 scope ⇒ unmatched=false')
 }
 
@@ -173,14 +171,14 @@ console.log('\n== C. 路由/透传结构判据（守卫，非功能证据）==')
   }
   ok(segMU.indexOf('bad-scope') >= 0, 'C-7 /memory-upgrade 也有 scope 白名单 400')
 
-  const iSJ = IX.indexOf('async startUpgradeJobPre(agent, opts) {')
-  const segSJ = IX.slice(iSJ, iSJ + 6000)
+  const iSJ = JOB_SRC.indexOf('export async function startUpgradeJobPreExternalPre(agent, opts) {')
+  const segSJ = JOB_SRC.slice(iSJ, iSJ + 6000)
   ok(/opts && opts\.ws/.test(segSJ), '★C-8 startUpgradeJobPre 优先读 opts.ws（不是只认 resolvePaths(agent)）')
   const iPrior = segSJ.indexOf("opts.ws) || '').trim()")
   const iFallback = segSJ.indexOf('await this.resolvePaths(agent)')
   ok(iPrior >= 0 && iFallback > iPrior, '★C-9 opts.ws 取值在回退 resolvePaths(agent) **之前**（顺序即优先级，实测 ' + iPrior + ' < ' + iFallback + '）')
 
-  ok(IX.indexOf('★当前') >= 0, '★★C-10 manifest 文本表标出「★当前」（第 5 个易漏点已同批处理）')
+  ok(JOB_SRC.indexOf('★当前') >= 0, '★★C-10 manifest 文本表标出「★当前」（第 5 个易漏点已同批处理）')
 }
 
 console.log('\n== D. 前端 upgradeWizardCurrentRowPre 只认 matchedWsKey ==')
@@ -268,9 +266,9 @@ console.log('\n== E. 变异三条（副本内，语义失效非结构崩塌）==
   // M4 unmatched 恒 false（Lead 特别要求：防死字段）
   {
     const anchor = "return (s === 'current') ? { rows: all, scope: 'all', scopedOut: 0, unmatched: true } : passthrough"
-    ok(IXN.split(anchor).length - 1 === 1, 'M4-0 变异锚点唯一命中')
-    let m = IXN.split(anchor).join('return passthrough')
-    const body = extractMethod(m, 'resolveUpgradeScopeRowsPre(scope, workspaceKeys, currentWs, rows) {')
+    ok(JOB_SRC.split(anchor).length - 1 === 1, 'M4-0 变异锚点唯一命中')
+    let m = JOB_SRC.split(anchor).join('return passthrough')
+    const body = extractMethod(m, 'export function resolveUpgradeScopeRowsPreExternalPre(scope, workspaceKeys, currentWs, rows) {')
     ok(body.indexOf('unmatched: true') < 0, '★★M4 [变异] unmatched 恒 false ⇒ B-4 必红（防「界面在、能力不在」的死字段）')
   }
 }
