@@ -23,6 +23,7 @@ const mpp = await import('../../lib/memory-prompt-policy.js')
 const hooks = await import('../../lib/memory-v2-hooks.js')
 const { eventStorePre } = await import('../../lib/event-store.js')
 const { inboxPathPre, listInboxRecordsPre, addInboxRecordPre } = await import('../../lib/memory-inbox.js')
+const { listProposalsPre } = await import('../../lib/proposal-queue.js')
 const { extractRulesLayerPre } = await import('../../lib/rules-layer.js')
 const { renderRulesForTierPre } = await import('../../lib/injection/render-rules.js')
 const { enforceChannelCapPre, zoneOfKindPre } = await import('../../lib/injection-zones.js')
@@ -202,23 +203,33 @@ try {
     assert.equal((await eventStorePre.detail(storePath, ev.id)).event.checkpoints.length, beforeCps + 2)
   })
 
-  await ok('R-02 无焦点事件或焦点已 closed 时才落 Inbox，且 written/deduped 不虚报', async () => {
+  await ok('R-02 bound_event 无焦点/closed 时转为待审批项目笔记提案，保留写入数、去重数与原文断言', async () => {
+    // 口径变更：未命中活跃焦点时不再制造未认领 Inbox 死信；改存 project_note 提案，仍须人工审批。
     const pDir = path.join(root, 'route-r2')
     fs.mkdirSync(path.join(pDir, 'handoff'), { recursive: true })
     const storePath = path.join(pDir, 'handoff', 'event-store.json')
+    const proposalQueuePath = path.join(root, 'route-r2-proposals', 'pending-proposals.json')
     const closedEv = await eventStorePre.create(storePath, { name: '已收口旧事件' })
     await eventStorePre.close(storePath, closedEv.id, { outcome: '完成' })
     const now = Date.now()
     const sess = [{ type: 'tool/call', time: now - 5000, data: { name: 'memory_log', arguments: JSON.stringify({ note: 'x', eventId: closedEv.id }) } }]
     const pts = ['无焦点沉淀要点A（同 80 字前缀）', '无焦点沉淀要点B（同 80 字前缀）']
-    const r1 = await hooks.routeAutoConsolidateLogPointsPre({ projectDir: pDir, storePath, eventStoreApi: eventStorePre, today: '2026-12-27', logPoints: pts, sessionEventList: sess, nowMs: now })
-    assert.equal(r1.targetType, 'inbox')
+    const r1 = await hooks.routeAutoConsolidateLogPointsPre({ projectDir: pDir, storePath, eventStoreApi: eventStorePre, proposalQueuePath, today: '2026-12-27', logPoints: pts, sessionEventList: sess, nowMs: now })
+    assert.equal(r1.targetType, 'proposal')
     assert.equal(r1.written, 2)
+    assert.equal(r1.toProposal, 2)
+    assert.equal(r1.toInbox, 0)
     assert.equal(r1.deduped, 0)
-    const r2 = await hooks.routeAutoConsolidateLogPointsPre({ projectDir: pDir, storePath, eventStoreApi: eventStorePre, today: '2026-12-27', logPoints: pts, sessionEventList: sess, nowMs: now })
+    const proposalRows = listProposalsPre(proposalQueuePath, { status: 'pending', limit: 10 })
+    assert.equal(proposalRows.length, 2, '两条无焦点要点都必须持久进入审批队列')
+    assert.deepEqual(new Set(proposalRows.map((x) => x.text)), new Set(pts), '审批队列必须保留两条原文')
+    assert.equal(fs.existsSync(inboxPathPre(pDir)), false, 'bound_event 无焦点不得创建 Inbox 文件')
+    const r2 = await hooks.routeAutoConsolidateLogPointsPre({ projectDir: pDir, storePath, eventStoreApi: eventStorePre, proposalQueuePath, today: '2026-12-27', logPoints: pts, sessionEventList: sess, nowMs: now })
     assert.equal(r2.written, 0)
     assert.equal(r2.deduped, 2)
-    assert.equal((await listInboxRecordsPre(inboxPathPre(pDir))).total, 2)
+    assert.equal(r2.toProposal, 2)
+    assert.equal(listProposalsPre(proposalQueuePath, { status: 'pending', limit: 10 }).length, 2, '重复路由不新增候选行')
+    assert.equal(fs.existsSync(inboxPathPre(pDir)), false, '重复路由仍不得回落 Inbox')
   })
 
   await ok('R-03 excludeTexts 排除与 event_progress 重叠的 logPt；consolidateTurn 端到端不在同一事件刷两遍', async () => {
