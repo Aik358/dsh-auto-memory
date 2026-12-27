@@ -105,7 +105,13 @@ try {
   ok(allAfter1.includes('随记收件箱标记I1'), 'inbox 条目真写入收件箱文件')
   const notesFile = paths.notesPath && fs.existsSync(paths.notesPath) ? fs.readFileSync(paths.notesPath, 'utf8') : String(engine.state.notesText || '')
   ok(notesFile.includes('项目笔记标记N1'), 'project_note 真写入项目 MEMORY.md')
-  ok(readAllIn(root).includes('用户规则候选标记U1') && !fs.existsSync(path.join(root, 'user', 'MEMORY.md')) , 'user_rule_candidate 只写 PENDING 待确认区、绝不直接写全局 MEMORY.md')
+  const propQueueFile = path.join(paths.userDir, 'proposals', 'pending-proposals.json')
+  const propQueue = fs.existsSync(propQueueFile) ? JSON.parse(fs.readFileSync(propQueueFile, 'utf8')) : { proposals: [] }
+  const uProp = (propQueue.proposals || []).find(p => p.text && p.text.includes('用户规则候选标记U1'))
+  const userMemFile = path.join(paths.userDir, 'MEMORY.md')
+  ok(!!uProp && uProp.status === 'pending'
+    && !fs.existsSync(path.join(paths.userDir, 'PENDING-USER-MEMORY.md'))
+    && (!fs.existsSync(userMemFile) || !fs.readFileSync(userMemFile, 'utf8').includes('用户规则候选标记U1')), 'user_rule_candidate 只写 proposal-queue 待审批队列、绝不写 PENDING 文件或全局 MEMORY.md')
   ok(fatalLogs.length === 0, 'Case 1 全程无 consolidateTurn failed 内部异常（' + fatalLogs.join(' | ') + '）')
 
   // Case 2: business/unauthorized error -> NO retry and ZERO partial writes

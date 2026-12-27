@@ -138,7 +138,28 @@ try {
   const unknown = await run(Current, { response: { status: 'unexpected', text: '[PROJECT]\n- a valid-looking project decision' } });
   assert.equal(unknown.writes.length, 0);
   const inline = await run(Current, { response: '[PROJECT]\n- 兼容输出(无)和真正的空响应\n[USER]\n- 用户偏好两个独立输出渠道' });
-  assert.deepEqual(inline.writes.map(write => write.file), [paths.notesPath, path.join(paths.userDir, 'PENDING-USER-MEMORY.md')]);
+  // P1 新契约：非 legacy 默认模式下 [USER] 候选进入 proposal-queue 且状态 pending，绝不写 PENDING 文件或用户 MEMORY.md
+  assert.deepEqual(inline.writes.map(write => write.file), [paths.notesPath]);
+  const queuePath = path.join(paths.userDir, 'proposals', 'pending-proposals.json');
+  const qStore = JSON.parse(await readFile(queuePath, 'utf8'));
+  const uCand = (qStore.proposals || []).find(p => p.text.includes('用户偏好两个独立输出渠道'));
+  assert.ok(uCand && uCand.status === 'pending', 'user candidate queued as pending in proposal-queue');
+  await assert.rejects(readFile(path.join(paths.userDir, 'PENDING-USER-MEMORY.md'), 'utf8'), { code: 'ENOENT' });
+  await assert.rejects(readFile(paths.userFile, 'utf8'), { code: 'ENOENT' });
+  // 显式 legacy 回滚分支仍保留原 PENDING-USER-MEMORY.md 写入行为
+  const runLegacyUser = async () => {
+    const engine = new Current();
+    engine.configLoaded = true; engine._subagents = {}; engine.config.autoConsolidateWriteMode = 'legacy';
+    engine.resolvePaths = async () => paths;
+    const lWrites = [];
+    engine.runSubagentOutcomePre = async () => ({ kind: 'ok', text: '[PROJECT]\n- legacy 项目要点\n[USER]\n- legacy 用户候选只进 PENDING' });
+    engine.ensureBudget = async () => ({ ok: true });
+    engine.appendText = async (file, text) => { lWrites.push({ file, text }); return text; };
+    await engine.consolidateMemory(agent, 2);
+    return lWrites;
+  };
+  const lw = await runLegacyUser();
+  assert.deepEqual(lw.map(write => write.file), [paths.notesPath, path.join(paths.userDir, 'PENDING-USER-MEMORY.md')], 'explicit legacy mode preserves PENDING-USER-MEMORY.md fallback');
   console.log('PASS standalone (无), unknown status, and valid inline (无) through production result path');
 
   const index = await readFile(indexFile, 'utf8');
