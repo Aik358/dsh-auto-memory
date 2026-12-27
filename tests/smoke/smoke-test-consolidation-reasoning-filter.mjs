@@ -9,6 +9,21 @@ import { dirname, join } from 'node:path'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const SRC = readFileSync(join(ROOT, 'lib', 'index.js'), 'utf8')
+const WATER_SRC = readFileSync(new URL('../../lib/continuation/water.js', import.meta.url), 'utf8')
+
+// 从源码花括号配平抽取 async 薄壳方法（供真执行验证委托链路）
+function extractAsyncMethod(src, anchor) {
+  const i = src.indexOf(anchor)
+  if (i < 0) throw new Error('not found method: ' + anchor)
+  const bodyOpen = src.indexOf('{', src.indexOf(')', i))
+  let d = 0, j = i
+  for (j = bodyOpen; j < src.length; j++) {
+    const c = src[j]
+    if (c === '{') d++
+    else if (c === '}') { d--; if (d === 0) { j++; break } }
+  }
+  return src.slice(i, j).replace(/^async\s+/, 'async function ')
+}
 
 function extractFn(anchor) {
   const i = SRC.indexOf(anchor)
@@ -83,9 +98,36 @@ console.log('[R4] tool-call 的 arguments 不被混入（与旧 textOfContent �
 console.log('[R5] 结构性守卫：原函数与两处调用点未被破坏')
 {
   ok('extractSessionMessages 原始函数头仍在', SRC.includes('function extractSessionMessages(agent) {'))
-  ok('水位调用点仍用原函数', SRC.includes('const messages = extractSessionMessages(agent) || []'))
+  ok('水位调用点仍用原函数（已迁至 lib/continuation/water.js）', WATER_SRC.includes('const messages = extractSessionMessages(agent) || []'))
   ok('沉淀调用点已切专用函数（带 turn 限窗）', SRC.includes('const messages = extractConsolidationSessionMessages(agent, turn)'))
-  ok('不存在 type || role 的判据写法', !/v\.type\s*\|\|\s*v\.role/.test(SRC))
+  ok('不存在 type || role 的判据写法（index.js 与 water.js 双查）',
+    !/v\.type\s*\|\|\s*v\.role/.test(SRC) && !/v\.type\s*\|\|\s*v\.role/.test(WATER_SRC))
+  ok('正向反证①：index.js 静态 import checkWaterLevelPre 且 async checkWaterLevel 薄壳委托',
+    SRC.includes("import { checkWaterLevelPre } from './continuation/water.js'") &&
+    /async checkWaterLevel\(agent\)\s*\{\s*return checkWaterLevelPre\.call\(this, agent,/.test(SRC))
+}
+
+console.log('[R5b] 正向反证②：真执行 index.js 抽出的 checkWaterLevel 薄壳，验证真实委托 checkWaterLevelPre')
+{
+  const shellSrc = extractAsyncMethod(SRC, 'async checkWaterLevel(agent) {')
+  const calls = []
+  const sentinel = { ratio: 0.42, marker: 'WATER_SHELL_DELEGATED' }
+  const fakeThis = { marker: 'ENGINE_THIS' }
+  const fakeAgent = { session: { id: 'agent-water-1' } }
+  const shellFn = new Function(
+    'checkWaterLevelPre', 'extractSessionMessages', 'reflectionDigest', 'truncateHead', 'sessionEventsOf', 'diag',
+    shellSrc + '\n return checkWaterLevel;'
+  )(
+    function (agent, deps) { calls.push({ thisArg: this, agent, depsKeys: Object.keys(deps || {}).sort() }); return Promise.resolve(sentinel) },
+    function extractSessionMessages() {}, function reflectionDigest() {}, function truncateHead() {}, function sessionEventsOf() {}, function diag() {}
+  )
+  const out = await shellFn.call(fakeThis, fakeAgent)
+  ok('薄壳真调用委托 checkWaterLevelPre.call(this, agent, deps) 并原样返回其结果',
+    calls.length === 1 && calls[0].thisArg === fakeThis && calls[0].agent === fakeAgent && out === sentinel,
+    'calls=' + JSON.stringify(calls.map(c => ({ sameAgent: c.agent === fakeAgent, sameThis: c.thisArg === fakeThis }))))
+  ok('薄壳向 checkWaterLevelPre 注入 index.js 私有助手 extractSessionMessages 等 5 项依赖',
+    JSON.stringify(calls[0] && calls[0].depsKeys) === JSON.stringify(['diag', 'extractSessionMessages', 'reflectionDigest', 'sessionEventsOf', 'truncateHead']),
+    'keys=' + JSON.stringify(calls[0] && calls[0].depsKeys))
 }
 
 console.log('[R6] 真执行 extractConsolidationSessionMessages：只取本轮窗口且剔除 reasoning')

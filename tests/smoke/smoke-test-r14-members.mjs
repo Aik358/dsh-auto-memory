@@ -12,10 +12,25 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..')
 const SB = path.join(ROOT, 'lib', 'wb-sidecar.js')
 const IDX = readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+const WB = readFileSync(new URL('../../lib/projection/whiteboard.js', import.meta.url), 'utf8')
 const SRC = readFileSync(SB, 'utf8')
 const sb = await import(pathToFileURL(SB).href)
+const wbMod = await import(new URL('../../lib/projection/whiteboard.js', import.meta.url).href)
 let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log('  ok   - ' + m) } else { fail++; console.log('  FAIL - ' + m) } }
+
+function extractAsyncMethod(src, anchor) {
+  const i = src.indexOf(anchor)
+  if (i < 0) throw new Error('not found method: ' + anchor)
+  const bodyOpen = src.indexOf('{', src.indexOf(')', i))
+  let d = 0, j = i
+  for (j = bodyOpen; j < src.length; j++) {
+    const c = src[j]
+    if (c === '{') d++
+    else if (c === '}') { d--; if (d === 0) { j++; break } }
+  }
+  return src.slice(i, j).replace(/^async\s+/, 'async function ')
+}
 console.log('=== R14 全部成员（70 卷 L95 · 44 卷 L65 · fe02 屏②）===')
 const { buildMemberListPre, filterCardsPre } = sb
 ok(typeof buildMemberListPre === 'function', '① buildMemberListPre 是函数（真导出）')
@@ -88,15 +103,43 @@ const ws = buildMemberListPre([{ id: 'a', member: '  甲  ' }, { id: 'b', member
 ok(ws.members.length === 1 && ws.members[0].count === 2, '㉗ ★成员名两端空白归一（「  甲  」与「甲」算同一人）')
 
 /* ---- ㉘ 宿主接线（真源码断言，仅作守卫）---- */
-ok(IDX.indexOf('const memberRes = buildMemberListPre(boardCards, { limit: 200 })') >= 0, '㉘ ★宿主真接线：buildMemberListPre(boardCards, …)')
-ok(IDX.indexOf('const filterRes = filterCardsPre(boardCards, { actor: actorWant })') >= 0, '㉙ ★宿主真接线：filterCardsPre(boardCards, …)')
-ok(IDX.indexOf('kb.memberList = memberRes.members') >= 0, '㉚ ★memberList 顶层键在场（fe02 屏②消费点）')
-ok(IDX.indexOf('kb.stats.members = { total: memberRes.total') >= 0, '㉛ stats.members 审计量在场')
-ok(IDX.indexOf("url.searchParams.get('actor')") >= 0, '㉜ ★14b 路由真透传 actor')
-ok(IDX.indexOf('kb.stats.fold = { foldDays: foldRes.foldDays') >= 0, '㉝ R13 stats.fold 未破')
-ok(IDX.indexOf('kb.stats.cards4 = stat4.cards') >= 0, '㉞ R12 cards4 未破')
-ok(IDX.indexOf('const wantArchive = (opts && opts.includeArchive === true)') >= 0, '㉟ R11c 归档 opt-in 未破')
-ok(IDX.indexOf("boardMode: 'graph', cardSource: 'section'") >= 0, '㊱ L509 载荷契约未破')
+ok(WB.indexOf('const memberRes = buildMemberListPre(boardCards, { limit: 200 })') >= 0, '㉘ ★宿主真接线：buildMemberListPre(boardCards, …)（whiteboard.js）')
+ok(WB.indexOf('const filterRes = filterCardsPre(boardCards, { actor: actorWant })') >= 0, '㉙ ★宿主真接线：filterCardsPre(boardCards, …)（whiteboard.js）')
+ok(WB.indexOf('kb.memberList = memberRes.members') >= 0, '㉚ ★memberList 顶层键在场（fe02 屏②消费点）')
+ok(WB.indexOf('kb.stats.members = { total: memberRes.total') >= 0, '㉛ stats.members 审计量在场')
+ok(IDX.indexOf("url.searchParams.get('actor')") >= 0 && IDX.indexOf('actor: _actor') >= 0, '㉜ ★14b 路由真透传 actor（路由在 index.js，解析后传 kanbanBoardData）')
+ok(WB.indexOf('kb.stats.fold = { foldDays: foldRes.foldDays') >= 0, '㉝ R13 stats.fold 未破（whiteboard.js）')
+ok(WB.indexOf('kb.stats.cards4 = stat4.cards') >= 0, '㉞ R12 cards4 未破（whiteboard.js）')
+ok(WB.indexOf('const wantArchive = (opts && opts.includeArchive === true)') >= 0, '㉟ R11c 归档 opt-in 未破（whiteboard.js）')
+ok(WB.indexOf("boardMode: 'graph', cardSource: 'section'") >= 0, '㊱ 载荷契约 boardMode/cardSource 未破（whiteboard.js）')
+ok(IDX.includes("import { kanbanBoardDataPre } from './projection/whiteboard.js'") &&
+   /async kanbanBoardData\(sessionId, opts = \{\}\)\s*\{\s*return kanbanBoardDataPre\.call\(this, sessionId, opts\)\s*\}/.test(IDX),
+   '㉘b ★正向反证：index.js 薄壳 async kanbanBoardData 真实委托 kanbanBoardDataPre')
+{
+  const calls = []
+  const sentinel = { enabled: true, marker: 'KB_R14_OK' }
+  const fakeThis = { tag: 'ENGINE_R14' }
+  const fn = new Function('kanbanBoardDataPre', extractAsyncMethod(IDX, 'async kanbanBoardData(sessionId, opts = {}) {') + '\n return kanbanBoardData;')(
+    function (sid, opts) { calls.push({ thisArg: this, sid, opts }); return Promise.resolve(sentinel) }
+  )
+  const out = await fn.call(fakeThis, 'sid-r14', { actor: '甲' })
+  ok(calls.length === 1 && calls[0].thisArg === fakeThis && calls[0].sid === 'sid-r14' && calls[0].opts.actor === '甲' && out === sentinel,
+     '㉘c ★薄壳真执行：透传 actor opts 与返回值到 kanbanBoardDataPre')
+  const fakeEng = {
+    configLoaded: true, config: { boardMode: 'graph' }, async loadConfig() {},
+    wbWsKeyPre: () => 'ws-r14',
+    async _collectWhiteboardDocsPre() {
+      return [
+        { relPath: 'handoff/a.md', text: '# 账本\n## 目标\ntype:goal 成员甲任务\n', kind: 'ledger', mtime: Date.now() },
+      ]
+    },
+    async _loadSidecarIndexPre() { return { entries: [], by_tag: {} } },
+    async resolvePathsForSession() { return { ws: ROOT, handoffDir: path.join(ROOT, 'handoff'), projectDir: ROOT, wsBound: true } },
+  }
+  const kbReal = await wbMod.kanbanBoardDataPre.call(fakeEng, 'sid-r14-real', { actor: '不存在成员' })
+  ok(!!(kbReal && kbReal.enabled === true && kbReal.stats && Array.isArray(kbReal.memberList) && kbReal.stats.members && kbReal.stats.members.actor === '不存在成员' && kbReal.stats.fold && Array.isArray(kbReal.stats.cards4)),
+     '㉟b ★真调用 kanbanBoardDataPre：memberList / stats.members(actor 透传) / stats.fold / cards4 联动真实生效')
+}
 
 /* ---- ㊲ 守卫反向验证：真删 buildMemberListPre 定义（去 export）---- */
 const A1 = 'export function buildMemberListPre(cards, opts = {}) {'

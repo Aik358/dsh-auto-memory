@@ -17,6 +17,8 @@ const damNoMixedEol = (s) => {
 const damPath = (rel) => fileURLToPath(new URL('../../' + rel, import.meta.url))
 const SRC = readFileSync(damPath('lib/client.js'), 'utf8')
 const IX = readFileSync(damPath('lib/index.js'), 'utf8')
+const WB = readFileSync(damPath('lib/projection/whiteboard.js'), 'utf8')
+const { kanbanBoardDataPre } = await import(new URL('../../lib/projection/whiteboard.js', import.meta.url).href)
 let p = 0, f = 0; const fails = []
 const ok = (c, m) => { if (c) p++; else { f++; fails.push(m) } }
 const eq = (a, b, m) => ok(Object.is(a, b), m + ' [got=' + JSON.stringify(a) + ' want=' + JSON.stringify(b) + ']')
@@ -39,9 +41,32 @@ const rBad = foldCardsPre(cards, { now, foldDays: 'zzz' })
 eq(rBad.visible.length, r7.visible.length, 'A7 ★负路径：非法 foldDays ⇒ 回落默认 7（不崩、不误展开）')
 
 /* ── B. 宿主路由真接参（★缺口就在这一层） ── */
-ok(IX.includes("searchParams.get('foldDays')"), 'B1 ★宿主 kanban-board 读取 foldDays 查询参数')
-ok(/foldDays: *\(opts && opts\.foldDays !== undefined/.test(IX), 'B2 ★宿主把 foldDays 透传给 foldCardsPre')
-ok(IX.includes('kb.stats.fold = {'), 'B3 ★宿主回填 stats.fold 供前端渲染折叠条')
+ok(IX.includes("searchParams.get('foldDays')") && IX.includes('foldDays: Number.isFinite(_fd) ? _fd : undefined'), 'B1 ★宿主 kanban-board 路由读取并解析 foldDays 查询参数（index.js）')
+ok(/foldDays: *\(opts && opts\.foldDays !== undefined/.test(WB), 'B2 ★宿主把 foldDays 透传给 foldCardsPre（whiteboard.js）')
+ok(WB.includes('kb.stats.fold = { foldDays: foldRes.foldDays'), 'B3 ★宿主回填 stats.fold 供前端渲染折叠条（whiteboard.js）')
+ok(IX.includes("import { kanbanBoardDataPre } from './projection/whiteboard.js'") &&
+   /async kanbanBoardData\(sessionId, opts = \{\}\)\s*\{\s*return kanbanBoardDataPre\.call\(this, sessionId, opts\)\s*\}/.test(IX),
+   'B4 ★正向反证：index.js 薄壳 async kanbanBoardData 真实委托 kanbanBoardDataPre')
+// 端到端函数链：kanbanBoardDataPre 收到 foldDays:0 真产出 stats.fold.hasMore=false，统计卡仍 4 张
+{
+  const fakeEng = {
+    configLoaded: true, config: { boardMode: 'graph' }, async loadConfig() {},
+    wbWsKeyPre: () => 'ws-r25',
+    async _collectWhiteboardDocsPre() {
+      return [
+        { relPath: 'handoff/a.md', text: '# 账本\n## 目标\ntype:goal 折叠A\n', kind: 'ledger', mtime: now - 20 * D },
+        { relPath: 'handoff/b.md', text: '# 账本\n## 进行中\ntype:state 折叠B\n', kind: 'ledger', mtime: now - 30 * D },
+      ]
+    },
+    async _loadSidecarIndexPre() { return { entries: [], by_tag: {} } },
+    async resolvePathsForSession() { return { ws: process.cwd(), handoffDir: process.cwd(), projectDir: process.cwd(), wsBound: true } },
+  }
+  const kb7 = await kanbanBoardDataPre.call(fakeEng, 'sid-r25', { now })
+  const kb0 = await kanbanBoardDataPre.call(fakeEng, 'sid-r25', { now, foldDays: 0 })
+  ok(!!(kb7 && kb7.stats && kb7.stats.fold && kb0 && kb0.stats && kb0.stats.fold &&
+        kb7.stats.fold.foldDays === 7 && kb0.stats.fold.foldDays === 0 && kb0.stats.fold.hasMore === false && Array.isArray(kb0.stats.cards4)),
+     'B5 ★真调用 kanbanBoardDataPre：foldDays 参数贯通到 stats.fold 回填且 cards4 不受影响')
+}
 
 /* ── C. 前端接线（★D14：看板退场后的口径） ──
    ★2026-10-24 用户裁定：白板页签改为事件视图，看板前端消费点全部删除。

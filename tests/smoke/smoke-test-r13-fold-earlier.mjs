@@ -11,10 +11,25 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..')
 const SB = path.join(ROOT, 'lib', 'wb-sidecar.js')
 const IDX = readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+const WB = readFileSync(new URL('../../lib/projection/whiteboard.js', import.meta.url), 'utf8')
 const SRC = readFileSync(SB, 'utf8')
 const sb = await import(pathToFileURL(SB).href)
+const wbMod = await import(new URL('../../lib/projection/whiteboard.js', import.meta.url).href)
 let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log('  ok   - ' + m) } else { fail++; console.log('  FAIL - ' + m) } }
+
+function extractAsyncMethod(src, anchor) {
+  const i = src.indexOf(anchor)
+  if (i < 0) throw new Error('not found method: ' + anchor)
+  const bodyOpen = src.indexOf('{', src.indexOf(')', i))
+  let d = 0, j = i
+  for (j = bodyOpen; j < src.length; j++) {
+    const c = src[j]
+    if (c === '{') d++
+    else if (c === '}') { d--; if (d === 0) { j++; break } }
+  }
+  return src.slice(i, j).replace(/^async\s+/, 'async function ')
+}
 console.log('=== R13 展开更早（44 卷 L13 · 46 卷 L124）===')
 const { foldCardsPre } = sb
 ok(typeof foldCardsPre === 'function', '① foldCardsPre 是函数（真导出）')
@@ -79,11 +94,37 @@ ok(foldCardsPre(cards, { now: NOW, foldDays: 'x' }).foldDays === 7, '⑱ foldDay
 ok(foldCardsPre(cards, null).total === 9, '⑲ opts=null 不抛')
 
 /* ---- ⑳ 宿主接线（真源码断言，仅作守卫）---- */
-ok(IDX.indexOf('const foldRes = foldCardsPre(boardCards, {') >= 0, '⑳ ★宿主真接线：foldCardsPre(boardCards, ...)')
-ok(IDX.indexOf('kb.stats.fold = { foldDays: foldRes.foldDays, days: foldRes.folded.days, count: foldRes.folded.count, hasMore: foldRes.hasMore }') >= 0, '㉑ ★stats.fold 三量 + foldDays 在场')
-ok(IDX.indexOf("url.searchParams.get('foldDays')") >= 0, '㉒ ★13b 持久化：路由真透传 foldDays')
-ok(IDX.indexOf('kb.stats.cards4 = stat4.cards') >= 0, '㉓ R12 cards4 未破')
-ok(IDX.indexOf('const wantArchive = (opts && opts.includeArchive === true)') >= 0, '㉔ R11c 归档 opt-in 未破')
+ok(WB.indexOf('const foldRes = foldCardsPre(boardCards, {') >= 0, '⑳ ★宿主真接线：foldCardsPre(boardCards, ...)（whiteboard.js）')
+ok(WB.indexOf('kb.stats.fold = { foldDays: foldRes.foldDays, days: foldRes.folded.days, count: foldRes.folded.count, hasMore: foldRes.hasMore }') >= 0, '㉑ ★stats.fold 三量 + foldDays 在场（whiteboard.js）')
+ok(IDX.indexOf("url.searchParams.get('foldDays')") >= 0 && IDX.indexOf('foldDays: Number.isFinite(_fd) ? _fd : undefined') >= 0, '㉒ ★13b 持久化：路由真透传 foldDays（index.js 路由解析 → kanbanBoardData）')
+ok(WB.indexOf('kb.stats.cards4 = stat4.cards') >= 0, '㉓ R12 cards4 未破（whiteboard.js）')
+ok(WB.indexOf('const wantArchive = (opts && opts.includeArchive === true)') >= 0, '㉔ R11c 归档 opt-in 未破（whiteboard.js）')
+ok(IDX.includes("import { kanbanBoardDataPre } from './projection/whiteboard.js'") &&
+   /async kanbanBoardData\(sessionId, opts = \{\}\)\s*\{\s*return kanbanBoardDataPre\.call\(this, sessionId, opts\)\s*\}/.test(IDX),
+   '⑳b ★正向反证：index.js 薄壳 async kanbanBoardData 真实委托 kanbanBoardDataPre')
+{
+  const calls = []
+  const sentinel = { enabled: true, marker: 'KB_R13_OK' }
+  const fakeThis = { tag: 'ENGINE_R13' }
+  const fn = new Function('kanbanBoardDataPre', extractAsyncMethod(IDX, 'async kanbanBoardData(sessionId, opts = {}) {') + '\n return kanbanBoardData;')(
+    function (sid, opts) { calls.push({ thisArg: this, sid, opts }); return Promise.resolve(sentinel) }
+  )
+  const out = await fn.call(fakeThis, 'sid-r13', { foldDays: 0 })
+  ok(calls.length === 1 && calls[0].thisArg === fakeThis && calls[0].sid === 'sid-r13' && calls[0].opts.foldDays === 0 && out === sentinel,
+     '⑳c ★薄壳真执行：透传 foldDays=0 与返回值到 kanbanBoardDataPre')
+  const fakeEng = {
+    configLoaded: true, config: { boardMode: 'graph' }, async loadConfig() {},
+    wbWsKeyPre: () => 'ws-r13',
+    async _collectWhiteboardDocsPre() { return [{ relPath: 'handoff/a.md', text: '# 账本\n## 目标\ntype:goal 折叠测试\n', kind: 'ledger', mtime: Date.now() }] },
+    async _loadSidecarIndexPre() { return { entries: [], by_tag: {} } },
+    async resolvePathsForSession() { return { ws: ROOT, handoffDir: path.join(ROOT, 'handoff'), projectDir: ROOT, wsBound: true } },
+  }
+  const kbDef = await wbMod.kanbanBoardDataPre.call(fakeEng, 'sid-r13-def', {})
+  const kbAll = await wbMod.kanbanBoardDataPre.call(fakeEng, 'sid-r13-all', { foldDays: 0 })
+  ok(!!(kbDef && kbDef.stats && kbDef.stats.fold && kbAll && kbAll.stats && kbAll.stats.fold &&
+        kbDef.stats.fold.foldDays === 7 && kbAll.stats.fold.foldDays === 0 && kbAll.stats.fold.hasMore === false),
+     '㉑b ★真调用 kanbanBoardDataPre：默认 foldDays=7、传 0 后 stats.fold 同步回填且 hasMore=false')
+}
 
 /* ---- ㉕ 守卫反向验证：真删 foldCardsPre 定义（去 export）---- */
 const ANCHOR = 'export function foldCardsPre(cards, opts = {}) {'

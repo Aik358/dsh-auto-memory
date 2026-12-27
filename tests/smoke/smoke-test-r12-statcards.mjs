@@ -9,10 +9,25 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..')
 const SB = path.join(ROOT, 'lib', 'wb-sidecar.js')
 const IDX = readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+const WB = readFileSync(new URL('../../lib/projection/whiteboard.js', import.meta.url), 'utf8')
 const SRC = readFileSync(SB, 'utf8')
 const sb = await import(pathToFileURL(SB).href)
+const wbMod = await import(new URL('../../lib/projection/whiteboard.js', import.meta.url).href)
 let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log('  ok   - ' + m) } else { fail++; console.log('  FAIL - ' + m) } }
+
+function extractAsyncMethod(src, anchor) {
+  const i = src.indexOf(anchor)
+  if (i < 0) throw new Error('not found method: ' + anchor)
+  const bodyOpen = src.indexOf('{', src.indexOf(')', i))
+  let d = 0, j = i
+  for (j = bodyOpen; j < src.length; j++) {
+    const c = src[j]
+    if (c === '{') d++
+    else if (c === '}') { d--; if (d === 0) { j++; break } }
+  }
+  return src.slice(i, j).replace(/^async\s+/, 'async function ')
+}
 console.log('=== R12 四张统计卡（48 卷 L78–L89）===')
 const { buildStatCardsPre } = sb
 ok(typeof buildStatCardsPre === 'function', '① buildStatCardsPre 是函数（真导出）')
@@ -56,10 +71,39 @@ ok(rn.cards.length === 4, '⑭ 无效 now 不崩（回落 0）')
 ok(buildStatCardsPre(cards, { now: NOW, archiveCount: -5 }).values.archived === 0, '⑮ archiveCount 负数 ⇒ 0（不出现负篇数）')
 
 /* ---- ⑯ 宿主接线（真源码断言，仅作守卫） ---- */
-ok(IDX.indexOf('buildStatCardsPre(boardCards, { now:') >= 0, '⑯ ★宿主真接线：stats.cards4 = buildStatCardsPre(boardCards, ...)')
-ok(IDX.indexOf('kb.stats.cards4 = stat4.cards') >= 0, '⑰ stats.cards4 赋值在场')
-ok(IDX.indexOf("readdir(path.join(projectDir, 'handoff', 'archive'))") >= 0, '⑱ ★归档篇数走 readdir（不读内容，守拍板 C）')
-ok(IDX.indexOf('kb.stats.archived = { included: wantArchive, count: archDocs }') >= 0, '⑲ R11c 的 stats.archived 未被破坏')
+ok(WB.indexOf('buildStatCardsPre(boardCards, { now:') >= 0, '⑯ ★宿主真接线：stats.cards4 = buildStatCardsPre(boardCards, ...)（whiteboard.js）')
+ok(WB.indexOf('kb.stats.cards4 = stat4.cards') >= 0, '⑰ stats.cards4 赋值在场（whiteboard.js）')
+ok(WB.indexOf("readdir(path.join(projectDir, 'handoff', 'archive'))") >= 0, '⑱ ★归档篇数走 readdir（不读内容，守拍板 C）')
+ok(WB.indexOf('kb.stats.archived = { included: wantArchive, count: archDocs }') >= 0, '⑲ R11c 的 stats.archived 未被破坏')
+ok(IDX.includes("import { kanbanBoardDataPre } from './projection/whiteboard.js'") &&
+   /async kanbanBoardData\(sessionId, opts = \{\}\)\s*\{\s*return kanbanBoardDataPre\.call\(this, sessionId, opts\)\s*\}/.test(IDX),
+   '⑯b ★正向反证：index.js 薄壳 async kanbanBoardData 真实委托 kanbanBoardDataPre')
+{
+  const calls = []
+  const sentinel = { enabled: true, marker: 'KB_SHELL_OK' }
+  const fakeThis = { tag: 'ENGINE' }
+  const fn = new Function('kanbanBoardDataPre', extractAsyncMethod(IDX, 'async kanbanBoardData(sessionId, opts = {}) {') + '\n return kanbanBoardData;')(
+    function (sid, opts) { calls.push({ thisArg: this, sid, opts }); return Promise.resolve(sentinel) }
+  )
+  const out = await fn.call(fakeThis, 'sid-r12', { includeArchive: true })
+  ok(calls.length === 1 && calls[0].thisArg === fakeThis && calls[0].sid === 'sid-r12' && calls[0].opts.includeArchive === true && out === sentinel,
+     '⑯c ★薄壳真执行：调用 kanbanBoardDataPre(this, sessionId, opts) 并透传返回值')
+}
+// 真 import kanbanBoardDataPre 在 graph 档下真实产出 stats.cards4 与 stats.archived（证明接线不是死字符串）
+{
+  const fakeEng = {
+    configLoaded: true, config: { boardMode: 'graph' }, async loadConfig() {},
+    wbWsKeyPre: () => 'ws-r12',
+    async _collectWhiteboardDocsPre() { return [{ relPath: 'handoff/a.md', text: '# 账本\n## 目标\ntype:goal 上线A\n', kind: 'ledger', mtime: Date.now() }] },
+    async _loadSidecarIndexPre() { return { entries: [], by_tag: {} } },
+    async resolvePathsForSession() { return { ws: ROOT, handoffDir: path.join(ROOT, 'handoff'), projectDir: ROOT, wsBound: true } },
+  }
+  const kbReal = await wbMod.kanbanBoardDataPre.call(fakeEng, 'sid-r12-real', { now: NOW, includeArchive: false })
+  ok(kbReal && kbReal.enabled === true && Array.isArray(kbReal.stats.cards4) && kbReal.stats.cards4.length === 4,
+     '⑯d ★真调用 kanbanBoardDataPre：stats.cards4 由 buildStatCardsPre 产出 4 张卡')
+  ok(kbReal && kbReal.stats.archived && kbReal.stats.archived.included === false && typeof kbReal.stats.archived.count === 'number',
+     '⑲b ★真调用 kanbanBoardDataPre：stats.archived 形状 { included, count } 未破')
+}
 
 /* ---- ⑳ 守卫反向验证：真删 buildStatCardsPre 定义（去 export） ---- */
 const ANCHOR = 'export function buildStatCardsPre(cards, opts = {}) {'
