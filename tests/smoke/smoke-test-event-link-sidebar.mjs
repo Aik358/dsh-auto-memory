@@ -286,6 +286,195 @@ if (paneRegFinal && paneRegFinal.Comp) {
   ok(out3 && out3.props && out3.props.focusEventId === 'evt_deadbeef', '页签已挂载时再点另一个事件链接，focusEventId 通过监听通知切换为 evt_deadbeef（实测 ' + (out3 && out3.props && out3.props.focusEventId) + '）')
 }
 
+
+// ── 3e. Logo 三落点 + 直达详情视图 + focusSeq 重触发 + 返回时间线（真执行，非字符串断言）──
+async function runDirectDetailAndLogoTests() {
+  function walkTree(n, out = []) {
+    if (n === null || n === undefined || typeof n !== 'object') return out
+    if (Array.isArray(n)) { for (const k of n) walkTree(k, out); return out }
+    out.push(n)
+    if (Array.isArray(n.children)) for (const k of n.children) walkTree(k, out)
+    if (n.props && n.props.children !== undefined && !Array.isArray(n.props.children)) walkTree(n.props.children, out)
+    return out
+  }
+  function createElementImpl(type, p, ...kids) {
+    const flat = []
+    const pushK = (k) => { if (Array.isArray(k)) k.forEach(pushK); else if (k !== null && k !== undefined && k !== false && k !== true) flat.push(k) }
+    if (p && p.children !== undefined) pushK(p.children)
+    kids.forEach(pushK)
+    return { type, props: p || {}, children: flat }
+  }
+  const expectedLogoSrc = 'data:image/svg+xml;base64,' + readFileSync(path.join(ROOT, 'icon.svg')).toString('base64')
+
+  // (A) Footer button Logo <img>
+  const footerTree = footerReg.Comp({ wide: true })
+  const footerImgs = walkTree(footerTree).filter(n => n.type === 'img')
+  ok(footerImgs.length === 1 && footerImgs[0].props.src === expectedLogoSrc && footerImgs[0].props.width === 16, '左下角「进展」按钮已带插件中心 icon.svg Logo（16x16 <img>，src 为 icon.svg 精确 base64）')
+
+  // (B) Tab title Logo registered in sidebar.right.pane.tab.title
+  const titleReg = hostRun.slotsRegistered.find(r => r.opts && r.opts.name === 'sidebar.right.pane.tab.title' && r.opts.key)
+  ok(!!titleReg, '已注册 sidebar.right.pane.tab.title 自定义页签标题（带 Logo + 标题文字）')
+  if (titleReg) {
+    const titleTree = titleReg.Comp({})
+    const titleImgs = walkTree(titleTree).filter(n => n.type === 'img')
+    ok(titleImgs.length === 1 && titleImgs[0].props.src === expectedLogoSrc, '右侧栏页签标题 Logo src 精确等于插件中心 icon.svg base64')
+  }
+
+  // (C) Mount TimelineBody with a self-contained deps-aware hook runner (state preserved per hook index across renders)
+  function mountComponent(Component, initialProps, ReactObj) {
+    let states = [], refs = [], memos = [], effects = [], pending = [], cursor = 0
+    let props = initialProps, tree = null
+    function eqDeps(a, b) { if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false; return true }
+    const R = {
+      createElement: createElementImpl,
+      Fragment: 'Fragment',
+      useState: (init) => { const i = cursor++; if (!(i in states)) states[i] = typeof init === 'function' ? init() : init; const s = (v) => { states[i] = typeof v === 'function' ? v(states[i]) : v }; return [states[i], s] },
+      useRef: (v) => { const i = cursor++; if (!refs[i]) refs[i] = { current: v }; return refs[i] },
+      useMemo: (f, d) => { const i = cursor++; if (memos[i] && eqDeps(memos[i].d, d)) return memos[i].v; const v = f(); memos[i] = { d: d ? d.slice() : d, v }; return v },
+      useEffect: (f, d) => { const i = cursor++; const prev = effects[i]; if (!prev || !eqDeps(prev.d, d)) pending.push({ i, f, d: d ? d.slice() : d }) },
+      useCallback: (f) => f,
+      useSyncExternalStore: (_s, g) => g(),
+    }
+    // Bind ReactObj hooks to this component's stateful instance so createTimelineComponents' internal hooks route here
+    void ReactObj
+    function collectAndRender(node) {
+      if (node === null || node === undefined || typeof node !== 'object') return node
+      if (Array.isArray(node)) return node.map(collectAndRender).filter(x => x !== null && x !== undefined)
+      if (typeof node.type === 'function') {
+        try { return collectAndRender(node.type(node.props || {})) } catch (_) { return null }
+      }
+      const p = Object.assign({}, node.props)
+      if (p.children !== undefined) p.children = collectAndRender(p.children)
+      return { type: node.type, props: p, children: (node.children || []).map(collectAndRender).filter(x => x !== null && x !== undefined), key: node.key || (node.props && node.props.key) }
+    }
+    function doRender() {
+      cursor = 0; pending = []
+      // Swap hook functions on shared hookCtx object referenced by createTimelineComponents deps
+      activeHooks.useState = R.useState; activeHooks.useRef = R.useRef; activeHooks.useMemo = R.useMemo; activeHooks.useEffect = R.useEffect
+      const raw = Component(props)
+      tree = collectAndRender(raw)
+      const todo = pending.slice(); pending = []
+      for (const e of todo) {
+        if (effects[e.i] && typeof effects[e.i].cleanup === 'function') { try { effects[e.i].cleanup() } catch (_) {} }
+        let cleanup = null
+        try { cleanup = e.f() } catch (_) {}
+        effects[e.i] = { d: e.d, cleanup }
+      }
+      return tree
+    }
+    tree = doRender()
+    return {
+      get tree() { return tree },
+      rerender(nextProps) { if (nextProps) props = Object.assign({}, props, nextProps); return doRender() },
+      findAll(pred) { return walkTree(tree).filter(pred) },
+      textContent() {
+        const parts = []
+        function tx(n) {
+          if (n === null || n === undefined || typeof n === 'boolean') return
+          if (typeof n === 'string' || typeof n === 'number') { parts.push(String(n)); return }
+          if (Array.isArray(n)) { n.forEach(tx); return }
+          if (typeof n === 'object') { if (Array.isArray(n.children)) n.children.forEach(tx); else if (n.props && n.props.children !== undefined) tx(n.props.children) }
+        }
+        tx(tree)
+        return parts.join(' ')
+      },
+      unmount() { for (const e of effects) if (e && typeof e.cleanup === 'function') { try { e.cleanup() } catch (_) {} } },
+    }
+  }
+
+  const activeHooks = { useState: null, useRef: null, useMemo: null, useEffect: null }
+  const ReactFacade = {
+    createElement: createElementImpl,
+    useState: (...a) => activeHooks.useState(...a),
+    useRef: (...a) => activeHooks.useRef(...a),
+    useMemo: (...a) => activeHooks.useMemo(...a),
+    useEffect: (...a) => activeHooks.useEffect(...a),
+  }
+  const tlModSrc = readFileSync(path.join(ROOT, 'lib', 'client', 'timeline-view.js'), 'utf8')
+  function loadTLFromSource(src) {
+    const sb = { module: { exports: {} }, globalThis: null, console, setTimeout, clearTimeout, setInterval, clearInterval, Promise, Intl, Date, Number, String, Array, Object, Math, JSON, RegExp, Error }
+    sb.globalThis = sb
+    vm.runInNewContext(src, sb, { filename: 'timeline-view-test.js' })
+    return sb.module.exports.createTimelineComponents({ h: createElementImpl, React: ReactFacade, useState: ReactFacade.useState, useRef: ReactFacade.useRef, useMemo: ReactFacade.useMemo, useEffect: ReactFacade.useEffect })
+  }
+
+  const REAL_DETAIL = {
+    ok: true, eventId: 'evt_ab12cd34', name: 'Memory V2 直达验收测试事件', status: 'active',
+    summary: '这是一条用于验证点击链接直达详情的真实事件摘要。', outcome: '',
+    sections: { goal: '验证直达打开事件本体', doing: '正在验证整面板详情渲染', deadend: '旧版只显示时间线小卡', next: '用户点击链接后应直接看到本页' },
+    totalCheckpoints: 2,
+    items: [
+      { key: 'cp-2', eventId: 'evt_ab12cd34', at: Date.now(), day: '2026-12-27', kind: 'progress', summary: '第二条检查点内容' },
+      { key: 'cp-1', eventId: 'evt_ab12cd34', at: Date.now() - 60000, day: '2026-12-27', kind: 'progress', summary: '第一条检查点内容' },
+    ],
+  }
+  const tlComps = loadTLFromSource(tlModSrc)
+  let fetchEventCalls = []
+  const apiMock = {
+    fetchEvent: (o) => { fetchEventCalls.push(o); return Promise.resolve(REAL_DETAIL) },
+    fetchSnapshot: () => Promise.resolve({ schema: 'dam.timeline.v1', focus: [], history: { items: [] }, timeBasis: { dayBoundaryMinutes: 450 }, groups: [] }),
+    fetchEvidence: (o) => Promise.resolve({ grade: 'A', eventId: o.eventId, cpKey: o.cpKey, quote: '原话内容' }),
+  }
+  const m = mountComponent(tlComps.TimelineBody, { sessionId: 's-tab-1', api: apiMock, visible: false, focusEventId: '' }, ReactFacade)
+  await new Promise(r => setTimeout(r, 20))
+  m.rerender({})
+  ok(m.findAll(n => n.type === 'div' && n.props && n.props.className === 'dam-tl-timeline').length === 1, '初始无 focusEventId 时显示通用时间线容器')
+
+  m.rerender({ focusEventId: 'evt_ab12cd34', focusSeq: 1 })
+  await new Promise(r => setTimeout(r, 25))
+  m.rerender({})
+  ok(fetchEventCalls.length === 1 && fetchEventCalls[0].eventId === 'evt_ab12cd34', '点链接后真实调用 api.fetchEvent 拉取该事件详情（调用 ' + fetchEventCalls.length + ' 次）')
+  ok(m.findAll(n => n.type === 'div' && n.props && n.props['data-dam-event-detail'] === 'evt_ab12cd34').length === 1, '点击后整面板渲染 data-dam-event-detail 详情视图（不是时间线小卡）')
+  ok(m.findAll(n => n.type === 'div' && n.props && n.props.className === 'dam-tl-timeline').length === 0, '直达详情打开时不显示下方通用时间线干扰区（专注事件本体）')
+  const detailText = m.textContent()
+  ok(detailText.includes('Memory V2 直达验收测试事件') && detailText.includes('这是一条用于验证点击链接直达详情的真实事件摘要。') && detailText.includes('验证直达打开事件本体') && detailText.includes('用户点击链接后应直接看到本页'), '详情视图展示事件名称、摘要、目标与下一步等四段内容')
+  ok(detailText.includes('第二条检查点内容') && detailText.includes('第一条检查点内容') && detailText.includes('查看原话'), '详情视图展示完整检查点列表与「查看原话」入口')
+  ok(m.findAll(n => n.type === 'img' && n.props && n.props.src === expectedLogoSrc).length >= 1, '事件详情视图头部显示插件中心 Logo')
+
+  m.rerender({ focusEventId: 'evt_ab12cd34', focusSeq: 2 })
+  await new Promise(r => setTimeout(r, 25))
+  m.rerender({})
+  ok(fetchEventCalls.length === 2, '连点同一个事件链接（focusEventId 不变、focusSeq 递增）重新触发 fetchEvent（实测 ' + fetchEventCalls.length + ' 次）')
+
+  const backBtns = m.findAll(n => n.type === 'button' && n.props && n.props['data-dam-back-timeline'] === '1')
+  ok(backBtns.length === 1, '详情顶部存在「返回进展时间线」按钮')
+  if (backBtns.length === 1) {
+    backBtns[0].props.onClick()
+    m.rerender({ focusEventId: '', focusSeq: 2 })
+    ok(m.findAll(n => n.type === 'div' && n.props && n.props['data-dam-event-detail']).length === 0 && m.findAll(n => n.type === 'div' && n.props && n.props.className === 'dam-tl-timeline').length === 1, '点击「返回进展时间线」后切回通用时间线视图')
+  }
+  m.unmount()
+
+  // Negative: 404 from fetchEvent -> error box + back button present, no crash
+  const mErr = mountComponent(tlComps.TimelineBody, { sessionId: 's-tab-1', visible: false, focusEventId: 'evt_99999999', focusSeq: 1, api: { fetchEvent: () => Promise.reject(new Error('HTTP 404 当前工作区未找到事件')), fetchSnapshot: () => Promise.resolve({}) } }, ReactFacade)
+  await new Promise(r => setTimeout(r, 25))
+  mErr.rerender({})
+  ok(mErr.findAll(n => n.props && n.props['data-dam-detail-error'] === '1').length === 1 && mErr.findAll(n => n.type === 'button' && n.props && n.props['data-dam-back-timeline'] === '1').length === 1, '[负路径] 事件不存在/接口 404 时详情视图显示错误提示与返回按钮，不白屏不崩溃')
+  mErr.unmount()
+
+  // Mutation: remove focusSeq from effect deps -> repeated-click assertion must go red
+  const targetDep = '}, [focusEvId, focusSeq, sessionId, typeof api.fetchEvent === "function"]);'
+  const mutTv = tlModSrc.split(targetDep).length === 2 ? tlModSrc.replace(targetDep, '}, [focusEvId, sessionId, typeof api.fetchEvent === "function"]);') : tlModSrc
+  ok(mutTv !== tlModSrc, '[变异验证] focusSeq 依赖锚串恰命中 1 次')
+  if (mutTv !== tlModSrc) {
+    const mComps = loadTLFromSource(mutTv)
+    let mCalls = 0
+    const mm = mountComponent(mComps.TimelineBody, { sessionId: 's-tab-1', visible: false, focusEventId: 'evt_ab12cd34', focusSeq: 1, api: { fetchEvent: () => { mCalls++; return Promise.resolve(REAL_DETAIL) } } }, ReactFacade)
+    await new Promise(r => setTimeout(r, 20))
+    mm.rerender({ focusSeq: 2 })
+    await new Promise(r => setTimeout(r, 20))
+    mm.rerender({})
+    ok(mCalls === 1, '[变异验证] 去掉 focusSeq 依赖后连点同一事件不再重新拉取（mCalls=' + mCalls + '，证明重触发断言非恒真）')
+    mm.unmount()
+  }
+}
+
+try {
+  await runDirectDetailAndLogoTests()
+} catch (eTL) {
+  fail++
+  console.log('  FAIL 扩展详情测试抛异常: ' + ((eTL && eTL.stack) || eTL))
+}
 hostRun.cleanup()
 
 // ── 4. 变异反向验证：把点击监听里的 openDamTimelineInSidebar 调用去掉，上面断言必须变红 ──
