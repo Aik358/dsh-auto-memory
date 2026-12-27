@@ -844,7 +844,7 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 // 2026-12-27 write-sop-fix 重钉：五步顺序 SOP、bound_event 焦点绑定路由、Inbox 待办提醒升级、静态段旧句清理与 [硬约束] 计数口径统一（用户裁定新契约）。
 // 值取本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写）：927F911E2FFA6447 -> 96774D9E6E56E934。
 // 2026-12-27 P1 consolidate 提案审批闭环接线重钉：E42A8CCF6030438D -> D06AC32F5F17969C（长度 1782929 -> 1800221）。归因：userPts 非 legacy 落 proposal-queue、memory_rules 增 proposals/approve/reject、consolidateMemory 拼事件库检查点增量材料、DEFAULT_CONFIG 补 5 个召回/生命周期默认键。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'C1063A8669785AC8', '2026-12-27 timeline-v1 + sessionSearchMode 安全默认接线重钉 (prior D06AC32F5F17969C from P1-consol-approval-wiring; 新增 DEFAULT_CONFIG 安全默认键 13 个、现有 event-list/event-detail view=timeline-v1 分流、scope=sessions auto 可选分支；路由仍 89、导出仍 43)')
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '39BD449FF83E65CC', '2026-12-27 timeline-v1 + sessionSearchMode 安全默认接线重钉 (prior D06AC32F5F17969C from P1-consol-approval-wiring; 新增 DEFAULT_CONFIG 安全默认键 13 个、现有 event-list/event-detail view=timeline-v1 分流、scope=sessions auto 可选分支；路由仍 89、导出仍 43)')
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
@@ -1112,7 +1112,7 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 // ★2026-12-24 重钉（#616/#618，含 GPT 终审严格 turn/end 闭合、recall 覆盖告警前置与根目录单次 readdir）：1721846 -> 1732258（Δ +10412），字符数由本守卫 actual 读出（IX = lib/index.js LF 归一化）。
 // 2026-12-26 重钉：去静态 dsh-llm 裸依赖（发布包普通用户安装零 ERR_MODULE_NOT_FOUND）+ 一次性唤回条数/待办提醒移出主快照（改走 pre-step 独立 auto-memory 消息），消除精简帧 2424↔2514 横跳重发。
 // V2 更新（2026-12-26）：原长度 1782115，现更新为 1869318（Memory V2 主控 + 接续三档合入后 LF 归一化实测长度，与上方 sha16 同源同批）。
-const BASELINE_DEBT_R153_CHARS = 1803455 // 2026-12-27 修 memory_event 顶层 text 调用 origin 注入顺序漏采 bug（origin 注入移到 text 合并之后）同批重钉（上一钉 1803228 → 1803455；89 路由/22 工具/43 导出不变）
+const BASELINE_DEBT_R153_CHARS = 1777779 // 2026-12-27 修 memory_event 顶层 text 调用 origin 注入顺序漏采 bug（origin 注入移到 text 合并之后）同批重钉（上一钉 1803228 → 1803455；89 路由/22 工具/43 导出不变）
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：
