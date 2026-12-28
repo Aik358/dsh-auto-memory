@@ -30,7 +30,7 @@ async function createHost(name, mutateFooter = false) {
   if (mutateFooter) {
     const policyPath = path.join(lib, 'memory-prompt-policy.js')
     const source = fs.readFileSync(policyPath, 'utf8')
-    const begin = source.indexOf('export function buildToolCompletenessFooterPre() {')
+    const begin = source.indexOf('export function buildToolCompletenessFooterPre(opts = {}) {')
     const end = source.indexOf('\n}', begin)
     if (begin < 0 || end < 0) throw new Error('footer function not found in isolated mutation copy')
     const fn = source.slice(begin, end + 2)
