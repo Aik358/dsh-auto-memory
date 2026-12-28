@@ -100,12 +100,12 @@ try {
     assert.ok(!st.includes('把有记录价值的写进今日日志'), '不应残留自动沉淀写今日日志旧句')
     assert.ok(st.includes('写记忆五步顺序') && st.includes('第 5 步'))
     assert.ok(st.includes('memory_maintain 在事件视图下仅做只读清点'))
-    // 2026-12-28 重钉：CR-10 在静态段尾部追加 270 字符固定 footer + 换行；原 4328 基线 + 271 = 实测 4599。
+    // legacy 分支逐字节基线锁（基线 52f8ce48 实测长度与 sha256）
     engine.config.promptPolicyMode = 'legacy'
     engine.config.projectionMode = 'legacy_files'
     const legSt = engine.renderMemoryStatic()
     assert.ok(!legSt.includes('写记忆五步顺序') && legSt.includes('定期调用 memory_maintain 做 30 天蒸馏') && legSt.includes('宁建勿挂') && legSt.includes('memory_note(kind=plan) 把它重写'))
-    assert.equal(legSt.length, 4599, 'legacy renderMemoryStatic 长度锁：新增固定 footer 后实测 4599 字符: ' + legSt.length)
+    assert.equal(legSt.length, 4328, 'legacy renderMemoryStatic 长度必须与原基线逐字节一致: ' + legSt.length)
     engine.config.promptPolicyMode = 'unified'
     engine.config.projectionMode = 'event_views'
   })
@@ -384,7 +384,6 @@ try {
       engine.config.deliveryPolicy = { ...basePol, deliveryMode: 'units', enabled: true, transport: { ...(basePol.transport || {}), strength: 'hard', jsChars: 7200 } }
       const slimUnits = String(engine.renderSlimSnapshotPre('', agentI) || '')
       const draft = engine.state._unitDeliveryDraftsPre && engine.state._unitDeliveryDraftsPre.slim
-
       assert.ok(draft && !draft.result.receipt.budgetOvercommit, 'slim units 不得 budgetOvercommit: ' + JSON.stringify(draft && draft.result.receipt.degradations))
       assert.ok(slimUnits.includes('[待办 · 收件箱有'), 'human_slim units 路径必须包含 Inbox 待办')
     } finally {

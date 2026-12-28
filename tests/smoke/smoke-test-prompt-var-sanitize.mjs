@@ -27,7 +27,7 @@ for (let i = start + MARK.length - 1; i < SRC.length; i++) {
 ok(end > start, '函数体花括号配平抽取成功')
 ok(SRC.includes('return neutralizePromptTemplateVars(truncateHead(s.clean'), 'sanitizeForInjection(user/notes) 已接线')
 ok(SRC.includes('const recent = neutralizePromptTemplateVars(s.recentLogs.map'), 'recentLogs(今日日志行)已接线')
-ok(/return neutralizePromptTemplateVars\(lines\.join\('\\n'\)\)/.test(SRC), '动态快照兜底出口已接线')
+ok(/neutralizePromptTemplateVars\(lines\.join\('\\n'\)\)/.test(SRC), '动态快照兜底出口已接线') // 2026-12-28: 末尾追加静态 footer 包裹 return，但 lines.join 仍必须经 neutralize 清洗
 ok(SRC.includes('return neutralizePromptTemplateVars([') && SRC.includes('昨日反思 — 待生成'), '反思请求块已接线')
 
 // 抽取真实函数体执行

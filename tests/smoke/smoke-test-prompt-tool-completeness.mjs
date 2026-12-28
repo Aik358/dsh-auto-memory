@@ -79,9 +79,11 @@ async function createHost(name, mutateFooter = false) {
 }
 
 async function renderChannels(host) {
-  const { engine, contexts, hooks, agent } = host
-  const staticText = String(engine.renderMemoryStatic() || '')
-  const staticAgain = String(engine.renderMemoryStatic() || '')
+  const { engine, sections, contexts, hooks, agent } = host
+  const secDef = sections.get('dsh:auto-memory-pre-rules')
+  if (!secDef || typeof secDef.text !== 'function') throw new Error('real systemPrompt.section callback not registered')
+  const staticText = String(secDef.text() || '')
+  const staticAgain = String(secDef.text() || '')
   const renderTier = async tier => await engine.withAgent(agent, () => {
     const state = engine.stateFor(agent)
     state._injectTierPre = tier
@@ -106,10 +108,8 @@ try {
   const host = await createHost('positive')
   const outputs = await renderChannels(host)
   ok(outputs.staticText.includes('memory_procedure') && outputs.staticText.includes('calendar_add') && outputs.staticText.includes('calendar_list'), 'CR10-03 真渲染 renderMemoryStatic 含 procedure/calendar 指引')
-  for (const [label, text] of [['slim', outputs.slim], ['full', outputs.full]]) {
-    const tail = text.slice(-500)
-    ok(tail.includes('memory_procedure') && tail.includes('calendar_add'), 'CR10-04 真渲染 renderMemoryDynamic(' + label + ') 最后 500 字符含双工具', 'chars=' + text.length)
-  }
+  ok(outputs.staticText.slice(-600).includes('memory_procedure') && outputs.staticText.slice(-600).includes('calendar_add'), 'CR10-04a 静态段 renderMemoryStatic 末尾 600 字符含双工具')
+  ok(outputs.reminder.slice(-700).includes('memory_procedure') && outputs.reminder.slice(-700).includes('calendar_add'), 'CR10-04b 真实 systemPrompt.context 回调输出末尾含双工具（finalizePre 统一出口生效）', 'chars=' + outputs.reminder.length)
   ok(outputs.reminder.includes('memory_procedure') && outputs.reminder.includes('calendar_add'), 'CR10-05 真渲染运行提醒含 procedure/calendar 指引')
   ok(sha256(outputs.staticText) === sha256(outputs.staticAgain), 'CR10-06 renderMemoryStatic 连续渲染 SHA-256 相同', sha256(outputs.staticText).slice(0, 16))
   ok(sha256(outputs.slim) === sha256(outputs.slimAgain), 'CR10-07 renderMemoryDynamic(slim) 连续渲染 SHA-256 相同', sha256(outputs.slim).slice(0, 16))
