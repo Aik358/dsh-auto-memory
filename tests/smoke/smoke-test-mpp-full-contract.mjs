@@ -15,6 +15,7 @@ import {
   buildRuntimeFrameRulesPre,
   buildWatermarkAdvisoryBodyPre,
   buildPlanUpdateRequestBodyPre,
+  buildToolCompletenessFooterPre,
 } from '../../lib/memory-prompt-policy.js'
 
 const FORBIDDEN = ['宁建勿挂', '原文载体仍是', '完成实质性工作后必须调用 memory_log']
@@ -52,8 +53,8 @@ function assertNoForbidden(text) {
 }
 
 try {
-  ok('模块导出齐全：4 个既有导出 + 4 个新导出函数均可真调用', () => {
-    for (const fn of [normalizePromptPolicyModePre, buildWriteRulesTextPre, buildMemoryEventDescriptionPre, buildMemoryLogDescriptionPre, buildMemoryNoteDescriptionPre, buildRuntimeFrameRulesPre, buildWatermarkAdvisoryBodyPre, buildPlanUpdateRequestBodyPre]) {
+  ok('模块导出齐全：全部提示策略构造器均可真调用', () => {
+    for (const fn of [normalizePromptPolicyModePre, buildWriteRulesTextPre, buildMemoryEventDescriptionPre, buildMemoryLogDescriptionPre, buildMemoryNoteDescriptionPre, buildRuntimeFrameRulesPre, buildWatermarkAdvisoryBodyPre, buildPlanUpdateRequestBodyPre, buildToolCompletenessFooterPre]) {
       assert.equal(typeof fn, 'function')
     }
     assert.deepEqual([...PROMPT_POLICY_MODES], ['unified', 'compat', 'legacy'])

@@ -843,9 +843,9 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 // 值取自本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写），判据意图不变（宿主 index.js 不得无痕漂移）。
 // 2026-12-27 write-sop-fix 重钉：五步顺序 SOP、bound_event 焦点绑定路由、Inbox 待办提醒升级、静态段旧句清理与 [硬约束] 计数口径统一（用户裁定新契约）。
 // 值取本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写）：927F911E2FFA6447 -> 96774D9E6E56E934。
-// 2026-12-28 round3 C 重钉：只接 debugInfo 的 opt-in 只读主快照统计与安全忽略标记，不改投递内容。
-//   LF-normalized index.js：sha16 C71366186C99A47D -> B9BBF81125C89212；长度 1742461 -> 1743362（Δ +901）。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'B9BBF81125C89212', '2026-12-28 round3 C debug-only diagnostics re-stamp (exports 43 and routes 89 unchanged)')
+// 2026-12-28 CR-10 重钉：统一静态 footer 接入三通道尾部，并为 units 静态/动态 footer 保留预算，防止挤掉既有帧内容。
+//   LF-normalized index.js 本守卫 actual：sha16 6FC21B3985481F10 -> AA40265C91B2A063；长度 1745352 -> 1747845（Δ +2493）。
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'AA40265C91B2A063', '2026-12-28 CR-10 footer plus unit reserve re-stamp (exports 43 and routes 89 unchanged)')
 // 2026-12-27 P1 consolidate 提案审批闭环接线重钉：E42A8CCF6030438D -> D06AC32F5F17969C（长度 1782929 -> 1800221）。归因：userPts 非 legacy 落 proposal-queue、memory_rules 增 proposals/approve/reject、consolidateMemory 拼事件库检查点增量材料、DEFAULT_CONFIG 补 5 个召回/生命周期默认键。
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
@@ -1114,9 +1114,9 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 // ★2026-12-24 重钉（#616/#618，含 GPT 终审严格 turn/end 闭合、recall 覆盖告警前置与根目录单次 readdir）：1721846 -> 1732258（Δ +10412），字符数由本守卫 actual 读出（IX = lib/index.js LF 归一化）。
 // 2026-12-26 重钉：去静态 dsh-llm 裸依赖（发布包普通用户安装零 ERR_MODULE_NOT_FOUND）+ 一次性唤回条数/待办提醒移出主快照（改走 pre-step 独立 auto-memory 消息），消除精简帧 2424↔2514 横跳重发。
 // V2 更新（2026-12-26）：原长度 1782115，现更新为 1869318（Memory V2 主控 + 接续三档合入后 LF 归一化实测长度，与上方 sha16 同源同批）。
-// ★2026-12-28 round3 C 重钉：debugInfo 仅在 memoryDeliveryDiagnostics=true 时读取 Session append 计数；主快照链不变。
-//   本套件 IX 复算：1742461 -> 1743362（Δ +901），sha16=CE01100E8D0976C8；含 dormant-field 兼容说明，导出/工具/路由锁保持原值。
-const BASELINE_DEBT_R153_CHARS = 1744394 // 2026-12-28 三车道合并收口按 actual 重钉（delivery-safety + wiring-guards + inbox-consolidate）
+// ★2026-12-28 CR-10 重钉：固定 footer 在 static/dynamic/run-reminder 尾部追加，并预留 units 预算；守卫本次实际长度 1747845（前一锁 1745352，Δ +2493）。
+//   与上方 sha16 使用相同 LF 归一化口径；工具 22、路由 89、导出 43 的关系式断言不变。
+const BASELINE_DEBT_R153_CHARS = 1747845 // 2026-12-28 CR-10 footer/units reserve 后由守卫 IX.length actual 重钉
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：
