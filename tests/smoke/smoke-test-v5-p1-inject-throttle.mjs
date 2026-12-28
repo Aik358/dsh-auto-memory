@@ -62,7 +62,7 @@ for (const [i, [label, end]] of labels.entries()) {
 }
 const copySource = fs.readFileSync(path.join(ROOT, 'skins', 'iter5', 'settings-copy.js'), 'utf8')
 const variantFull = copySource.split('\n').find(line => line.trimStart().startsWith('fSnapGap: [')) || ''
-ok(variantFull.includes('默认 40 次模型请求。') && variantFull.includes('Default 40 model requests.'), "A-5 v4 解释沿用 40 次模型请求")
+ok(variantFull.includes('单位是模型请求次数（step）') && variantFull.includes('出厂默认 40') && variantFull.includes('开关默认关闭') && variantFull.includes('Unit is model requests (steps)') && variantFull.includes('factory default 40') && variantFull.includes('off by default'), "A-5 v4 解释说明 40 次模型请求单位与开关默认关闭（防误解间隔语义）")
 const mConst = idxSrc.match(/DEFAULT_SNAPSHOT_MIN_GAP_ROUNDS\s*=\s*(\d+)/)
 ok(mConst && Number(mConst[1]) === 40, "A-6 P1 cadence fallback === 40", mConst ? mConst[1] : "null")
 
@@ -86,7 +86,7 @@ const dc = dcBody
 const want = [
   // ★R8（2026-11-17）：默认只启用 25 档；50 档由用户显式配置 "25,50" 开启。
   //   一次迁移会把未打戳的旧默认残留 "25,50" 收敛为 "25"。
-  ["fullInjectWaterPct", "'25'"],
+  ["fullInjectWaterPct", "'off'"], // 2026-12-26 用户裁定：水位补发默认 off
   ["slimCheckpointCount", "3"],
   ["hangCompensateTokens", "300000"],
   // ★2026-10-30 T3：删除该行 —— 「压缩后是否注入完整版」配置键已**彻底删除**（死键，全仓 0 读取点）。

@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const liveEntry = new URL('../../lib/index.js', import.meta.url)
-const kinds = ['log', 'reflection', 'user', 'notes', 'calendar', 'plan', 'archive', 'summary']
+const kinds = ['overview', 'log', 'reflection', 'user', 'notes', 'calendar', 'plan', 'archive', 'summary']
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 const fixtureTime = Date.UTC(2026, 10, 23, 10)
 
@@ -139,7 +139,7 @@ async function checkMutants() {
     const mutants = [
       ['summary-read.js', 'const at = generatedAt ?? stat.mtimeMs', 'const at = stat.mtimeMs', 'valid generatedAt takes precedence over reverse mtime order'],
       ['summary-read.js', "return unreadable(source, 'invalid-summary-json')", "return empty(root, 'no-summary-files')", 'bad JSON returns unreadable'],
-      ['index.js', "enum: ['log', 'reflection', 'user', 'notes', 'calendar', 'plan', 'archive', 'summary']", "enum: ['log', 'reflection', 'user', 'notes', 'calendar', 'plan', 'archive']", 'registered summary kind is missing'],
+      ['index.js', "enum: ['overview', 'log', 'reflection', 'user', 'notes', 'calendar', 'plan', 'archive', 'summary']", "enum: ['overview', 'log', 'reflection', 'user', 'notes', 'calendar', 'plan', 'archive']", 'registered summary kind is missing'],
     ]
     for (const [name, anchor, replacement, failure] of mutants) {
       const file = path.join(lib, name)

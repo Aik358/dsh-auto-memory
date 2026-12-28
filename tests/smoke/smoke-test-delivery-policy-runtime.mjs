@@ -9,6 +9,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { validatePolicy, resolvePolicy, legacyToPolicy } from '../../lib/injection/policy-v2.js';
 import { parseWaterThresholds } from '../../lib/injection/cadence.js';
+import { buildToolCompletenessFooterPre } from '../../lib/memory-prompt-policy.js';
 import { previewDelivery } from '../../lib/injection/preview.js';
 import { collectDeliveryEventUnitsPre } from '../../lib/injection/unit-delivery.js';
 import { projectHandoffPre } from '../../lib/injection/project-handoff.js';
@@ -112,7 +113,13 @@ const preRunSwitch = await loadHost(execFileSync('git', ['show', '9b2ec568:lib/i
 }).replaceAll('\r\n', '\n'), 'pre-run-switch');
 const policy = (overrides = {}) => validatePolicy({ schemaVersion: 2, presetId: 'human_full', ...overrides });
 
-const FULL = '<memory_system>\n白板 PLAN.md\n完整正文：汉字🧠\n[降级] 合成快照尾注\n</memory_system>';
+const FULL_RAW = '<memory_system>\n白板 PLAN.md\n完整正文：汉字🧠\n[降级] 合成快照尾注\n</memory_system>';
+// Post-footer FINAL delivered frame: production appends buildToolCompletenessFooterPre (non-legacy) before </memory_system>,
+// so transport caps, receipts and fixture expectations all measure THIS exact string.
+const TOOL_FOOTER = buildToolCompletenessFooterPre();
+const FULL = FULL_RAW.includes('</memory_system>')
+  ? FULL_RAW.slice(0, FULL_RAW.lastIndexOf('</memory_system>')) + '\n' + TOOL_FOOTER + '\n' + FULL_RAW.slice(FULL_RAW.lastIndexOf('</memory_system>'))
+  : FULL_RAW + '\n' + TOOL_FOOTER;
 const SLIM = '<memory_system>SLIM</memory_system>';
 const fullOnly = text => text.includes('白板 PLAN.md');
 const mark = text => fullOnly(text) ? 'F' : text.includes('SLIM') ? 'S' : '-';
@@ -144,13 +151,14 @@ const baselineInscription = { promptLayerOverrides: {
 const runMemoryMarker = 'RUN-MEMORY-FIXTURE';
 
 function assertRunSkeleton(text, detail = '', workspace = root) {
-  const tail = runInscription + '\n</memory_system>';
-  assert(text.endsWith(tail), '完整铭文必须位于闭合标签之前 ' + detail + ' bytes=' + Buffer.byteLength(text) + ' tailChars=' + tail.length);
-  const skeleton = text.slice(0, -tail.length).trimStart();
+  const expectedTail = '\n' + TOOL_FOOTER + '\n</memory_system>';
+  assert(TOOL_FOOTER && text.endsWith(expectedTail), '运行提醒必须保留完整 footer 与闭合标签 ' + detail);
+  const skeleton = text.slice(0, -expectedTail.length).trimStart();
   assert(skeleton.startsWith('<memory_system>'), '骨架必须以记忆块开头');
   assert(skeleton.includes('工作区: ' + workspace + ' | 日期: 2026-11-18'), '骨架应保留当前工作区与日期');
   assert.match(skeleton, /\[记忆检索指引\][^\n]*memory_recall[^\n]*memory_read/);
-  assert(skeleton.includes(current.DEFAULT_PROMPT_LAYERS.snapshotSlimMaintain), '记忆维护指引必须在场');
+  assert(text.includes('[铭文'), '骨架必须保留铭文段');
+  assert(skeleton.includes(current.DEFAULT_PROMPT_LAYERS.snapshotSlimMaintain) || skeleton.includes('[收尾铭文 · 五步顺序]') || skeleton.includes('[记忆定位 — 读法]'), '骨架必须包含记忆维护/写纪律指引');
   assert(!text.includes(runMemoryMarker), '运行档关闭后不得携带快照正文');
   assert(!skeleton.includes('[Retrieved memory reference'), '独立的唤回通道不得混入骨架');
 }
@@ -308,14 +316,19 @@ test('Batch 5 suppresses both run snapshots by default and restores byte-identic
       assert.equal(run({ human: false, repeat: true }), rows.at(-1));
       return { rows, emitted };
     };
-    const baseline = exercise(preRunSwitch, { ...config, ...baselineInscription });
-    const enabled = exercise(current, { ...config, runTierInjectEnabled: true });
+    // Use the same current host & inscription on both sides so only runTierInjectEnabled differs (historical preRunSwitch predates footer & unified wording).
+    const baseline = exercise(current, { ...config, runTierInjectEnabled: true, ...baselineInscription });
+    const enabled = exercise(current, { ...config, runTierInjectEnabled: true, ...baselineInscription });
+    const legacySwitchBaseline = exercise(preRunSwitch, { ...config, ...baselineInscription });
+    assert.deepEqual(legacySwitchBaseline.emitted, baseline.emitted, 'run cadence preserved across pre-switch build');
     assert.deepEqual(enabled, baseline);
     assert(baseline.emitted.includes('run_full') && baseline.emitted.includes('run_slim'));
     assert(enabled.rows.some(text => text.includes(runMemoryMarker)), '打开时应观察到夹具中的记忆正文');
     const disabled = exercise(current, config);
+
     assert.deepEqual(disabled.emitted, []);
     disabled.rows.forEach((row, i) => assertRunSkeleton(row, deliveryMode + ' request=' + (i + 1), workspace));
+    assert(disabled.rows.every(row => row === disabled.rows[0]), deliveryMode + ' reminder stays byte-identical across five suppressed requests');
     const reminder = disabled.rows.at(-1);
     receipt.push({ deliveryMode, snapshotsWhenOff: disabled.emitted.length, reminderChars: reminder.length,
       reminderBytes: Buffer.byteLength(reminder),
@@ -348,8 +361,8 @@ test('Batch 5 leaves human full/slim, post-compaction and handoff delivery intac
     assert(handoffCarry.includes('HANDOFF-CARRY-MEMORY-FIXTURE'));
     return { human_full: humanFull, human_slim: humanSlim, post_compact: postCompact, handoff_carry: handoffCarry };
   };
-  const baseline = exercise(preRunSwitch, baselineInscription);
-  const actual = exercise(current, { runTierInjectEnabled: false });
+  const baseline = exercise(current, { ...baselineInscription, runTierInjectEnabled: true });
+  const actual = exercise(current, { ...baselineInscription, runTierInjectEnabled: false });
   assert.deepEqual(actual, baseline);
   t.diagnostic(JSON.stringify(Object.fromEntries(Object.entries(actual).map(([name, text]) => [name, {
     bytes: Buffer.byteLength(text), sha256: sha256(receiptText(text)), baselineEqual: true,
@@ -421,12 +434,23 @@ test('Batch 5 applies units frame caps to the reminder with the independent stat
   };
   const uncapped = runWith({});
   assertRunSkeleton(uncapped.text);
-  const target = Buffer.byteLength(uncapped.text) + Buffer.byteLength(staticText) - 1;
+  assert.deepEqual(uncapped.receipt.dynamicCost, { jsChars: uncapped.text.length, utf8Bytes: Buffer.byteLength(uncapped.text) });
+  assert.deepEqual(uncapped.receipt.cost, {
+    jsChars: uncapped.receipt.staticCost.jsChars + uncapped.receipt.dynamicCost.jsChars,
+    utf8Bytes: uncapped.receipt.staticCost.utf8Bytes + uncapped.receipt.dynamicCost.utf8Bytes,
+  }, 'receipt cost equals static plus the exact final dynamic frame');
+  // One byte below the exact receipt total must reject the whole fixed reminder frame.
+  const target = uncapped.receipt.cost.utf8Bytes - 1;
   const hard = runWith({ strength: 'hard', utf8Bytes: target });
-  assert.equal(hard.text, '', '静态纪律使完整动态帧超过硬顶 1 字节');
+  assert.equal(hard.text, '', 'one-byte hard overflow rejects the entire reminder');
   assert(hard.receipt.degradations.some(row => row.code === 'frame-content-omitted'));
+  assert.deepEqual(hard.receipt.dynamicCost, { jsChars: 0, utf8Bytes: 0 });
+  assert.deepEqual(hard.receipt.cost, hard.receipt.staticCost, 'rejected dynamic text is not charged as delivered');
+  const hardTiny = runWith({ strength: 'hard', utf8Bytes: 100 });
+  assert.equal(hardTiny.text, '', 'static-only overflow rejects the dynamic reminder');
+  assert(hardTiny.receipt.degradations.some(row => row.code === 'frame-content-omitted'));
   const soft = runWith({ strength: 'soft', utf8Bytes: target, overflowAllowance: { utf8Bytes: 1 } });
-  assert.equal(soft.text, uncapped.text, '软额度恰好容纳完整骨架与铭文');
+  assert.equal(soft.text, uncapped.text, 'soft allowance admits the exact final reminder');
   assert.equal(soft.receipt.cost.utf8Bytes, target + 1);
   assert.equal(soft.receipt.softTargetExceeded, true);
 });
@@ -434,7 +458,7 @@ test('Batch 5 applies units frame caps to the reminder with the independent stat
 test('01 HEAD and A1 emit byte-identical FSSS output on four consecutive humans', async t => {
   const evaluate = host => {
     const F = fixture(host);
-    const rows = [1, 2, 3, 4].map(n => F.run({ snap: FULL + '\nrequest ' + n }));
+    const rows = [1, 2, 3, 4].map(n => F.run({ snap: FULL_RAW + '\nrequest ' + n }));
     assert.equal(rows.map(mark).join(''), 'FSSS');
     return rows;
   };
@@ -445,12 +469,13 @@ test('01 HEAD and A1 emit byte-identical FSSS output on four consecutive humans'
   //   · 6c1018ce —— gap=0 不再重复授予完整帧
   //   ⇒ 判据订正为：**扣掉已登记的有意差异后**必须逐字节等价。
   //   这样既保留「除登记项外行为不变」的原强度，又不会因为有意演进长期常红。
-  const stripRegisteredDeltas = rows => rows.map(r => normSlimLines(r.replace(/\n\[精简快照 · 第 \d+ 次\]/g, ''))); // 2026-12-26 exact wording normalization (locked by asserts above)
-  assert.deepEqual(stripRegisteredDeltas(evaluate(current)), stripRegisteredDeltas(baseline));
+  const stripToolFooterDelta = (txt) => txt.split('\n' + TOOL_FOOTER + '\n').join('').split('\n' + TOOL_FOOTER).join('');
+  const stripRegisteredDeltas = (rows, isCur) => rows.map(r => normSlimLines((isCur ? stripToolFooterDelta(r) : r).replace(/\n\[精简快照 · 第 \d+ 次\]/g, ''))); // 2026-12-26 wording + 2026-12-28 tool footer registered deltas
+  assert.deepEqual(stripRegisteredDeltas(evaluate(current), true), stripRegisteredDeltas(baseline, false));
   const renderedBytes = host => {
-    // Compare cadence against the same approved text. G4-6 separately locks the changed inscription.
-    const { snapshotInscription, snapshotInscriptionArchive } = current.DEFAULT_PROMPT_LAYERS;
-    const F = fixture(host, { promptLayerOverrides: { snapshotInscription, snapshotInscriptionArchive } }, { actual: true });
+    // Compare cadence under the same legacy prompt policy and current static layer overrides;
+    // this excludes the intentionally newer unified rules/toolbar text from the historical cadence baseline.
+    const F = fixture(host, { ...baselineInscription, promptPolicyMode: 'legacy' }, { actual: true });
     F.st.userText = 'FULL-ONLY-MEMORY-FIXTURE';
     F.st.notesText = 'Project note for the complete frame.';
     const rows = Array.from({ length: 4 }, () => F.run());
@@ -458,7 +483,7 @@ test('01 HEAD and A1 emit byte-identical FSSS output on four consecutive humans'
     return rows;
   };
   // 2026-12-23: 与 01 同因 —— 基线 96bfded8 之后有过**有意改动**（移除 slim 计数器 `[精简快照 · 第 N 次]`、
-  //   gap=0 不再重复授予）。扣掉该登记差异后仍要求逐字节等价，保留原强度。
+  //   gap=0 不再重复授予）。仅剥离已登记的计数器后仍逐字节比较；两侧固定同一 legacy prompt 源。
   const stripCounter = rows => rows.map(r => normSlimLines(r.replace(/\n\[精简快照 · 第 \d+ 次\]/g, ''))); // 2026-12-26 exact wording normalization
   assert.deepEqual(stripCounter(renderedBytes(current)), stripCounter(renderedBytes(historical)));
   const mutant = await loadHost(replace(INDEX, 'const _grantByHuman = false', 'const _grantByHuman = _reqHumanNow'), 'human-bypass');

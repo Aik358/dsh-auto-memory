@@ -59,7 +59,7 @@ const baseline = {
   units: {
     empty: [2080, 4005, '9b8b21b7d7678afe32673f149e96ed58afb89efa3fa38817d26f5a9b0875629b'],
     normal: [2748, 4840, '0583a4b20b3d370ccbf3f92046c958b3a8c9a264e0abf118ffb38bf0ffb0b2dc'],
-    full: [4196, 4790, "e0fe58cdd8a0b363946354afb2b6af7a9c8c5a242c586f639d38b6be1bd95213"] // 2026-12-28 用户裁定在最终提示帧末尾追加工具提示 footer，按守卫 actual 重钉本项冻结哈希,
+    full: [3619, 4199, "73fc5fb11211c0fc67fafefecef8bf9dafb2aa5813ea8fb31718caa4aedf77ca"] // 2026-12-29 units footer transport decoupling: re-pinned from guard actual,
   },
 };
 
