@@ -94,7 +94,9 @@ console.log('== Bx. 仪式执行**中**就能读到（时序，最关键） ==')
   //   而前端是在仪式**进行中**轮询的 ⇒ 必须由 st.ritualTry 实时透出。
   //   取证方式：从真实 hostRefreshRitual 函数体里确认写点在**循环内/前**，
   //   并且写的是 st.ritualTry / st.ritualMax（而不是只写局部变量 attemptsMade）。
-  const ritualBody = extractMethod(IDX, '  async hostRefreshRitual(oldSid) {')
+  const RIT_REL = process.env.MUT_RITUAL || 'lib/legacy-compat/ritual.js'
+  const RIT_SRC = fs.readFileSync(path.join(ROOT, RIT_REL), 'utf8').replace(/\r\n/g, '\n')
+  const ritualBody = extractMethod(RIT_SRC, '  async function hostRefreshRitual(oldSid) {') || extractMethod(RIT_SRC, 'async function hostRefreshRitual(oldSid) {')
   ok(!!ritualBody, 'Bx0 能抽出真实 hostRefreshRitual 函数体')
 
   const iLoop = ritualBody.indexOf('for (let attempt = 1; attempt <= maxAttempts; attempt++)');

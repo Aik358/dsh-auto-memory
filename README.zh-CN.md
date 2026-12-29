@@ -488,10 +488,12 @@ pnpm add @a9i5k4/dsh-auto-memory@latest
 ```bash
 # 批准 onnxruntime-node / sharp 的原生安装脚本,再重装 transformers
 pnpm approve-builds
-pnpm add @huggingface/transformers
+pnpm add @huggingface/transformers@4.3.2
 ```
 
 装完重启 `dsh web`，向导的语义引擎步会自动检测到就绪（SHA256 校验 + 推理自检）。
+
+> 自本版起内置依赖升级为精确锁定的 `@huggingface/transformers@4.3.2`（依赖 `sharp ^0.35.4`，即 `sharp >=0.35.4`），与 `dsh-vision-router` 的可选 peer `sharp >=0.35.3 <1` 兼容。如果此前已在 profile 中因 transformers 3.x 装入了根级 `sharp 0.34.x` 并与其他插件冲突，升级后需重新安装/更新 profile 依赖并**完全退出并重启 DSH 宿主**（使已加载的原生 sharp/ONNX 模块释放后重载）。若 profile 内其它包仍固定要求 `sharp 0.34.x`，在 profile 根 `pnpm-workspace.yaml` 中配置 `overrides: { sharp: '0.35.6' }` 后重新安装（注意：pnpm 10+ 的 `overrides` 必须写在 profile 根 `pnpm-workspace.yaml` 顶层，pnpm 11 已忽略 `package.json` 里的 `pnpm` 字段；写在插件包 `package.json` 内的 `overrides` 不会被读取）。
 
 三档检索引擎，在 设置 → 自动记忆引擎 里切换：
 
@@ -688,7 +690,7 @@ DeepSeek Harness (Node, 129.0.0.1:3000)
 | [**白皮书**](docs/WHITEPAPER.md) | 「有哪些**不能违反**的约束、哪些已知边界」——文中每个默认值都经代码自核 |
 | [**前端共创计划**](docs/FRONTEND-CO-CREATION.md) | 外部贡献者能改什么、什么是禁区、怎么改——含完整组件/路由/插槽地图 |
 | [**引航者计划**](docs/CREATOR-CREDIT-PROGRAM.md) | 为插件做贡献能拿到什么——三条参与轨道、三档证据等级、社区报告上站规则，以及当前开放的研究议题 |
-| [功能全量清单](docs/internal/FEATURE-INVENTORY.md) | 「有哪些功能、各住在哪」（39 条用户能力 / 22 工具 / 88 路由 / 182 配置键；接口数于 2026-12-15 复核） |
+| [功能全量清单](docs/internal/FEATURE-INVENTORY.md) | 「有哪些功能、各住在哪」（39 条用户能力 / 22 工具 / 87 路由 / 183 配置键；接口数于 2026-11-23 复核） |
 
 > **⚠️ 从 3.0 之前升级上来的用户请注意**：3.0.0 有一批默认值**被翻转**——
 > 其中最重要的是白板 + 账本从「默认关」改为 **「默认开」**。

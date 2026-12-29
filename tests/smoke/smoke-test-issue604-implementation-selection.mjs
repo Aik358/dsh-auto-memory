@@ -104,6 +104,7 @@ try {
     assert.equal(seen.length, 1)
     assert.equal(seen[0].provider, 'spawn')
     assert.equal(seen[0].agentOptions.provider, 'llm-provider')
+    assert.equal(seen[0].delivery, 'caller')
   })
 
   await check('provider changed during startup is rejected once without fallback', async () => {
@@ -139,6 +140,9 @@ try {
     assert.equal(run.result.hasText, true)
     assert.equal(seen.length, 1)
     assert.equal(seen[0].parent, parent)
+    assert.equal(seen[0].delivery, 'caller')
+    assert.equal(contract.sendMessageToolMarked, null)
+    assert.equal(contract.returnGuidanceWillInject, null)
   })
 
   await check('run probe distinguishes accepted dispatch from a rejected result', async () => {

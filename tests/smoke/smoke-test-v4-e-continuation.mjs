@@ -31,7 +31,9 @@ ok(binding.includes('evt_00000001'), '★正：绑定块含 eventId')
 ok(binding.includes('实现事件接续'), '正：含事件名')
 ok(/status=active/.test(binding), '正：含原始状态值（模型可据此判断是否已 close）')
 ok(binding.includes('【事件绑定】'), '正：有固定标题（可被既有解析识别）')
-ok(binding.includes('不要用 memory_event(action=create) 重复建'), '★正：明确禁止重复建事件（防「同一任务变两个事件」）')
+// Memory V2 契约更新：原断言包含「不要用 memory_event(action=create) 重复建」，现验证温和版「继续推进此任务时请使用 eventId=」且不并入无关内容（V2 更新）
+ok(binding.includes('继续推进此任务时请使用 eventId=evt_00000001') && binding.includes('不要把无关内容并入本任务'), '★正：明确引导沿用本事件 eventId 且不并入无关内容（Memory V2 温和版防重复建事件）')
+ok(!binding.includes('不要用 memory_event(action=create) 重复建'), '★正：Memory V2 不再使用生硬禁止 create 的旧措辞')
 ok(binding.includes('进行'), '正：状态中文化（active→进行）')
 
 console.log('[E-2] 负路径：无事件 ⇒ **零字节**，不得输出占位')
@@ -100,8 +102,8 @@ ok(pushAt > 0 && asmAt > pushAt, '★正：绑定块在 assembleCarryPre **之�
 console.log('[E-7] 刷新仪式：第 0 步读回 eventId + 账本必须带 eventId')
 // ★R186（2026-11-07 · 合入上游 #522）：签名由 `refreshRitualPrompt()` → `refreshRitualPrompt(retryHint)`；
 //   旧锚现在只命中调用点（在定义之后）⇒ 切不到函数体。改用定义处唯一锚。
-const ritStart = idxSrc.indexOf('refreshRitualPrompt(retryHint) {')
-const ritBody = idxSrc.slice(ritStart, ritStart + 2500)
+const { refreshRitualPrompt } = await import(pathToFileURL(path.join(ROOT, 'lib', 'legacy-compat', 'ritual.js')).href)
+const ritBody = refreshRitualPrompt(null)
 ok(ritBody.includes('0. ★'), '★正：仪式有第 0 步（先确认事件归属）')
 ok(ritBody.includes('scope=') && ritBody.includes('events'), '★正：第 0 步用 memory_recall(scope=events) 查回事件')
 ok(ritBody.includes('memory_event(action=') && ritBody.includes('create'), '★正：查不到时给出建事件的明确动作')
@@ -118,17 +120,18 @@ ok(!/TODO\(separate\)/.test(stampBody), '★正：原 TODO（读错工作区）�
 ok(stampBody.includes('resolvePathsForSession'), '★正：按源会话解析路径（修掉跨工作区比较另一个目录的真 bug）')
 
 console.log('[E-9] 水位骨架改写事件检查点（E-4）：事件优先、账本兜底')
+const WATER_SRC_E = readFileSync(new URL('../../lib/continuation/water.js', import.meta.url), 'utf8')
 const waterStart = idxSrc.indexOf('水位 ' + "'" + '%' + "'" + '（系统自动检查点')
-const waterIdx = idxSrc.indexOf("kind: 'water'")
+const waterIdx = WATER_SRC_E.indexOf("kind: 'water'")
 ok(waterIdx > 0, '★正：水位检查点 kind=water（可在 T2 渲染里被折叠）')
-ok(idxSrc.slice(waterIdx - 300, waterIdx + 300).includes("sourceRef: 'auto:water'"), '★正：sourceRef=auto:water（可追溯是系统自动写的）')
-ok(idxSrc.slice(waterIdx - 600, waterIdx + 600).includes('idemKey'), '★正：有 idemKey（同分钟幂等，防重复检查点）')
-ok(/const r = materialWritten \|\| rt\.disposed \? null : await this\.writeHandoffLedger/.test(idxSrc), '★正：事件写成功则跳过账本（消污染源），失败才兜底')
-ok(idxSrc.slice(waterIdx - 1500, waterIdx + 1500).includes('fail-soft'), '★正：事件写入 fail-soft（不得阻塞接续）')
+ok(WATER_SRC_E.slice(waterIdx - 300, waterIdx + 300).includes("sourceRef: 'auto:water'"), '★正：sourceRef=auto:water（可追溯是系统自动写的）')
+ok(WATER_SRC_E.slice(waterIdx - 600, waterIdx + 600).includes('idemKey'), '★正：有 idemKey（同分钟幂等，防重复检查点）')
+ok(/const r = \(materialWritten \|\| rt\.disposed \|\| !_allowWaterLedger\) \? null : await this\.writeHandoffLedger/.test(WATER_SRC_E) && /_allowWaterLedger = this\.config\.waterLevelAutoHandoff === true && String\(this\.config\.projectionMode/.test(WATER_SRC_E), '★正：事件写成功或未显式开启 legacy_files 骨架账本则跳过账本（消污染源），显式开启且写失败才兜底')
+ok(WATER_SRC_E.slice(waterIdx - 1500, waterIdx + 1500).includes('fail-soft'), '★正：事件写入 fail-soft（不得阻塞接续）')
 
 console.log('[E-10] planUpdatePending 写读错位（E-5）：必须写到 agent 的 runtime')
 // 这是**实跑确认过的既有真 bug**：get state() 无 ALS 时落 default runtime，读取方在 withAgent 内。
-const waterBody = idxSrc.slice(idxSrc.indexOf('async checkWaterLevel('), idxSrc.indexOf('async locateSessionLogPre('))
+const waterBody = WATER_SRC_E.slice(WATER_SRC_E.indexOf('export async function checkWaterLevelPre('))
 ok(waterBody.includes('rtOwn.state.planUpdatePending = {'), '水位检查把白板待更新标记写入目标会话')
 ok(waterBody.includes('const rtOwn = this.runtimeFor(agent)'), '水位检查从当前代理取得该会话的 runtime')
 const w2 = idxSrc.indexOf('const _stFinal2 = _stW2 || this.state')

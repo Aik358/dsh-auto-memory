@@ -51,7 +51,7 @@ try {
 
 console.log('\n=== V2 引导末页两个链接 ===')
 ok(cl.includes('data-dam-tour-links'), 'V2a 末页链接容器在场')
-ok(cl.includes('https://api.dshapi.icu/register?aff=HJU27P7JL39N'), 'V2b ★DSH API 链接带推广参数')
+ok(cl.includes('https://api1.dshapi.icu/register?aff=HJU27P7JL39N'), 'V2b ★DSH API 链接带推广参数')
 ok(cl.includes('htmlpreview.github.io/?https://github.com/Aik358/dsh-auto-memory/blob/main/docs/CONTRIBUTORS.html'), 'V2c 贡献者页链接在场')
 ok(!/api\.dshapi\.icu\/(?!register\?aff=)/.test(cl), 'V2d 客户端无裸链接残留')
 

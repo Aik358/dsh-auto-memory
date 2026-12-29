@@ -310,8 +310,17 @@ def decide_activation_v2(features, head, policy):
     margin = float(features.get('margin') or 0.0)
 
     def finish(decision, extra=()):
+        # 2026-12-19 (emit-reason numeric decoupling fix): the snapshot must carry the
+        # dense score the decision actually used. The old snapshot only had derived
+        # fields (intentProb/margin/...), while worker_semantic_v1's fv2 builder reads
+        # denseTop from this snapshot to compose the emit reason (dense=%.2f). Missing
+        # key => always printed 0.00, which reads as 'the dense arm contributed nothing'
+        # even when it scored 0.68. Reporting only; the decision still uses
+        # features['denseTop'] unchanged.
         snap = {'intentProb': intent, 'dialogueAct': dact, 'taskNeed': tneed,
                 'echoRisk': echo, 'completeness': comp, 'lane': lane,
+                'denseTop': float(features.get('denseTop') or 0.0),
+                'containment': float(features.get('containment') or 0.0),
                 'margin': margin}
         rep = features.get('repetition') or {}
         snap['repetitionLogged'] = rep

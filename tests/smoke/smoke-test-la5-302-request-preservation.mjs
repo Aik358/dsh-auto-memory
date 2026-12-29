@@ -26,14 +26,30 @@ let seq = 0
 async function loadEngine(mutations = []) {
   const shim = path.join(ROOT, 'tests', 'lib', 'state-engine.mjs')
   if (!mutations.length) { delete process.env.DAM_STATE_ENGINE_SOURCE; return await import(pathToFileURL(shim).href + '?v=' + (++seq)) }
-  let src = readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+  // ★P2a 第二批双源变异加载：buildPrevSessionPack 已外置 lib/continuation/carry.js，
+  //   buildContinueCarry / hostAutoContinue 等仍在 lib/index.js。每条变异锚必须在且只在其中一个文件命中 1 次；
+  //   命中 carry.js 时写变异 carry .mjs 并把 index.js 临时副本的 './continuation/carry.js' import 指向它（原断言 0 缩水）。
+  let ixSrc = readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+  let cSrc = readFileSync(path.join(ROOT, 'lib', 'continuation', 'carry.js'), 'utf8')
+  let carryTouched = false
   for (const [from, to] of mutations) {
-    const hits = src.split(from).length - 1
-    assert.equal(hits, 1, 'mutation anchor must hit exactly once: ' + JSON.stringify(from.slice(0, 60)) + ' hits=' + hits)
-    src = src.replace(from, to)
+    const ixHits = ixSrc.split(from).length - 1
+    const cHits = cSrc.split(from).length - 1
+    assert.equal(ixHits + cHits, 1, 'mutation anchor must hit exactly once across index.js/carry.js: ' + JSON.stringify(from.slice(0, 60)) + ' ixHits=' + ixHits + ' cHits=' + cHits)
+    if (cHits === 1) { cSrc = cSrc.replace(from, to); carryTouched = true } else { ixSrc = ixSrc.replace(from, to) }
   }
-  const f = path.join(mkroot('mut'), 'idx-' + (++seq) + '.mjs')
-  writeFileSync(f, src, 'utf8')
+  const mutDir = mkroot('mut')
+  if (carryTouched) {
+    const carryPath = path.join(ROOT, 'lib', 'continuation', 'carry.js')
+    cSrc = cSrc.replace(/from '(\.\.\/[^']+)'/g, (_, rel) => 'from ' + JSON.stringify(new URL(rel, pathToFileURL(carryPath)).href))
+    const mutCarry = path.join(mutDir, 'carry-mut-' + (++seq) + '.mjs')
+    writeFileSync(mutCarry, cSrc, 'utf8')
+    const carrySpec = JSON.stringify(pathToFileURL(mutCarry).href)
+    assert.ok(ixSrc.includes("from './continuation/carry.js'"), "index.js must statically import ./continuation/carry.js")
+    ixSrc = ixSrc.replace(/from '\.\/continuation\/carry\.js'/g, 'from ' + carrySpec)
+  }
+  const f = path.join(mutDir, 'idx-' + (++seq) + '.mjs')
+  writeFileSync(f, ixSrc, 'utf8')
   process.env.DAM_STATE_ENGINE_SOURCE = f
   const m = await import(pathToFileURL(shim).href + '?v=' + (++seq))
   delete process.env.DAM_STATE_ENGINE_SOURCE
@@ -258,6 +274,9 @@ console.log('[D] 负路径（变异必红 -> 还原必绿）')
     globalThis.Date = FD
     try {
       const e2 = new m2.MemoryEngine()
+      // 2026-12-23: 把刷新仪式超时压到秒级——产品默认 600s/120s 是给慢速本地模型的合法预算，
+      //   但本套件在 canReadTail=false 的材料指纹兜底路径下必然跑满整个预算 => 必然 TIMEOUT。
+      e2.config = Object.assign({}, e2.config, { autoContinueRefreshTimeoutSeconds: 15, autoContinueProbeTimeoutSeconds: 10 })
       writeSession(iso.home, SID, [{ text: longRequest(GOAL) }], iso.wsReal)
       const sidHash = createHash('sha256').update(SID).digest('hex').slice(0, 16)
       const stamp = new Date(FIXED).toISOString().replace(/[-:.TZ]/g, '')

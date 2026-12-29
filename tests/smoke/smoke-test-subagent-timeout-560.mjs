@@ -108,20 +108,20 @@ try {
 
   // ══════════ A 组：DEFAULT_CONFIG 实测值 ══════════
   console.log('A 组：真构造 engine 后读默认配置（不是读源码字符串）')
-  ok(engine.config.subagentTimeoutSeconds === 240,
-    'A1 subagentTimeoutSeconds 默认 = 240（实测 engine.config）', engine.config.subagentTimeoutSeconds)
+  ok(engine.config.subagentTimeoutSeconds === 600,
+    'A1 subagentTimeoutSeconds 默认 = 600（2026-12-19 用户裁定 240→600；实测 engine.config）', engine.config.subagentTimeoutSeconds)
   ok(Object.prototype.hasOwnProperty.call(engine.config, 'subagentTimeoutSeconds'),
     'A2 该键真在配置对象上（hasOwnProperty，不是 undefined 真值判断）')
-  ok(engine.config.autoContinueRefreshTimeoutSeconds === 240,
-    'A3 ★未越界：autoContinueRefreshTimeoutSeconds 仍是 240（另一条链路，本批一个字都没动）',
+  ok(engine.config.autoContinueRefreshTimeoutSeconds === 600,
+    'A3 刷新仪式默认 600（2026-12-19 同批有意上调；两条链各自有独立默认值）',
     engine.config.autoContinueRefreshTimeoutSeconds)
 
   // ══════════ B 组：未显式给值 ⇒ 用配置（实测毫秒） ══════════
   console.log('B 组：未传 timeoutMs 时真的按配置注册定时器')
   const same = (arr, want) => arr.length >= 1 && arr.every((v) => v === want)
   const defaultMs = await trial(undefined);
-  ok(same(defaultMs, 240000),
-    'B1 未传 timeoutMs ⇒ 注册 240000ms（实测：默认 240 秒 × 1000）', defaultMs)
+  ok(same(defaultMs, 600000),
+    'B1 未传 timeoutMs ⇒ 注册 600000ms（实测：默认 600 秒 × 1000）', defaultMs)
   const cfgMs = await trial(undefined, 500);
   ok(same(cfgMs, 500000),
     'B2 配置改成 500 ⇒ 注册 500000ms（配置真的驱动了等待上限，不是写死）', cfgMs)
@@ -129,13 +129,15 @@ try {
   // ══════════ C 组：负路径夹取（给实测值） ══════════
   console.log('C 组：越界夹取 —— 给夹取后的实测毫秒')
   const hi = await trial(undefined, 5000);
-  ok(same(hi, 900000), 'C1 传 5000 ⇒ 夹到 900 秒 = 900000ms（实测）', hi)
+  ok(same(hi, 5000000), 'C1 传 5000 ⇒ 仍在区间内 = 5000 秒 = 5000000ms（上界 7200，尚未越界）', hi)
+  const over = await trial(undefined, 99999)
+  ok(same(over, 7200000), 'C1b 传 99999 ⇒ 越界夹到 7200 秒 = 7200000ms（上界真的生效）', over)
   const lo = await trial(undefined, 10);
   ok(same(lo, 30000), 'C2 传 10 ⇒ 夹到 30 秒 = 30000ms（实测）', lo)
   const bad = await trial(undefined, 'not-a-number');
-  ok(same(bad, 240000), 'C3 传非数值 ⇒ 回落 240 秒 = 240000ms（实测）', bad)
+  ok(same(bad, 600000), 'C3 传非数值 ⇒ 回落 600 秒 = 600000ms（实测）', bad)
   const nan = await trial(undefined, Number.NaN);
-  ok(same(nan, 240000), 'C4 传 NaN ⇒ 回落 240 秒 = 240000ms（实测）', nan)
+  ok(same(nan, 600000), 'C4 传 NaN ⇒ 回落 600 秒 = 600000ms（实测）', nan)
 
   // ══════════ D 组：★Infinity 负路径（2026-10-26 回归的守护） ══════════
   console.log('D 组：Infinity 不得被夹成 900，必须仍走「不注册定时器」')
@@ -155,8 +157,8 @@ try {
   const m = genBlock.match(/type: 'number', min: (\d+), max: (\d+), value: cfg\.subagentTimeoutSeconds === undefined \? (\d+) :/);
   ok(!!m, 'E1 生成产物里真有 subagentTimeoutSeconds 的 number 输入框（正则解析成功）')
   ok(m && Number(m[1]) === 30, 'E2 产物里 min = 30（解析值）', m && m[1])
-  ok(m && Number(m[2]) === 900, 'E3 产物里 max = 900（解析值）', m && m[2])
-  ok(m && Number(m[3]) === 240, 'E4 产物里默认值 = 240（解析值）', m && m[3])
+  ok(m && Number(m[2]) === 7200, 'E3 产物里 max = 7200（解析值）', m && m[2])
+  ok(m && Number(m[3]) === 600, 'E4 产物里默认值 = 600（解析值）', m && m[3])
   ok(genBlock.includes("set('subagentTimeoutSeconds'"), 'E5 产物里控件真的写这个键（可存下来）')
 
   // ══════════ F 组：可区分报错（超时 vs 模型没出正文） ══════════
@@ -282,7 +284,7 @@ if (!process.env.DAM560_MUTATION) {
     return src.slice(0, i) + '      ? _cfgSecRaw' + src.slice(i + CLAMP_ANCHOR.length)
   }, 'm1')
   ok(m1.status !== 0, 'G1 ★变异①「去掉 clamp」⇒ 套件必红（实测 exit=' + m1.status + '）')
-  ok(/FAIL - C1/.test(m1.out), 'G1b 且红在 C1（5000 应夹到 900 却原样放过）⇒ 负路径断言真的抓到了它')
+  ok(/FAIL - C1/.test(m1.out), 'G1b 且红在 C1（区间判定被摘掉后取值不再夹）⇒ 负路径断言真的抓到了它')
   // ★子进程可能带 Windows 上已知的 libuv 退出断言（UV_HANDLE_CLOSING）而以非 1 退出码收尾；
   //   判据要求它**跑到了汇总行**，证明红来自断言而不是进程半路崩掉。
   ok(/PASS \d+ \/ FAIL \d+/.test(m1.out), 'G1d 子进程跑到了 PASS/FAIL 汇总行 ⇒ 红是断言给的，不是半路崩的')

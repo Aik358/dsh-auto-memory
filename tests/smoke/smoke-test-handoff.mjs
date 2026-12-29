@@ -54,7 +54,10 @@ ok(/args\.kind === 'handoff' \|\| args\.kind === 'plan'/.test(SRC) && /engine\.w
   'memory_note kind 分支路由到白板/账本写入')
 ok(SRC.includes("planPath: path.join(projectDir, 'handoff', 'PLAN.md')") && SRC.includes("handoffDir: path.join(projectDir, 'handoff')"),
   'resolvePaths 返回 handoffDir/planPath')
-ok(SRC.includes("kind: { type: 'string', enum: ['note', 'handoff', 'plan']"), '工具 schema 声明 kind 枚举')
+// 2026-12-23: 生产 schema 现为 `kind: { type: 'string', required: true, enum: ['note','handoff','plan'], ... }`
+//   （lib/index.js:26840）。旧断言把 `enum` 紧贴 `type` 写死，required 一加就假红 ⇒ 判据过期。
+//   订正为：**声明了 kind + 三值枚举**（顺序与 required 无关），保持判据意图。
+ok(/kind:\s*\{\s*type:\s*'string'[^}]*enum:\s*\[\s*'note'\s*,\s*'handoff'\s*,\s*'plan'\s*\]/.test(SRC), '工具 schema 声明 kind 枚举（note/handoff/plan）')
 
 console.log('[handoff] G1 handoffStamp 格式')
 const stampSrc = extractFn('const handoffStamp = () => {')
@@ -103,7 +106,7 @@ const proj = path.join(tmpRoot, 'ws')
 const fake2 = makeFakeEngine()
 // P0（2026-09-14）：两个写入函数的签名新增可选 `opts`（`skipCriteria` 供水位骨架 A6 降级路径用），
 // 故抽取 header 同步带上 `, opts)`。这是**签名扩展**而非行为回归：不传 opts 时语义完全不变。
-const writePlanSnapshot = bindMethod('async writePlanSnapshot(projectDir, content, opts) {', fake2)
+const writePlanSnapshot = (projectDir, content, opts) => writePlanSnapshotPre(fake2, projectDir, content, opts)
 const r1 = await writePlanSnapshot(proj, '# Plan v1\n全貌第一版')
 ok(r1.ok && !r1.archived, '首建成功且无归档')
 ok(existsSync(path.join(proj, 'handoff', 'PLAN.md')), 'PLAN.md 落盘')
@@ -243,12 +246,13 @@ ok(SRC.includes("if (scope === 'handoff') {") && SRC.includes("if (scope === 'se
 //   判据守的是「声明完整且透传」，不是「恰好四个值」⇒ 改为**逐个断言五个值都在**，
 //   比字符串全等更贴合原意（将来再加 scope 也不会假红）。
 {
-  const enumLine = "scope: { type: 'string', enum: ['all', 'handoff', 'sessions', 'archive', 'events']"
-  const recallCall = "engine.recall(args.query, args.limit, exec.agent, args.scope || 'all', { format: args.format || 'l0', expand: args.expand, eventId: args.eventId, checkpointIndex: args.checkpointIndex, idemKey: args.idemKey })"
+  // Memory V2 契约更新：原断言 scope 枚举为 6 值（不含 inbox），现验证 7 值枚举（新增未归属随记 'inbox'，对应 index.js scope==='inbox' 分支）及原有事件下钻透传。
+  const enumLine = "scope: { type: 'string', enum: ['memory', 'all', 'events', 'inbox', 'handoff', 'archive', 'sessions']"
+  const recallCall = "engine.recall(args.query, args.limit, exec.agent, args.scope || 'memory', { format: args.format || 'l0', expand: args.expand, eventId: args.eventId, checkpointIndex: args.checkpointIndex, idemKey: args.idemKey, match: args.match"
   ok(SRC.includes(enumLine) && SRC.includes(recallCall), 'memory_recall 工具声明 scope 枚举（含 archive/events）并透传事件下钻字段')
   const hasRecallWire = (source) => source.includes(enumLine) && source.includes(recallCall)
   ok(!hasRecallWire(SRC.replace(recallCall, recallCall.replace(', eventId: args.eventId, checkpointIndex: args.checkpointIndex, idemKey: args.idemKey', ''))), '负路径：移除事件下钻透传时判据必红')
-  for (const sc of ['all', 'handoff', 'sessions', 'archive', 'events']) {
+  for (const sc of ['memory', 'all', 'handoff', 'sessions', 'archive', 'events', 'inbox']) {
     ok(SRC.includes("'" + sc + "'") && enumLine.includes("'" + sc + "'"), 'scope 枚举含 ' + sc)
   }
 }
@@ -256,10 +260,13 @@ ok(SRC.includes("if (scope === 'events') {") && SRC.includes('[记忆检索|even
 // 新增：archive 分支确实存在（负路径 —— 只声明枚举而无分支等于没接线）
 ok(SRC.includes("if (scope === 'archive') {") && SRC.includes('[记忆检索|archive]'), 'memory_recall 的 archive 分支确实接线（含其专属标签，非仅枚举）')
 ok(CSRC.includes("set('handoffEnabled', e.target.checked)") && CSRC.includes("fHandoff: '交接白板'"), '设置页交接白板开关接线(client)')
+import { searchHandoffCorpusPre } from '../../lib/recall/session-history.js'
+import { writePlanSnapshotPre } from '../../lib/projection/plan.js'
+import { checkWaterLevelPre } from '../../lib/continuation/water.js'
 const fakeG5 = Object.assign(makeFakeEngine(), { config: { handoffEnabled: true } })
 const listLedgers = bindMethod('async listHandoffLedgers(dir, limit = 12) {', fakeG5)
 fakeG5.listHandoffLedgers = listLedgers
-const searchCorpus = bindMethod('async searchHandoffCorpus(terms, limit, p) {', fakeG5)
+const searchCorpus = (terms, limit, p) => searchHandoffCorpusPre.call(fakeG5, terms, limit, p)
 const seeded = path.join(tmpRoot, 'ws-g5', 'handoff')
 mkdirSync(path.join(seeded, 'archive'), { recursive: true })
 writeFileSync(path.join(seeded, 'PLAN.md'), '# 白板\nM-CM 交接白板:白板归档里藏着关键词斑马')
@@ -273,7 +280,7 @@ ok(hits.length >= 3 && whereAll.includes('白板 PLAN.md') && whereAll.includes(
 ok(hits.reduce((a, h) => a + h.matches.length, 0) <= 8, 'limit 预算生效')
 const hitsLedgerOnly = await searchCorpus(['长颈鹿'], 8, { handoffDir: seeded })
 ok(hitsLedgerOnly.length === 1 && hitsLedgerOnly[0].where.includes('handoff-20260906-080001'), '词命中定位到正确账本篇')
-const searchCorpusOff = bindMethod('async searchHandoffCorpus(terms, limit, p) {', Object.assign(makeFakeEngine(), { config: { handoffEnabled: false }, listHandoffLedgers: listLedgers }))
+const searchCorpusOff = (terms, limit, p) => searchHandoffCorpusPre.call(Object.assign(makeFakeEngine(), { config: { handoffEnabled: false }, listHandoffLedgers: listLedgers }), terms, limit, p)
 ok((await searchCorpusOff(['斑马'], 8, { handoffDir: seeded })).length === 0, 'handoffEnabled=false 语料检索返回空')
 
 console.log('[handoff] G5.5 M-CM4 自动窗口检测(resolveWaterWindow)')
@@ -379,7 +386,7 @@ function makeWaterFake(opts, ledgerCalls) {
     // ⚠️ 2026-09-15（方案 1）：水位账本链路现在由 `handoffChainEnabledPre()` 统一把关
     //   （= autoContinueEnabled && handoffEnabled）。本套件测的是**接续材料**链路，
     //   所以默认把接续开关打开，否则会误判为"不写账本"。
-    config: Object.assign({ handoffEnabled: true, autoContinueEnabled: true, waterLevelWindowTokens: 1000, waterLevelThreshold: 0.8, waterLevelAutoHandoff: true }, opts),
+    config: Object.assign({ handoffEnabled: true, autoContinueEnabled: true, projectionMode: 'legacy_files', waterLevelWindowTokens: 1000, waterLevelThreshold: 0.8, waterLevelAutoHandoff: true }, opts),
     runtimeFor: () => rt,
     resolvePaths: async () => ({ handoffDir: seeded, projectDir: path.join(tmpRoot, 'ws-g5'), logPath: path.join(seeded, 'fake-log.md') }),
     writeHandoffLedger: async (dir, content) => { ledgerCalls.push(content); return { ok: true, path: path.join(seeded, 'auto-' + ledgerCalls.length + '.md') } },
@@ -417,7 +424,7 @@ const wlBind = (fake) => {
   const reflectionDigestFn = new Function('truncateHead', grab('reflectionDigest') + '\nreturn reflectionDigest;')(truncateHeadFn)
   fake.resolveWaterWindow = bindMethod("async resolveWaterWindow(providerOverride = '', modelOverride = '') {", fake, Object.assign({ dshHome: () => fakeHome }, waterDeps))
   const sessionEventsOfFn = new Function('return ' + grab('sessionEventsOf') )()
-  return bindMethod('async checkWaterLevel(agent) {', fake, { extractSessionMessages: (a) => a.messages, diag: () => {}, reflectionDigest: reflectionDigestFn, truncateHead: truncateHeadFn, sessionEventsOf: sessionEventsOfFn, findOfficialContextWindowPre, findSessionModelPre, scanPressureSignalsPre, reusableWindowCachePre, sessionModelSigPre, WATER_LEVEL_ADVISORY_BAND_PERCENT: 10 })
+  return (agent) => checkWaterLevelPre.call(fake, agent, { extractSessionMessages: (a) => a.messages, diag: () => {}, reflectionDigest: reflectionDigestFn, truncateHead: truncateHeadFn, sessionEventsOf: sessionEventsOfFn })
 }
 // 公式抽查:文本 token = ceil(字符/4)+4(角色框定)
 const fFormula = makeWaterFake({}, [])

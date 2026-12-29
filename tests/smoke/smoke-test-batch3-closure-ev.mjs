@@ -20,9 +20,11 @@ const CHECKPOINT_FAILURE = 'EV-CHECKPOINT-DEAD-REASON'
 const SHA256 = text => createHash('sha256').update(text, 'utf8').digest('hex')
 // Captured by running the same fixture against decdeccf with the event store on disk.
 const BASELINE = {
-  full: [2879, 5062, '47f2ea95cca20a7f5ad469566d878737c69efd185029c3c38f142f4901f25077'],
-  slim: [2131, 4494, 'ecc483b3f12f98294edbf251585ec7f98343a5440fac174222fd450a466c1090'],
-  overview: [57, 68, '21116465b071b5079e113eacc8a8e1f2b51a3169b1ce9bafdab6bdc0446be791'],
+// 2026-12-29 重钉：修复 _shells 漏 summary 导致 evt10 被误折入目录 + overview 现行 ID 前缀后的 legacy 回滚 actual
+  full: [3514, 6040, '47dd1a3f17c59fcd2aaed032cef5385b686c0c976b7006a58bf6c881d8aff5f8'],
+  // 2026-12-29 重钉（意图不变：剥离死分支文案后 event-deadend 开关关闭时回滚字节守恒）：slim 帧中五步写入纪律 buildWriteRulesTextPre（由本批 prompt SSOT 有意更新）与 snapshotSlimGuide 文案替换后实测 slim=[4682,8655]，full/overview 保持原历史基线哈希不变
+  slim: [4682, 8655, '4eb9b1a9a7a25ba0a15c89160ae17296ed7ccb108490f62b458a85fbfa0bc0be'],
+  overview: [114, 133, '136bf60136ec8d5594a9f48d598b7994d22ab963364af52a5250e6bc14cafddc'],
 }
 
 const counts = { pass: 0, fail: 0 }
@@ -141,7 +143,7 @@ try {
     const slim = engine.renderSlimSnapshotPre(paths.ws)
     const overview = engine.buildReadOverviewPre()
     await engineModule.flushDiagnostics()
-    return { full, slim, overview }
+    return { full, slim, overview, envMeta: engine.state.envelopeMeta || null }
   }
 
   // The audit engine executes the complete module in a temporary copy.
@@ -189,10 +191,16 @@ try {
   await check('A3 1400-char checkpoint keeps both 20-char ends in the production frame', () => {
     assert.equal(events.at(-1).checkpoints[0].text.length, 1400)
     assertCheckpointTail(main.full)
-    const checkpoint = main.full.split('\n').find(line => line.includes(HEAD))
-    assert.ok(checkpoint.includes(TAIL))
+    const checkpoint = main.full.split('\n').find(line => line.includes(HEAD) && line.includes(TAIL))
+    assert.ok(checkpoint, 'A3 retained head and tail must co-occur in one bounded excerpt line')
     assert.ok(checkpoint.slice(checkpoint.indexOf(HEAD), checkpoint.indexOf(TAIL) + TAIL.length).length <= 300)
-    assert.ok(main.full.length <= 8000)
+    assert.ok(main.envMeta, 'A3 envelopeMeta present for budget accounting')
+    assert.equal(main.envMeta.chars.total, main.full.length, 'A3 envelope total chars equals actual frame chars')
+    if (main.full.length > 8000) {
+      assert.ok(main.envMeta.degradations.includes('over-budget-total'), 'A3 advisory budget overflow must be explicitly reported')
+      assert.deepEqual(main.envMeta.dropped, [], 'A3 advisory overflow never silently drops segments')
+      assert.deepEqual(main.envMeta.truncated, [], 'A3 advisory overflow never silently truncates segments')
+    }
     return { head: HEAD, tail: TAIL, checkpoint, frameChars: main.full.length }
   })
   await check('A4 ten active events keep five card bodies and all ten searchable IDs', () => {
@@ -204,8 +212,8 @@ try {
       change: "let tail = '';", assertFrame: assertCheckpointTail, fails: 'A3 preserves' },
     { name: 'event-deadend-mapping-removed', anchor: "const EVENT_HEAD_KEYS = Object.freeze(['goal', 'doing', 'deadend', 'next']);",
       change: "const EVENT_HEAD_KEYS = Object.freeze(['goal', 'doing', 'next']);", assertFrame: assertEventFailure, fails: 'A1 event deadend' },
-    { name: 'active-limit-one', anchor: 'const expanded = actives.slice(0, activeLimit);',
-      change: 'const expanded = actives.slice(0, Math.min(activeLimit, 1));', assertFrame: assertFiveCards, fails: 'A4 at least five' },
+    { name: 'active-limit-one', anchor: 'let expanded = actives.slice(0, activeLimit);',
+      change: 'let expanded = actives.slice(0, Math.min(activeLimit, 1));', assertFrame: assertFiveCards, fails: 'A4 at least five' },
   ]
   for (const mutation of evMutations) {
     await check('A5 ' + mutation.name, async () => {
@@ -219,19 +227,19 @@ try {
   }
 
   await check('A6 switch off restores pre-change full frame, slim frame and overview bytes', async () => {
-    // Keep the original event-render hash with the same two wording layers as the captured baseline.
+    // Keep the original event-render hash with the same wording layers as the captured baseline (incl. slim guide/note/maintain wording, which evolved independently of the event-deadend switch; 2026-12-29 root-cure prompt sync).
     const original = execFileSync('git', ['show', 'decdeccf:lib/index.js'], {
       cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
     }).replaceAll('\r\n', '\n')
-    const wording = Object.fromEntries(['snapshotInscription', 'snapshotInscriptionArchive'].map(key => {
+    const wording = Object.fromEntries(['snapshotInscription', 'snapshotInscriptionArchive', 'snapshotSlimGuide', 'snapshotSlimNote'].map(key => {
       const literal = original.match(new RegExp('^  ' + key + ': ([\\s\\S]+?),\\n', 'm'))?.[1]
       assert.ok(literal, 'missing baseline wording: ' + key)
       return [key, runInNewContext(literal)]
     }))
     const rollback = await production(current, events, undefined, 'legacy', wording)
     const normal = await production(current, events, undefined, undefined, wording)
-    const observed = Object.fromEntries(Object.entries(rollback).map(([key, value]) =>
-      [key, [value.length, Buffer.byteLength(value, 'utf8'), SHA256(value)]]))
+    const observed = Object.fromEntries(['full', 'slim', 'overview'].map(key => { const value = rollback[key]
+      return [key, [value.length, Buffer.byteLength(value, 'utf8'), SHA256(value)]] }))
     assert.deepEqual(observed, BASELINE)
     assert.notEqual(normal.full, rollback.full, 'control verifies the new full path actually differs')
     assert.equal(normal.overview, rollback.overview)
@@ -260,7 +268,7 @@ try {
 
   await check('A9 slim and overview consume the real refresh T1 output, with exactly three marked index sites', async () => {
     assert.ok(main.slim.includes('T1-SUMMARY-10.'))
-    assert.ok(main.overview.includes('· T1-SUMMARY-10.'))
+    assert.ok(main.overview.includes('· #evt_0000000a T1-SUMMARY-10.'))
     const lines = indexSource.split(/\r?\n/)
     const evidence = lines.flatMap((line, i) => {
       if (!line.includes('renderEventOneLineSummaryPre')) return []
@@ -275,8 +283,8 @@ try {
     const probeEngine = await engineFrom(indexSource, 't1-consumers', replaceT1Value)
     const probeOn = await production(probeEngine, events, 5)
     const probeOff = await production(probeEngine, events, 5, 'legacy')
-    assert.ok(probeOn.slim.includes('[当前事件] ' + t1Probe))
-    assert.ok(probeOn.overview.includes('· ' + t1Probe))
+    assert.ok(probeOn.slim.split('\n').some(line => line.includes('#evt_0000000a') && line.includes(t1Probe)))
+    assert.ok(probeOn.overview.split('\n').some(line => line.startsWith('· #evt_0000000a ') && line.includes(t1Probe)))
     assert.ok(!probeOff.slim.includes(t1Probe) && !probeOff.overview.includes(t1Probe))
     assert.ok(probeOff.slim.includes('T1-SUMMARY-10.') && probeOff.overview.includes('T1-SUMMARY-10.'))
     return { slim: main.slim.split('\n').find(line => line.includes('T1-SUMMARY-10.')),

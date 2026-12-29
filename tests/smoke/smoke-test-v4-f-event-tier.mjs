@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BOARD_MODES_PRE_V1, resolveBoardModePre, BOARD_MODE_VERSION } from '../../lib/board-mode.js'
+import { kanbanBoardDataPre } from '../../lib/projection/whiteboard.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const CLI = fs.readFileSync(path.join(here, '..', '..', 'lib', 'client.js'), 'utf8')
@@ -90,8 +91,61 @@ console.log('[F-4b] ★假承诺防线：event 档不得显示「白板未启用
 //   前端会显示「当前是旧版白板档，请切到新版看板」——而用户明明选的是 event 档 ⇒ 假承诺。
 //   判据三连：后端返回专属 reason + 前端认得它 + 三语文案齐全。
 const IDX = fs.readFileSync(path.join(here, '..', '..', 'lib', 'index.js'), 'utf8')
-ok(/reason: _bm === 'event' \? 'event-mode' : 'legacy-mode'/.test(IDX),
-  '★后端：event 档返回专属 reason=event-mode（实测 ' + (/event-mode/.test(IDX) ? '有' : '无') + '）')
+const WB_SRC = fs.readFileSync(new URL('../../lib/projection/whiteboard.js', import.meta.url), 'utf8')
+ok(/reason: _bm === 'event' \? 'event-mode' : 'legacy-mode'/.test(WB_SRC),
+  '★后端：event 档返回专属 reason=event-mode（实测 ' + (/event-mode/.test(WB_SRC) ? '有' : '无') + '）')
+
+// ★P2a 第二批外置迁移：/kanban-board 的 reason 分支住在 lib/projection/whiteboard.js 的 kanbanBoardDataPre。
+//   下面补①薄壳委托正向反证（源码 + 真执行薄壳）②真 import kanbanBoardDataPre 跑 event/legacy/graph 三档 + 变异必红。
+ok(IDX.includes("import { kanbanBoardDataPre } from './projection/whiteboard.js'") &&
+   /async kanbanBoardData\(sessionId, opts = \{\}\)\s*\{\s*return kanbanBoardDataPre\.call\(this, sessionId, opts\)\s*\}/.test(IDX),
+  '★正向反证：index.js 薄壳 async kanbanBoardData 真实委托 kanbanBoardDataPre')
+{
+  const i = IDX.indexOf('async kanbanBoardData(sessionId, opts = {}) {')
+  const bodyOpen = IDX.indexOf('{', IDX.indexOf(')', i))
+  let d = 0, j = i
+  for (j = bodyOpen; j < IDX.length; j++) {
+    const c = IDX[j]
+    if (c === '{') d++
+    else if (c === '}') { d--; if (d === 0) { j++; break } }
+  }
+  const calls = []
+  const sentinel = { enabled: false, reason: 'SHELL_SENTINEL' }
+  const fakeThis = { tag: 'ENGINE_F4B' }
+  const fn = new Function('kanbanBoardDataPre', IDX.slice(i, j).replace(/^async\s+/, 'async function ') + '\n return kanbanBoardData;')(
+    function (sid, opts) { calls.push({ thisArg: this, sid, opts }); return Promise.resolve(sentinel) }
+  )
+  const out = await fn.call(fakeThis, 'sid-f4b', { includeArchive: true })
+  ok(calls.length === 1 && calls[0].thisArg === fakeThis && calls[0].sid === 'sid-f4b' && out === sentinel,
+    '★薄壳真执行：kanbanBoardData.call(this, sid, opts) 透传调用 kanbanBoardDataPre 并原样返回')
+
+  const mkFake = (mode) => ({
+    configLoaded: true, config: { boardMode: mode }, async loadConfig() {},
+    wbWsKeyPre: () => 'ws-f4b',
+    async _collectWhiteboardDocsPre() { return [] },
+    async _loadSidecarIndexPre() { return { entries: [], by_tag: {} } },
+    async resolvePathsForSession() { return { ws: here, handoffDir: here, projectDir: here, wsBound: true } },
+  })
+  const rEvent = await kanbanBoardDataPre.call(mkFake('event'), 'sid-f4b', {})
+  ok(rEvent && rEvent.enabled === false && rEvent.reason === 'event-mode' && rEvent.boardMode === 'event',
+    '★真调用 kanbanBoardDataPre：event 档实际返回 enabled=false, reason=event-mode（非 legacy-mode）')
+  const rLegacy = await kanbanBoardDataPre.call(mkFake('legacy'), 'sid-f4b', {})
+  ok(rLegacy && rLegacy.enabled === false && rLegacy.reason === 'legacy-mode',
+    '★真调用 kanbanBoardDataPre：legacy 档返回 reason=legacy-mode（两档可区分）')
+  const rGraph = await kanbanBoardDataPre.call(mkFake('graph'), 'sid-f4b', {})
+  ok(rGraph && rGraph.enabled === true && rGraph.boardMode === 'graph' && rGraph.cardSource === 'section',
+    '★真调用 kanbanBoardDataPre：graph 档仍正常启用看板（enabled=true）')
+
+  // 变异反证：在真实模块源码上把 event-mode 改回 legacy-mode ⇒ 上面 event 判据必失败
+  const mutNeedle = "reason: _bm === 'event' ? 'event-mode' : 'legacy-mode'"
+  ok(WB_SRC.split(mutNeedle).length - 1 === 1, '★变异锚在 whiteboard.js 中恰命中 1 次')
+  const mutSrc = WB_SRC.replace(mutNeedle, "reason: 'legacy-mode'")
+  const rewritten = mutSrc.replace(/from '(\.\.\/[^']+)'/g, (_, rel) => 'from ' + JSON.stringify(new URL(rel, new URL('../../lib/projection/whiteboard.js', import.meta.url)).href))
+  const mutMod = await import('data:text/javascript;base64,' + Buffer.from(rewritten, 'utf8').toString('base64') + '#v4f-mut')
+  const rMut = await mutMod.kanbanBoardDataPre.call(mkFake('event'), 'sid-f4b', {})
+  ok(rMut && rMut.reason === 'legacy-mode' && rMut.reason !== 'event-mode',
+    '★变异反证：把 event-mode 抹成 legacy-mode 后，event 专属 reason 判据真实变红（实得 ' + (rMut && rMut.reason) + '）')
+}
 const evModeUse = (CLI.match(/reason === 'event-mode'|r === 'event-mode'/g) || []).length
 // ★D14 更新：原 3 处消费点中，**第 3 处（PlanTab 的 emptyMsg）随看板渲染代码一起删除** ⇒ 现存活 2 处：
 //   ① PlanTab 的 `var msg = reason === 'event-mode'`（白板页签空态）

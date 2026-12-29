@@ -113,10 +113,17 @@ const ck = st3.events[0].checkpoints[0]
 ok(h.ok === true && ck, '账本：检查点已追加')
 ok(String(ck.state).includes('已完成 A'), '★★账本契约不动：存量账本的「## 当前状态」仍解析成 doing→state', JSON.stringify(String(ck.state).slice(0, 30)))
 
-// ═══════════ 六、守卫（非功能证据）：渲染器确实不读 checkpoints ═══════════
+// ═══════════ 六、守卫（非功能证据）：渲染器不做账本镜像/不按 checkpoints 过滤正文 ═══════════
+// 历史原断言为「plan-render.js 源码中 checkpoints 字面量命中 0 次」，本意是钉死「PENDING §8 提议在渲染器里
+// filter checkpoints 来修账本 doing 污染」是无对应路径的假方案（真正修账本 doing 的是 event-write.js 的 mirrorPlanSectionsPre）。
+// 2026-12-27 起 plan-render.js 为修复「近期进展按 startMs（创建时间）而非最近进展排序」的缺陷，在「近期进展」排序键中
+// 合法读取检查点 at（与 endMs/updatedAt 取最大值，仅用于排序，展示日期仍只认 startMs→createdAt）。
+// 因此把这条过时字面量计数守卫升级为等价保护本意的新守卫：
+//   ① 渲染器绝不引用/调用 mirrorPlanSectionsPre、绝不回写事件库（不写 doing）；
+//   ② 渲染器不对 checkpoints 做 filter 过滤（只读取 at 时间戳求最大值），四段正文仍直接取 e.sections。
 const PR_SRC = fs.readFileSync(path.join(REPO, 'lib/plan-render.js'), 'utf8')
-ok((PR_SRC.match(/checkpoints/g) || []).length === 0,
-  '【守卫·非功能证据】plan-render.js 中 checkpoints 命中 0 次 ⇒ PENDING §8 的 filter 修法无对应路径')
+ok(!/mirrorPlanSectionsPre|appendEvent\s*\(|eventStorePre\s*\./.test(PR_SRC) && !/checkpoints\s*\.\s*filter/.test(PR_SRC),
+  '【守卫·非功能证据】plan-render.js 不镜像/回写事件库、不按 checkpoints 过滤正文 ⇒ PENDING §8 的 filter 修法仍无对应路径')
 
 fs.rmSync(SANDBOX, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 console.log('\nTOTAL ' + (pass + fail) + '  PASS ' + pass + '  FAIL ' + fail)

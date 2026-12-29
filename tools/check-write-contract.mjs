@@ -23,6 +23,10 @@ import { fileURLToPath } from 'node:url'
 const ROOT = pathModule.join(pathModule.dirname(fileURLToPath(import.meta.url)), '..')
 const SRC_PATH = pathModule.join(ROOT, 'lib', 'index.js')
 const SRC = readFileSync(SRC_PATH, 'utf8')
+const PLAN_SRC_PATH = pathModule.join(ROOT, 'lib', 'projection', 'plan.js')
+const PLAN_SRC = readFileSync(PLAN_SRC_PATH, 'utf8')
+// P2a 第二批：writePlanSnapshot 实体外置到 lib/projection/plan.js（writePlanSnapshotPre），index.js 保留薄壳。
+// 生产端契约改查共享模块真实现，消费端契约仍查 index.js；薄壳委托本身也做断言。
 
 let fail = 0
 const problems = []
@@ -43,7 +47,8 @@ function methodBody(src, sig, endMarker) {
 }
 
 // ── ① 写盘口：成功返回必须可区分「已提交 / 索引过时」──
-const planBody = methodBody(SRC, '  async writePlanSnapshot(projectDir, content, opts) {', '  /** 交接账本:每次一篇新文件')
+const planBody = methodBody(PLAN_SRC, 'export async function writePlanSnapshotPre(', null)
+check(SRC.includes('async writePlanSnapshot(projectDir, content, opts) {') && SRC.includes('return writePlanSnapshotPre(this, projectDir, content, opts)'), '① index.js 保留 writePlanSnapshot 薄壳并委托 writePlanSnapshotPre')
 /** 取以 `return { ok: false` 开头的对象字面量（按花括号配平，兼容 `...spread` 嵌套），
  *  取代旧的 `[^}]*}` 正则 —— 后者在 `...(cond ? { code } : {})` 处提前截断，
  *  会把「带 error 的返回」误判为「缺 error」（2026-12-13 3.4.10 候选实测）。 */
@@ -101,40 +106,35 @@ check(/r\.conflictPath/.test(branch), '③ 冲突路径被消费（可恢复指�
 
 // ── ④ 反向对照：打坏契约后检查必须报红（内置，保证检查非恒真）──
 {
-  const brokenOk = SRC.replace(/committed: true/, 'committed: false');
-  // 变异②：把所有「失败返回」的 error 字段改名 ⇒ 调用方再也拿不到失败原因（契约被打破）。
-  const brokenFail = SRC.replace(/return \{ ok: false, error:/g, 'return { ok: false, _error:');
-  // ★★2026-10-25 C1 判据同步（Lead 复查指出）：C1 把 memory_note 改成 WAL 后，
-  //   `if (!r || !r.ok)` **出现了两次** —— ①Phase3 补偿块 ②正式的失败早退/回执。
-  //   只替换第一处的话，第二处仍保留 `!r || !r.ok` + `r.indexStale` ⇒ reChecks 仍为 true
-  //   ⇒ 「变异③必须红」这条**恒绿**（实测：本检查器报 1 项失败，正是它）。
-  //   ⇒ 用**全局替换**把所有该判据打掉，才是真的「消费端不判 ok」。
+  // ★★消费端判据（位于 index.js）必须用全局替换打掉**全部**「if (!r || !r.ok) {」，
+  //   防止只打掉第一处导致其余处仍判 ok ⇒ 恒绿（沿用 2026-10-25 C1 纪律，不改松）。
   const brokenConsumer = SRC.replace(/if \(!r \|\| !r\.ok\) \{/g, 'if (false) {');
-  check(brokenOk !== SRC, '④ 变异锚命中（committed）')
-  check(brokenFail !== SRC, '④ 变异锚命中（失败 error）')
-  check(brokenConsumer !== SRC, '④ 变异锚命中（消费端判 ok）')
-  // ★再加一条：变异必须打掉**全部**该判据（C1 后有两处；将来若变三处也会被这条抓到）
+  check(brokenConsumer !== SRC, '④ 变异锚命中（消费端判 ok）');
   {
     const before = (SRC.match(/if \(!r \|\| !r\.ok\) \{/g) || []).length
     const after = (brokenConsumer.match(/if \(!r \|\| !r\.ok\) \{/g) || []).length
     check(before >= 1 && after === 0, '④ 变异③覆盖**全部**「消费端判 ok」判据（防只打掉一处 ⇒ 断言恒绿）', 'before=' + before + ' after=' + after)
   }
-  // 逐条重跑上面的判据，确认「打坏后必然失败」
-  const reChecks = (src) => {
-    const b = methodBody(src, '  async writePlanSnapshot(projectDir, content, opts) {', '  /** 交接账本:每次一篇新文件')
+  // 逐条重跑上面的判据，确认「打坏后必然失败」（双源：生产端在 planSrc、消费端在 ixSrc）
+  const reChecks = (ixSrc, planSrc) => {
+    const b = methodBody(planSrc, 'export async function writePlanSnapshotPre(', null)
     if (!b) return false
     if (!/committed:\s*true/.test(b)) return false
     const fr = failReturnsOf(b)
     if (!fr.length || !fr.every((s) => /(?<![_$\w])error:/.test(s))) return false
-    const a = src.indexOf("      let content = args.kind === 'plan' ? String(args.content || '')")
-    const z = src.indexOf("      const replace = args.action === 'replace'", a)
-    const br = z > a ? src.slice(a, z) : ''
+    const a = ixSrc.indexOf("      let content = args.kind === 'plan' ? String(args.content || '')")
+    const z = ixSrc.indexOf("      const replace = args.action === 'replace'", a)
+    const br = z > a ? ixSrc.slice(a, z) : ''
     return /!r \|\| !r\.ok/.test(br) && /r\.indexStale/.test(br)
-  };
-  check(reChecks(SRC) === true, '④ 基准：原源码通过同一判据函数')
-  check(reChecks(brokenOk) === false, '④ 变异①（committed 打坏）⇒ 判据必红')
-  check(reChecks(brokenFail) === false, '④ 变异②（失败缺 error）⇒ 判据必红')
-  check(reChecks(brokenConsumer) === false, '④ 变异③（消费端不判 ok）⇒ 判据必红')
+  }
+  const mutCommitted = PLAN_SRC.replace('committed: true', 'committed: false')
+  const mutFailErr = PLAN_SRC.replace(/return \{ ok: false, error:/g, 'return { ok: false, _error:')
+  check(mutCommitted !== PLAN_SRC, '④ 变异锚命中（committed，位于 projection/plan.js）')
+  check(mutFailErr !== PLAN_SRC, '④ 变异锚命中（失败 error，位于 projection/plan.js）')
+  check(reChecks(SRC, PLAN_SRC) === true, '④ 基准：原源码通过同一判据函数')
+  check(reChecks(SRC, mutCommitted) === false, '④ 变异①（committed 打坏）⇒ 判据必红')
+  check(reChecks(SRC, mutFailErr) === false, '④ 变异②（失败缺 error）⇒ 判据必红')
+  check(reChecks(brokenConsumer, PLAN_SRC) === false, '④ 变异③（消费端不判 ok）⇒ 判据必红')
 }
 
 // ── ⑤ 回归守卫：本仓不得引入 typescript 依赖（保持 zero-deps）──

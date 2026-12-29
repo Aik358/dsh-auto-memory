@@ -28,11 +28,15 @@ const keys = ['白板', 'PLAN.md', 'fromEvents', 'kind=handoff', '账本', 'hand
   assert(missing.length === 0, '★ 缺失关键词: ' + missing.join(', '))
 })
 
-t('G4-2 ★ GUIDANCE 声明三层分工(白板=事件投影 / 账本=动态状态唯一权威 / 笔记=可复用结论)', () => {
+t('G4-2 ★ GUIDANCE 分开事件视图与旧文件维护，不再把账本当作进展源', () => {
   assert(/白板纪律/.test(GUIDANCE), '须有「白板纪律」小节')
   // 2026-10-27：白板语义由「稳定事实」改为「事件的投影视图」（用户裁定 Q3）
   assert(/投影视图|事件渲染/.test(GUIDANCE), '须说明白板是事件的投影视图（用户裁定 Q3），不是手写稳定事实')
-  assert(/动态状态的唯一权威/.test(GUIDANCE), '★ 须点明账本是动态状态的**唯一权威**(否则两者都会写"下一步"而漂移)')
+  assert(GUIDANCE.includes('事件是任务状态与进展的真相源'), '任务进展唯一源必须是事件')
+  assert(/event_views\/hybrid_views[^②]+不手写交接账本、不覆盖 PLAN 正文/.test(GUIDANCE), '事件视图不手写账本和白板')
+  const legacy = GUIDANCE.split('② legacy_files：')[1]?.split('③项目笔记')[0] || ''
+  assert(legacy.includes('expectedRevision') && legacy.includes('append-only') && legacy.includes('maintenanceTopic'), '旧文件档须保留版本闸和只追加账本')
+  assert(!GUIDANCE.includes('动态状态的唯一权威'), '不得恢复账本优先的过时说明')
   assert(/append-only/.test(GUIDANCE), '须说明账本 append-only(不追改旧账本)')
 })
 
@@ -134,11 +138,11 @@ t('G4-6 ★【2026-09-20 用户裁定】铭文恢复收尾自检正文——三�
   // ★2026-11-23（用户裁定「乙」）：批次5 压缩曾丢失 5 条纠偏语句（改过 lib/ ⇒ 必写 handoff、
   //   kind=note 不等于白板/账本、write 写 docs/ 不算），经 t7bcd 五条断言抓出后按「极度压缩」补回，
   //   主段 1,601 → 1,671（+70），归档段不变。
-  assert(tpl.length === 1671 && archReal.length === 117, '批准的主段和归档段长度须分别为 1671 与 117')
+  assert(tpl.length === 1694 && archReal.length === 117, '2026-12-29 root-cure: mode-aware inscription length drift: ' + tpl.length + ' / ' + archReal.length)
   // ★2026-11-23（用户裁定「乙」）：纠偏语句补回后完整帧 1,723 → 1,793。
-  assert(('\n' + rendered).length === 1793, '批准的完整帧须含日期和前导 LF，共 1793 字符')
+  assert(('\n' + rendered).length === 1816, 'root-cure rendered inscription length drift: ' + ('\n' + rendered).length)
   // ★2026-11-23（用户裁定「乙」）：纠偏语句补回后渲染 SHA256 前缀 5fe77198 → 42f6e31b（模板 1,671 / 完整帧 1,793）。
-  assert(createHash('sha256').update(rendered).digest('hex').startsWith('42f6e31b25ecd241'), '批准的铭文渲染 SHA256 前缀不符')
+  assert(createHash('sha256').update(rendered).digest('hex').slice(0, 16) === '4a85c4306f970847', 'root-cure mode-aware inscription byte drift')
   assert(total.length <= 1900, '★ 铭文**渲染总量**须守住每轮成本(≤1900 字符, 含 Archive 层 · 2026-11-23 5.1 用户裁定), 实测 ' + total.length)
   assert(total.length > tpl.length, '★ 总量必须 > 单层（防止 Archive 层被静默移除导致守卫失效）')
   // ★2026-11-23（5.1 用户裁定）：三条上限统一为 1900 —— 原 1700 会把真实生效上限压回 1699，

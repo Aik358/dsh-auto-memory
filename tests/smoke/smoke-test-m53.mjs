@@ -287,7 +287,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // ---------- C8 prompt 零变化 ----------
 {
   const h = globalThis.__h
-  ok(h.promptComponents.length === 3, 'C8 注册组件=section+context+m6 尾注面(n=' + h.promptComponents.length + ')')
+  // 2026-12-26：M6 尾注改走 agent/pre-step 独立消息投递，prompt 组件 = 1 section + 1 context（主快照）= 2。
+  ok(h.promptComponents.length === 2, 'C8 注册组件=1 section + 1 context（M6 尾注改走 pre-step 独立消息，n=' + h.promptComponents.length + '）')
   // ★命名空间「齐一」而不是「必须带 -pre」：发布线用裸名、pre 开发树用 -pre，由 release.mjs 转换表统一改写。
   //   真正要防的是同一进程里混用两种名字（混用会让组件去重/覆盖判据失效）⇒ 断言齐一。
   {
@@ -309,7 +310,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   //   且会让任何真的投递了唤回块的实现必红 —— 它把「唤回面存在」误判成「M5 改了 prompt」。
   //   「M5 不改 prompt」由上面两条守住：①组件注册集合不变（见上方 C8 首条断言）
   //   ②静态 section 段逐字节不变（前缀缓存锚语义保真）。
-  ok(h.promptComponents.length === 3,
+  ok(h.promptComponents.length === 2,
     'C8 开启后组件注册集合不变（prompt 面数量守恒 n=' + h.promptComponents.length + '）')
   console.log('[C8] prompt/section/context 零变化')
 }

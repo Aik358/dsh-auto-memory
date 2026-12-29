@@ -47,7 +47,7 @@ const cadence = await import(pathToFileURL(path.join(REPO, "lib/injection/cadenc
   if (extracted) {
     // 测试显式注入生产模块，验证适配器委托后的真实行为
     ok(JSON.stringify(extracted("25,50")) === "[25,50]", "★★[AD1] 抽取版：显式 25,50 ⇒ [25,50]");
-    ok(JSON.stringify(extracted(undefined)) === "[25]", "★★[AD1] 抽取版：缺省 ⇒ [25]（与生产同语义）");
+    ok(JSON.stringify(extracted(undefined)) === "[]", "★★[AD1] 抽取版：缺省 ⇒ []（2026-12-26 裁定默认关闭水位，与生产同语义）");
     ok(JSON.stringify(extracted("off")) === "[]" && JSON.stringify(extracted("0")) === "[]", "★★[AD1] 抽取版：off/0 ⇒ 禁用");
     ok(JSON.stringify(extracted("70,90")) === "[70,90]", "★[AD1] 抽取版：自定义保留");
   }
@@ -57,10 +57,10 @@ const cadence = await import(pathToFileURL(path.join(REPO, "lib/injection/cadenc
 const real = cadence.parseWaterThresholds;
 {
   const cases = [
-    [undefined, [25], "缺省 ⇒ [25]（**50 档默认关闭**）"],
-    ["", [25], "空串 ⇒ [25]"],
-    ["abc", [25], "全非法 ⇒ [25]"],
-    [null, [25], "null ⇒ [25]"],
+    [undefined, [], "缺省 ⇒ []（2026-12-26 起默认全关水位，显式 25 仍生效）"],
+    ["", [], "空串 ⇒ []（空配置默认关闭）"],
+    ["abc", [], "全非法 ⇒ []（不回落旧默认 25）"],
+    [null, [], "null ⇒ []"],
     ["25", [25], "单值 25 ⇒ [25]"],
     ["25,50", [25, 50], "★显式 25,50 ⇒ 双档（**默认关闭 ≠ 禁用**）"],
     ["50,25", [25, 50], "乱序 ⇒ 升序双档"],
@@ -84,7 +84,7 @@ const real = cadence.parseWaterThresholds;
   const dcStart = idxSrc.indexOf("const DEFAULT_CONFIG = {");
   const dcEnd = dcStart >= 0 ? idxSrc.indexOf("\n}", dcStart) : -1;
   const dcBody = dcStart >= 0 ? idxSrc.slice(dcStart, dcEnd) : "";
-  ok(/fullInjectWaterPct\s*:\s*.25./.test(dcBody), "★★[AD1] DEFAULT_CONFIG.fullInjectWaterPct 缺省为 25");
+  ok(/fullInjectWaterPct\s*:\s*'off'/.test(dcBody), "★★[AD1] DEFAULT_CONFIG.fullInjectWaterPct 缺省为 'off'（2026-12-26 裁定）");
   ok(!/fullInjectWaterPct\s*:\s*.25,50./.test(dcBody), "★★[AD1] 缺省**不再是** 25,50（避免双档默认开启）");
 }
 
@@ -130,15 +130,15 @@ const real = cadence.parseWaterThresholds;
   try { await idx.apply(ctx); applied = true } catch (e) { err = String((e && e.message) || e) }
   ok(applied, "★★[AD1] 真实 apply(ctx) 无异常（AD1 未破坏插件装配）", err ? err.slice(0, 120) : "OK");
   ok(tools.length === 22, "★★[AD1] tools 注册数仍为 22（计数锁不变）", String(tools.length));
-  ok(routes.length === 88, "★★[P1] routes 注册数为 88（delivery-preview + #606 upgrade-cancel；其余注册面不变）", String(routes.length));
-  ok(effects.length === 2 && sect.length === 3, "★[AD1] effect=2 / 注入槽=3 均不变", "effect=" + effects.length + " sect=" + sect.length);
+  ok(routes.length === 89, "★★[P1] routes 注册数为 89（delivery-preview + delivery-history + #606 upgrade-cancel；其余注册面不变）", String(routes.length));
+  ok(effects.length === 2 && sect.length === 2, "★[AD1] effect=2 / 注入槽=2 均不变（M6 context 槽已在 58b0e887 按裁定迁往 pre-step）", "effect=" + effects.length + " sect=" + sect.length);
 }
 
 // ══════════ G. 生产模块可加载且导出数不变 ══════════
 {
   const idx2 = await import(pathToFileURL(path.join(REPO, "lib/index.js")).href);
   const n = Object.keys(idx2).filter((k) => k !== "default").length;
-  ok(n === 41, "★★[AD1] lib/index.js 导出符号仍为 41（未增未减）", String(n));
+  ok(n === 43, "★★[AD1] lib/index.js 导出符号 43（delivery-history 系列新增 2 个）", String(n));
 }
 
 // ══════════ H. 纯函数性 ══════════

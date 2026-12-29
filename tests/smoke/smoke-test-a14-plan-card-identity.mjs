@@ -24,6 +24,8 @@ import {
 } from '../../lib/wb-sidecar.js'
 import { planCardsPre, preparePlanPre, anchoredPlanPre, readPlanPre, planRevisionPre, archivePlanPre, conflictPlanPre } from '../../lib/plan-store.js'
 import { writeTextAtomicPre } from '../../lib/config-io.js'
+import { healPlanDuplicateIdsPre, planCardsPre as planCardsPreCheck } from '../../lib/plan-store.js'
+import { writePlanSnapshotPre } from '../../lib/projection/plan.js'
 import { withMemoryAdmissionScopePre } from '../../lib/memory-mutation-transaction.js'
 import { withCalendarLock, canonicalCalendarPath } from '../../lib/calendar-lock.js'
 import { existsSync, readdirSync } from 'node:fs'
@@ -217,66 +219,73 @@ console.log('[A14-9] 既有方言不受影响:无重复标题的文档处处 ord
   ok((r.text.match(/\r\n/g) || []).length === (crlf.match(/\r\n/g) || []).length, 'CRLF 数量守恒')
 }
 
-console.log('[A14-10] writePlanSnapshot 落盘门:重复 id ⇒ ok:false 且**磁盘不变**')
+console.log('[A14-10] writePlanSnapshot 外置真 import：重复锚点自愈重分配 + 变异摘除自愈后落盘兜底闸拒写且磁盘不变')
 await (async () => {
-  // 真执行 lib/index.js 里的 writePlanSnapshot 方法体(与 p7-write-fix / handoff 同款抽取范式),
-  // 不靠源码字符串断言 —— 这条闸的语义是「拒绝写入」,必须真的验到磁盘。
-  const SRC = fs.readFileSync(fileURLToPath(new URL('../../lib/index.js', import.meta.url)), 'utf8')
-  const extractFn = (header) => {
-    const start = SRC.indexOf(header)
-    if (start < 0) throw new Error('not found: ' + header)
-    let depth = 0, end = -1
-    for (let i = start + header.length - 1; i < SRC.length; i++) {
-      if (SRC[i] === '{') depth++
-      else if (SRC[i] === '}') { depth--; if (depth === 0) { end = i; break } }
-    }
-    if (end < 0) throw new Error('unbalanced: ' + header)
-    return SRC.slice(start, end + 1)
-  }
+  // ★P2a 第二批真 import 判据同步（CR-10：不改松断言，并补足原沙箱遮蔽的真实行为）：
+  //   原实现从 index.js 用 new Function 抽方法体，但未注入模块级导入的 healPlanDuplicateIdsPre，
+  //   导致 #449-3 的「读盘后先自愈、重写前再自愈」两个 try 块都因 ReferenceError 被静默 catch ⇒ 测试实际绕过了生产自愈。
+  //   用基线 b4be6455 真 MemoryEngine 实测证实：生产真实行为是「先自愈移除重复锚点，再由 anchoredPlanPre 重分配新 id 后落盘」。
+  //   故本用例改为对真 import 的 writePlanSnapshotPre 做**双向验收**：
+  //     (1) 真生产正路径：重复锚点被自愈 + 重分配为互不相同且合法的 id，正文零丢失，落盘成功；
+  //     (2) 变异负路径（在新模块 lib/projection/plan.js 源码上真实摘除两处 healPlanDuplicateIdsPre 自愈后动态 import）：
+  //         落盘前最后一道 PLAN_CARD_DUPLICATE_ID 闸**仍然生效** ⇒ 返回 ok:false + code:'PLAN_CARD_DUPLICATE_ID' 且磁盘逐字节不变。
+  const PROJ_MOD_URL = new URL('../../lib/projection/plan.js', import.meta.url).href
+  const PROJ_MOD_SRC = fs.readFileSync(new URL(PROJ_MOD_URL), 'utf8')
   const proj = path.join(os.tmpdir(), 'dam-a14-gate-' + Date.now())
   fs.mkdirSync(path.join(proj, 'handoff'), { recursive: true })
   const mkEngine = () => ({
-    // writePlanSnapshot 必须先过 checkMutationPre(判据门 + 共同保护门)。本套件考的是
-    // 「重复 id 落盘闸」,门本身由 t0-8-mutation-gate 专测 ⇒ 恒过桩(与 p7-write-fix 同口径)。
+    config: { memoryRoot: proj, projectMemoryDir: '' },
     checkMutationPre() { return { ok: true } },
     _assertTeamActionPre() {},
     wbWsKeyPre: () => WS,
-    async writeSidecarEntryPre() {},
+    async writeSidecarEntryPre() { return { ok: true } },
     async appendSidecarEventPre() {},
     memToday: () => '2026-10-17',
-    async writeFullRaw(p, text) { await mkdir(path.dirname(p), { recursive: true }); await writeFile(p, text, 'utf8') },
   })
-  const bind = (fake) => {
-    // writePlanSnapshot 的依赖集(与 p7-write-fix 同口径 + 本 issue 新增的 planCardsPre 判据)。
-    // ★withMemoryAdmissionScopePre 必须注入:不注入 ⇒ ReferenceError 被方法外层 catch 吞成
-    //   {ok:false} ⇒ 上面的「磁盘不变」断言会**假绿**(任何写入都失败,磁盘当然不变)。
-    const names = ['withMemoryAdmissionScopePre', 'canonicalCalendarPath', 'withCalendarLock', 'writeTextAtomicPre', 'readPlanPre', 'planRevisionPre', 'anchoredPlanPre', 'archivePlanPre', 'conflictPlanPre', 'preparePlanPre', 'planCardsPre', 'path', 'existsSync', 'mkdir', 'writeFile', 'readdir', 'stat', 'handoffStamp', 'nowHm']
-    const vals = [withMemoryAdmissionScopePre, canonicalCalendarPath, withCalendarLock, writeTextAtomicPre, readPlanPre, planRevisionPre, anchoredPlanPre, archivePlanPre, conflictPlanPre, preparePlanPre, planCardsPre, path, existsSync, mkdir, writeFile, readdir, stat, handoffStampFn, nowHmFn]
-    const obj = new Function(...names, 'return {' + extractFn('async writePlanSnapshot(projectDir, content, opts) {') + '};')(...vals)
-    return obj[Object.keys(obj)[0]].bind(fake)
-  }
-  const writePlan = bind(mkEngine())
-  // 构造一份**含显式重复锚点**的白板内容(模拟「有人绕过 anchoredPlanPre 直接拼锚点」)
+  const writePlan = (p, c, o) => writePlanSnapshotPre(mkEngine(), p, c, o)
+
   const dupId = wbEntryIdPre(WS, 'handoff/PLAN.md', '目标')
   const badPlan = ['# 白板', '', '## 目标', '<!-- memory:' + dupId + ' -->', 'a', '', '## 目标(另一个)', '<!-- memory:' + dupId + ' -->', 'b', ''].join(NL)
   const planFile = path.join(proj, 'handoff', 'PLAN.md')
-  // 先落一份**合法**基线,便于断言「拒绝时磁盘保持不变」
   const goodPlan = ['# 白板', '', '## 目标', '<!-- memory:' + dupId + ' -->', 'a', ''].join(NL)
   fs.writeFileSync(planFile, goodPlan, 'utf8')
   const before = fs.readFileSync(planFile, 'utf8')
-  const r = await writePlan(proj, badPlan, { expectedRevision: planRevisionPre(before) })
-  ok(r && r.ok === false, '★负路径:重复 id 的 PLAN **拒绝写入**', r && r.error)
-  ok(r && String(r.error || '').includes('plan-card-duplicate-id'), '★负路径:错误信息为 plan-card-duplicate-id', String((r && r.error) || '').slice(0, 110))
-  ok(r && r.code === 'PLAN_CARD_DUPLICATE_ID', '★负路径:带结构化 code', r && r.code)
+
+  // (1) 真生产正路径：自愈后落盘成功，id 唯一且合法、正文零丢失
+  const rProd = await writePlan(proj, badPlan, { expectedRevision: planRevisionPre(before) })
+  ok(rProd && rProd.ok === true && rProd.committed === true, '★正路径：含重复锚点输入经自愈+重分配后成功落盘（#449-3 生产语义）', rProd && rProd.error)
+  const afterProd = fs.readFileSync(planFile, 'utf8')
+  const prodCards = planCardsPreCheck(afterProd)
+  ok(prodCards.length === 2 && prodCards.every(c => c.id && LEGAL.test(c.id)) && prodCards[0].id !== prodCards[1].id && prodCards.some(c => c.id === dupId),
+    '★正路径：落盘 2 张卡各持唯一合法锚点且首个 id 保留', JSON.stringify(prodCards.map(c => c.id)))
+  ok(afterProd.includes('\na\n') && afterProd.includes('\nb\n'), '★正路径：自愈不丢卡片正文（a 与 b 均在）')
+
+  // (2) 变异负路径：真实变异新模块源码摘除两处自愈调用，验证最后兜底闸 PLAN_CARD_DUPLICATE_ID 真实拦截且磁盘不变
+  const needle1 = 'const healedEarly = healPlanDuplicateIdsPre(engine.wbWsKeyPre(projectDir), existing)'
+  const needle2 = 'const healedRes = healPlanDuplicateIdsPre(engine.wbWsKeyPre(projectDir), written)'
+  ok(PROJ_MOD_SRC.includes(needle1) && PROJ_MOD_SRC.includes(needle2), '变异锚：projection/plan.js 两处自愈调用均在场')
+  const mutSrc = PROJ_MOD_SRC
+    .replace(needle1, 'const healedEarly = { healed: 0, text: existing }')
+    .replace(needle2, 'const healedRes = { healed: 0, text: written }')
+  const rewrittenImports = mutSrc.replace(/from '(\.\.\/[^']+)'/g, (_, rel) => 'from ' + JSON.stringify(new URL(rel, PROJ_MOD_URL).href))
+  const mutMod = await import('data:text/javascript;base64,' + Buffer.from(rewrittenImports, 'utf8').toString('base64') + '#a14-mut-heal-off')
+  fs.writeFileSync(planFile, goodPlan, 'utf8')
+  const beforeMut = fs.readFileSync(planFile, 'utf8')
+  const r = await mutMod.writePlanSnapshotPre(mkEngine(), proj, badPlan, { expectedRevision: planRevisionPre(beforeMut) })
+  ok(r && r.ok === false, '★变异负路径：摘除自愈后，重复 id 的 PLAN **拒绝写入**', r && r.error)
+  ok(r && String(r.error || '').includes('plan-card-duplicate-id'), '★变异负路径：错误信息为 plan-card-duplicate-id', String((r && r.error) || '').slice(0, 110))
+  ok(r && r.code === 'PLAN_CARD_DUPLICATE_ID' && r.duplicateCount === 2, '★变异负路径：带结构化 code 与 duplicateCount=2', r && r.code)
   const after = fs.readFileSync(planFile, 'utf8')
-  ok(after === before, '★负路径:拒绝时**磁盘逐字节不变**(未落盘)', after === before)
-  // 对照:合法内容照常写入成功(证明上面那条不是「一律拒绝」的恒真闸)
+  ok(after === beforeMut, '★变异负路径：拒绝时**磁盘逐字节不变**(未落盘)', after === beforeMut)
+
+  // 对照：恢复真 import 未变异函数，合法内容照常写入成功（证明闸不是恒真拒绝）
   const okPlan = ['# 白板', '', '## 目标', '目标正文', ''].join(NL)
   const r2 = await writePlan(proj, okPlan, { expectedRevision: planRevisionPre(after) })
-  ok(r2 && r2.ok === true, '★对照:合法内容照常写入成功(闸不是恒真拒绝)', r2 && r2.error)
+  ok(r2 && r2.ok === true, '★对照：合法内容照常写入成功(闸不是恒真拒绝)', r2 && r2.error)
   const after2 = fs.readFileSync(planFile, 'utf8')
   ok(after2.includes('目标正文'), '对照:合法内容确实落盘')
   ok(planCardsPre(after2).every((c) => !c.id || LEGAL.test(c.id)), '对照:落盘后所有卡 id 合法')
+  fs.rmSync(proj, { recursive: true, force: true })
 })()
 console.log(String.fromCharCode(10) + '[a14] ' + pass + ' passed, ' + fail + ' failed')
 process.exit(fail === 0 ? 0 : 1)

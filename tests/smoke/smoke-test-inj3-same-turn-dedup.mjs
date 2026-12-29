@@ -12,7 +12,7 @@ const eq = (got, want, name) => ok(got === want, name + ' got=' + JSON.stringify
 const human = () => message('user'), notice = () => message('agent-message')
 const host = await startDeliveryHost()
 try {
-  const session = () => host.session({ runTierInjectEnabled: true, snapshotMinGapRounds: 5, slimEveryRounds: 3 })
+  const session = () => host.session({ runTierInjectEnabled: true, fullGapFullEnabled: true, snapshotMinGapRounds: 5, slimEveryRounds: 3 })
   const run = (s, batch, newTurn = false) => s.request(batch, { newTurn, repeat: true })
   const kinds = rows => rows.map(r => r.kind).join(',')
 

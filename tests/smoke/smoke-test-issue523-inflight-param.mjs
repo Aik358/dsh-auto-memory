@@ -170,15 +170,21 @@ console.log('[MUT-523] 将认领判据改成无条件启动，必须出现双派
 // ══════════════════════════════════════════════════════════════════
 {
   const orig = fsm.readFileSync(ENGINE_PATH, 'utf8');
+  const SB_PATH = path.join(ROOT, 'lib', 'upgrade', 'state-and-baseline.js');
+  const origSb = fsm.readFileSync(SB_PATH, 'utf8');
   const fixedAnchor = 'const recovery = inspectUpgradeJobOwner(previous, this._upgradeEpoch, this._inflightUpgradeJobs)';
-  const n = orig.split(fixedAnchor).length - 1;
+  const n = origSb.split(fixedAnchor).length - 1;
   ok(n === 1, 'MUT-523a 修复锚串在源码中恰命中 1 次', 'scope=' + n);
   if (n !== 1) {
     skipped('MUT-523b', '锚串未唯一命中，拒绝施加变异');
   } else {
-    const mutSrc = orig.replace(fixedAnchor, "const recovery = { action: 'start' }");
+    const mutSb = origSb.replace(fixedAnchor, 'const recovery = { action: ' + String.fromCharCode(39) + 'start' + String.fromCharCode(39) + ' }');
+    const sbMutFile = path.join(HOME, 'state-baseline-mut523.mjs');
+    const sbRewritten = mutSb.replace(/from '(\.\.\/[^']+)'/g, (_, rel) => 'from ' + JSON.stringify(new URL(rel, pathToFileURL(SB_PATH)).href));
+    fsm.writeFileSync(sbMutFile, sbRewritten);
     const mutFile = path.join(HOME, 'engine-mut523.mjs');
-    const mutRewritten = mutSrc
+    const mutRewritten = orig
+      .split('./upgrade/state-and-baseline.js').join(pathToFileURL(sbMutFile).href)
       .replace(/from '(\.\/[^']+)'/g, (_, rel) => 'from ' + JSON.stringify(new URL(rel, indexUrl).href))
       .replace(/import\('(\.\/[^']+)'\)/g, (_, rel) => 'import(' + JSON.stringify(new URL(rel, indexUrl).href) + ')');
     fsm.writeFileSync(mutFile, mutRewritten + '\nexport { MemoryEngine };');
@@ -198,7 +204,6 @@ console.log('[MUT-523] 将认领判据改成无条件启动，必须出现双派
     const m2 = await eng.startUpgradeJobPre(agent, { scope: 'all' });
     ok(!(m2 && m2.reused === true), '★★MUT-523b 变异体（参数名不一致）第二次 **reused 不为 true** ⇒ 缺陷可复现', 'reused=' + (m2 && m2.reused) + ' jobId=' + (m2 && m2.jobId) + ' 原jobId=' + (m1 && m1.jobId));
     ok(!(m2 && m2.jobId === m1.jobId), '★★MUT-523c 变异体第二次返回**不同 jobId**（把在跑任务当孤儿重启了）', 'm1=' + (m1 && m1.jobId) + ' m2=' + (m2 && m2.jobId));
-    // 第二次启动后的 Promise 链要跑几拍才进 runSubagent ⇒ 必须等，否则会误判成「没双跑」
     for (let i = 0; i < 30 && runLog.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
     ok(runLog.length >= 2, '★★MUT-523d2 变异体起了**第二个**子代理（原任务仍在跑 ⇒ 双跑）', 'runSubagentCalls=' + runLog.length);
     releaseMut();

@@ -288,6 +288,7 @@ function makeWaterFake(opts, ledgerCalls) {
   fake._rt = rt
   return fake
 }
+import { checkWaterLevelPre } from '../../lib/continuation/water.js'
 const waterDeps = { parseModelWindowsPre, pickWindowPre }
 const fakeHome = path.join(tmpRoot, 'home')
 mkdirSync(fakeHome, { recursive: true })
@@ -297,20 +298,22 @@ const wlBind = (fake) => {
   const reflectionDigestFn = new Function('truncateHead', grab('reflectionDigest') + '\nreturn reflectionDigest;')(truncateHeadFn)
   fake.resolveWaterWindow = bindMethod("async resolveWaterWindow(providerOverride = '', modelOverride = '') {", fake, Object.assign({ dshHome: () => fakeHome }, waterDeps))
   const sessionEventsOfFn = new Function('return ' + grab('sessionEventsOf'))()
-  return bindMethod('async checkWaterLevel(agent) {', fake, {
+  // P2a 第二批：checkWaterLevel 实体外置至 lib/continuation/water.js（ES 模块静态 import 底层符号 + deps 传入入口私有助手）。
+  //   原「strictInjection 防漏注入」守卫升级为模块级自由变量扫描：deps 键与 water.js 模块作用域声明必须覆盖函数体内全部自由引用。
+  const waterModSrc = readFileSync(new URL('../../lib/continuation/water.js', import.meta.url), 'utf8')
+  const waterFnBody = waterModSrc.slice(waterModSrc.indexOf('export async function checkWaterLevelPre('))
+  const moduleDeclNames = []
+  for (const m of waterModSrc.slice(0, waterModSrc.indexOf('export async function checkWaterLevelPre(')).matchAll(/(?:import\s*\{([\s\S]*?)\}|const\s+([A-Za-z_$][\w$]*))/g)) {
+    if (m[1]) for (const part of m[1].split(',')) { const t = part.trim().split(/\s+as\s+/).pop().trim(); if (t) moduleDeclNames.push(t) }
+    if (m[2]) moduleDeclNames.push(m[2])
+  }
+  const depsObj = {
     extractSessionMessages: (a) => a.messages, diag: () => {}, reflectionDigest: reflectionDigestFn,
     truncateHead: truncateHeadFn, sessionEventsOf: sessionEventsOfFn,
-    findOfficialContextWindowPre, findSessionModelPre, scanPressureSignalsPre, reusableWindowCachePre, sessionModelSigPre,
-    // ★issue #451：checkWaterLevel 新增两个引用符号（代理压缩兜底）。本套件 strictInjection=true，
-    //   漏注入会 throw（而非静默 ReferenceError）。这里注入真实实现：本机没有该插件 ⇒ 探测恒"absent"、
-    //   兜底恒不生效 ⇒ 本套件所验证的「白板关仍测量」语义与修复前逐字节一致。
-    detectProxyCompactionPre, resolveProxyUsagePre,
-    // ★v4 批次 E-4（2026-10-24）：水位检查点改写入事件（event-first）后新增两个引用符号。
-    //   strictInjection 守卫立刻抓到了漏注入 —— 这正是它存在的意义（漏了会被 catch 静默吞掉，
-    //   表现为「白板关不测量」这种看不出真因的假红）。注入真实实现而非桩：事件库缺失时 fail-soft，
-    //   与修复前语义逐字节一致。
-    V4_EVENT_STORE_FILENAME, pickCarryEventPre, WATER_LEVEL_ADVISORY_BAND_PERCENT,
-  }, { strictInjection: true })
+  };
+  const missingSyms = missingInjectedSymbolsPre(waterFnBody, [...Object.keys(depsObj), ...moduleDeclNames]);
+  if (missingSyms.length) throw new Error('[switch-decouple] checkWaterLevelPre (lib/continuation/water.js) 缺少模块级依赖或 deps 声明: ' + missingSyms.join(', '));
+  return (agent) => checkWaterLevelPre.call(fake, agent, depsObj)
 }
 // 会话事件里带真实模型(request/header)→ 白板关时这个「模型已知」也必须有地方落下去
 const agentModelKnown = {
@@ -335,7 +338,7 @@ const agentModelKnown = {
   //    与接续开关无关 ⇒ 必须显式把 autoContinueEnabled 打开，否则链判定为假、不写账本，
   //    这条对照就测不到它想测的东西（本条报红即"新语义生效"而非回归）。
   const ledgerOn = []
-  const fOn = makeWaterFake({ handoffEnabled: true, autoContinueEnabled: true }, ledgerOn)
+  const fOn = makeWaterFake({ handoffEnabled: true, autoContinueEnabled: true, waterLevelAutoHandoff: true, projectionMode: 'legacy_files' }, ledgerOn)
   const wlOn = wlBind(fOn)
   await wlOn(agentModelKnown)
   ok(ledgerOn.length === 1 && String(ledgerOn[0]).includes('系统自动快照'), '对照:白板开时同一 fixture 照写骨架账本(证明上面那条不是空断言)')
@@ -470,7 +473,7 @@ console.log('[switch-decouple] D6 ★接续开关 × 水位账本：产物从属
   // 根因：`autoContinueEnabled` 只管接续资格与 GUI 卡片；写入分支只判 handoffEnabled / waterLevelAutoHandoff。
   // 语义：waterLevelAutoHandoff 的唯一目的是**给自动接续准备材料** ⇒ 接续关了，没人来接，账本纯垃圾。
   // 修法（方案 1，用户裁定）：三处（置位 / 写入 / 注入索取）统一走 `handoffChainEnabledPre()`。
-  const idx = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
+  const idx = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../lib/continuation/water.js', import.meta.url), 'utf8')
   ok(/handoffChainEnabledPre\(\) \{/.test(idx), '引擎侧提供统一判定 handoffChainEnabledPre()')
   ok(/return this\.config\.autoContinueEnabled !== false && this\.config\.handoffEnabled !== false/.test(idx),
     '★判定 = autoContinueEnabled 且 handoffEnabled（两者都必须开）')

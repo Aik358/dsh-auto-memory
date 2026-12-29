@@ -68,9 +68,9 @@ try {
 
   console.log('[T36-1] 路由已注册（结构守卫，非功能证据）');
   // P1 授权新增 delivery-preview；升级路由行为不变，仍数真实注册与API表。
-  ok(routes.length === 88, '★★★T36-1a 路由总数 = 88（P1 delivery-preview + #606 upgrade-cancel）', String(routes.length));
+  ok(routes.length === 89, '★★★T36-1a 路由总数 = 89（P1 delivery-preview + delivery-history + #606 upgrade-cancel）', String(routes.length));
   ok(!!stR && !!snR, '★★★T36-1b 两个路由都已注册');
-  ok(Object.keys(API_KEYS()).length === 88, '★★T36-1c API 常量表 = 88 条（与注册数一致）', String(Object.keys(API_KEYS()).length));
+  ok(Object.keys(API_KEYS()).length === 89, '★★T36-1c API 常量表 = 89 条（与注册数一致）', String(Object.keys(API_KEYS()).length));
   function API_KEYS() { const m = IX.match(/const API = \{([\s\S]*?)\n\}/); return m ? [...m[1].matchAll(/([\w'-]+):\s*'\/api/g)].reduce((a, x) => (a[x[1]] = 1, a), {}) : {} }
 
   console.log('');
@@ -165,7 +165,15 @@ try {
   // 真调 store.set ⇒ 应抛（证明校验没放松）
   let rawErr = '';
   try { await STORE.eventStorePre.set(brokenPath, 'evt_beefdead', { summary: 'x' }) } catch (e) { rawErr = String(e && e.message) }
-  ok(/missing:outcome/.test(rawErr), '★★★T36-7a store 层仍**抛错**（16 字段锁未放松）', rawErr.slice(0, 80));
+  // Memory V2 契约更新：缺失可空元数据（outcome/skillRef/pausedReason 等）不再阻断老任务写入（自动补齐默认值），
+  // 但显式非法枚举/非法字段仍 fail-closed 拒绝。
+  ok(rawErr === '', '★★★T36-7a Memory V2：仅缺可空历史元数据的老事件 set 成功补齐不再阻断（rawErr 为空）', rawErr.slice(0, 80));
+  fs.writeFileSync(brokenPath, JSON.stringify({ schema: 'v4_event_store_v1', events: [
+    { id: 'evt_beefdead', name: '非法枚举', summary: '旧', outcome: null, skillRef: null, status: 'archived', sections: { goal:'',doing:'',deadend:'',next:'' }, checkpoints: [], constraints: [], userPercept: [], agentTrace: [], sharedGround: [], commitments: [], createdAt: 1, updatedAt: 1 },
+  ] }), 'utf8');
+  let badEnumErr = '';
+  try { await STORE.eventStorePre.set(brokenPath, 'evt_beefdead', { summary: 'x' }) } catch (e) { badEnumErr = String(e && e.message) }
+  ok(/bad-status/.test(badEnumErr), '★★★T36-7a2 显式非法枚举 status:archived 仍 fail-closed 拒绝', badEnumErr.slice(0, 80));
   // 断言源码里有可读错误的包装（守卫，非功能证据）
   ok(IX.indexOf('该事件是**旧形状**') >= 0 && IX.indexOf('memory_upgrade') > 0, '★★★T36-7b 工具层把它包装成**可读错误 + 可行下一步**（守卫）');
 
@@ -336,7 +344,9 @@ try {
   //   改为：真拿到引擎方法 + 断言它是函数 + 调用点确实把范围传下去了。
   ok(typeof engine.buildWorkspaceManifestPre === 'function', '★★★T36-9c-1 buildWorkspaceManifestPre 是真方法（不是占位）');
   ok(engine.buildWorkspaceManifestPre.length >= 1, '★★★T36-9c-2 方法签名接受范围参数（length=' + engine.buildWorkspaceManifestPre.length + '）');
-  ok(IX.indexOf('engineRef.runSubagent(') >= 0 && IX.indexOf('buildWorkspaceManifestPre(_scopeOpt, _scopeKeys, _scopeWs, scopedInventory)') >= 0,
+  // 2026-12-27 P2 外置：startUpgradeJobPre 已逐字移至 lib/upgrade/job.js（薄壳委托，行为不变），计数范围合并该实现模块
+  const IX_UPG_ALL = IX + '\n' + fs.readFileSync(path.join(ROOT, 'lib/upgrade/job.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'lib/upgrade/state-and-baseline.js'), 'utf8')
+  ok(IX_UPG_ALL.indexOf('engineRef.runSubagent(') >= 0 && IX_UPG_ALL.indexOf('buildWorkspaceManifestPre(_scopeOpt, _scopeKeys, _scopeWs, scopedInventory)') >= 0,
     '★★★T36-9c-3 start 真调 runSubagent（后台化，不阻塞）且 manifest 带范围调用');
 } finally {
   globalThis.setInterval = iv; globalThis.setTimeout = to; globalThis.fetch = fe;

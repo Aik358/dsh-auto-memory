@@ -24,7 +24,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const IX = fs.readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+const IX = (fs.readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'lib', 'upgrade', 'job.js'), 'utf8').replace(/export async function ([A-Za-z0-9_$]+)ExternalPre/g, 'async function $1').replace(/export function ([A-Za-z0-9_$]+)ExternalPre/g, 'function $1'))
 const { apply, MemoryEngine } = await import(pathToFileURL(path.join(ROOT, 'tests', 'lib', 'state-engine.mjs')).href)
 
 let pass = 0, fail = 0
@@ -51,14 +51,14 @@ console.log('[U6-1] 结构守卫');
   //   ⇒ 判据改为：①工具 start 分支内**不得有 await runSubagent**（不阻塞，仍就在工具段内判）；
   //              ②后台链**在引擎方法内**以 Promise.resolve().then 链起跑并最终调 runSubagent。
   const startRegion = IX.slice(startIdx, startIdx + 4000);
-  const engineStart = IX.indexOf('async startUpgradeJobPre(');
+  const engineStart = IX.indexOf('async function startUpgradeJobPre(');
   // ★2026-11-08 判据修正（C 类，非放宽）：窗口由**写死的 9000** 改为**方法体真实边界**。
   //   根因（可复算）：startUpgradeJobPre 的方法体已长到 20,058 字符（#520/#557/#558/#554 累计），
   //   而 `runSubagent(` 落在偏移 10,131 ⇒ 9000 窗口**够不到后台链**，判据必然红。
   //   旧写法锁的是「方法体不超过 9000 字符」这个**从未被声明的隐含假设**，那是旧决策；
   //   不变量是「该方法体内存在 Promise.resolve().then 链且链上最终调 runSubagent」。
   //   ⇒ 用下一个方法定义（finishUpgradeJobPre）作为右边界，窗口随方法体自适应，不再随代码增长失配。
-  const engineEnd = engineStart >= 0 ? IX.indexOf('async finishUpgradeJobPre(', engineStart) : -1
+  const engineEnd = engineStart >= 0 ? IX.indexOf('async function finishUpgradeJobPre(', engineStart) : -1
   const region = (engineStart >= 0 && engineEnd > engineStart) ? IX.slice(engineStart, engineEnd) : (engineStart >= 0 ? IX.slice(engineStart, engineStart + 9000) : '');
   ok(startIdx >= 0 && !/await\s+engineRef\.runSubagent|await\s+this\.runSubagent/.test(startRegion), '★★★U6-1f start 分支内**无 await runSubagent**（不阻塞）');
   // ★2026-11-05（FAKE-GREEN-AUDIT）· 判据修正（C 类）：后台链形态已演进。

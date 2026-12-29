@@ -180,10 +180,16 @@ try {
   // ★2026-11-05（FAKE-GREEN-AUDIT）· #543 新语义的正路径：未传 eventId 时必须**回执归属决策**。
   //   用一条**与其他用例不同**的内容（避免复读防护拦截）。
   {
-    const rAuto = String(await ml.execute({ note: 'T33-8 归属回执专用 内容 qwerty-own-777', kind: 'fact' }, { agent }))
-    ok(/归属:\s*未传 eventId/.test(rAuto),
-      '★★★T33-8e 不传 eventId 时**必须回执归属决策**（#543：自动新建/挂载二选一并告知）',
-      (rAuto.split('\n').find((l) => l.indexOf('归属') >= 0) || '(无归属行)').slice(0, 80))
+    // Memory V2 契约更新：默认 fallbackMode=inbox 下未传 eventId 不再自动建/挂事件，而是写入未归属收件箱并回执 recordId；
+    // legacy 档下保留 #543 归属决策回执。
+    const rAutoInbox = String(await ml.execute({ note: 'T33-8 归属回执专用 内容 qwerty-own-777', kind: 'fact' }, { agent }))
+    ok(/inbox|收件箱/.test(rAutoInbox) && /rec_/.test(rAutoInbox),
+      '★★★T33-8e Memory V2：默认 inbox 档不传 eventId 写入收件箱并回执 recordId（不自动建壳）', rAutoInbox.slice(0, 90))
+    engine.config.memoryWriteFallbackMode = 'legacy'
+    const rAutoLegacy = String(await ml.execute({ note: 'T33-8 旧档归属回执 内容 legacy-qwerty-999', kind: 'fact' }, { agent }))
+    ok(/归属|新建|挂载|自动归属/.test(rAutoLegacy),
+      '★★★T33-8e2 legacy 档不传 eventId 仍回执归属决策', rAutoLegacy.slice(0, 90))
+    engine.config.memoryWriteFallbackMode = 'inbox'
   }
 
   console.log('');

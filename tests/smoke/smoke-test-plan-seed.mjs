@@ -2,6 +2,7 @@
 import { withMemoryAdmissionScopePre } from '../../lib/memory-mutation-transaction.js'
 import { withCalendarLock, canonicalCalendarPath } from '../../lib/calendar-lock.js'
 import { writeTextAtomicPre } from '../../lib/config-io.js'
+import { writePlanSnapshotPre } from '../../lib/projection/plan.js'
 import { readPlanPre, planRevisionPre, anchoredPlanPre, archivePlanPre, conflictPlanPre, preparePlanPre } from '../../lib/plan-store.js'
 /**
  * smoke-test-plan-seed-pre.mjs —— 白板「自动首建 + 自动维护」守卫（2026-09-22 用户拍板）
@@ -120,7 +121,7 @@ function makeFake(over) {
   Object.assign(f, over || {})
   // 沙箱里 `this.xxx` 必须自己挂上：真引擎上这两个是类方法，抽取式沙箱没有原型链。
   f.skeletonPlanTextPre = bindMethod('skeletonPlanTextPre() {', f)
-  f.writePlanSnapshot = bindMethod('async writePlanSnapshot(projectDir, content, opts) {', f, { path })
+  f.writePlanSnapshot = (projectDir, content, opts) => writePlanSnapshotPre(f, projectDir, content, opts)
   if (over && over.writePlanSnapshot) f.writePlanSnapshot = over.writePlanSnapshot
   return f
 }

@@ -168,8 +168,8 @@ ok(runLedger("human_full").has.length !== runLedger("human_slim").has.length, "�
   try { await mod.apply(ctx); applied = true } catch (e) { err = String((e && e.message) || e) }
   ok(applied, "★★[⑦] 真实 apply(ctx) 无异常", err ? err.slice(0, 120) : "OK");
   // P1 新增唯一 preview 路由；工具与导出保持原数。
-  ok(tools.length === 22 && routes.length === 88, "★★[⑦/P1] tools=22 / routes=88（delivery-preview + #606 upgrade-cancel）", tools.length + "/" + routes.length);
-  ok(Object.keys(mod).filter((k) => k !== "default").length === 41, "★★[⑦] 导出仍 41");
+  ok(tools.length === 22 && routes.length === 89, "★★[⑦/P1] tools=22 / routes=89（delivery-preview + delivery-history + #606 upgrade-cancel）", tools.length + "/" + routes.length);
+  ok(Object.keys(mod).filter((k) => k !== "default").length === 43, "★★[⑦] 导出 43（delivery-history 系列新增 2 个）");
 }
 
 console.log("\n── B3-BD-AD1 验收：" + pass + " PASS / " + fail + " FAIL ──");

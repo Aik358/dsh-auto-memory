@@ -28,7 +28,8 @@ import vm from 'node:vm'
 import { createHash } from 'node:crypto'
 
 const ROOT = path.resolve(new URL('.', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), '..', '..')
-const IX = fs.readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+const JOB_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'upgrade', 'job.js'), 'utf8')
+const IX = fs.readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8') + '\n' + JOB_SRC.replace(/export (?:async )?function /g, (m) => m.includes('async') ? 'async function ' : 'function ')
 const CX = fs.readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8')
 // ★本套件所有锚点都在 LF 域里写 ⇒ 必须先归一化再切（源码是 CRLF，混用会「静默不命中」= 假绿/假红）
 const IXN = IX.split('\r\n').join('\n')
@@ -173,8 +174,8 @@ console.log('\n== C. 路由/透传结构判据（守卫，非功能证据）==')
   }
   ok(segMU.indexOf('bad-scope') >= 0, 'C-7 /memory-upgrade 也有 scope 白名单 400')
 
-  const iSJ = IX.indexOf('async startUpgradeJobPre(agent, opts) {')
-  const segSJ = IX.slice(iSJ, iSJ + 6000)
+  const iSJ = JOB_SRC.indexOf('startUpgradeJobPreExternalPre(agent, opts) {')
+  const segSJ = JOB_SRC.slice(iSJ, iSJ + 6000)
   ok(/opts && opts\.ws/.test(segSJ), '★C-8 startUpgradeJobPre 优先读 opts.ws（不是只认 resolvePaths(agent)）')
   const iPrior = segSJ.indexOf("opts.ws) || '').trim()")
   const iFallback = segSJ.indexOf('await this.resolvePaths(agent)')

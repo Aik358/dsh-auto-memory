@@ -174,7 +174,7 @@ def _vec_file(ws_ref, scope):
 class SemanticWorker(base.Worker):
     def __init__(self, expect_epoch, dsh_home, embedding_config):
         super().__init__(expect_epoch, dsh_home)
-        self.embedding_config = embedding_config or {}
+        self.embedding_config = _with_model_revision_fingerprint(embedding_config or {})
         # ★#458：把**启动快照**原样留一份。reload_hot_config 用它做漂移比对，
         #   避免「每次保存都把未变的键也当成变了」。
         self._startup_embedding_config = json.loads(base.dumps(self.embedding_config))
@@ -266,8 +266,7 @@ class SemanticWorker(base.Worker):
                 'memoryIndexVersion': payload.get('memoryIndexVersion'),
                 'chunks': payload.get('chunks') or [],
                 'vectors': payload.get('vectors') or [],
-                'stale': (not usable) or
-                         payload.get('memoryIndexVersion') != self.derived.get(key, {}).get('memoryIndexVersion'),
+                'stale': (not usable),
             }
             if self.vectors[key]['stale']:
                 base.diag('vectors stale for %s (identity=%s version=%s)'
@@ -390,8 +389,10 @@ class SemanticWorker(base.Worker):
         _load_vectors_from_disk 已把 entry 标 stale，这里再兜一道。
         """
         entry = self.vectors.get((ws_ref, scope))
-        if not entry or entry.get('stale'):
+        if not entry:
             return {}
+        # chunkId embeds recordDigest; reuse across miv changes is safe as long as identity matches
+        # (cross-restart _load_vectors_from_disk marks miv-only mismatch stale, which must not kill reuse).
         if self.embedder is None:
             return {}
         try:
@@ -700,11 +701,14 @@ class SemanticWorker(base.Worker):
         tool_failures = sum(
             1 for s in window if isinstance(s, dict) and
             (s.get('errorName') or s.get('errorCode') or s.get('toolOk') is False))
-        recency = 0.0
+        # P0: 缺失/非法 occurredAt 取中性 0.5（无候选仍 0.0），排除 bool/NaN/inf/异常未来时间
+        import time as _t
+        import math as _t_math
+        recency = 0.5 if candidates else 0.0
         occurred = (candidates[0] or {}).get('occurredAt') if candidates else None
-        if isinstance(occurred, (int, float)) and occurred > 0:
-            import time as _t
-            age_days = max(0.0, (_t.time() * 1000 - occurred) / 86400000.0)
+        now_ms = _t.time() * 1000
+        if (type(occurred) in (int, float) and occurred > 0 and occurred <= now_ms and _t_math.isfinite(occurred)):
+            age_days = max(0.0, (now_ms - occurred) / 86400000.0)
             recency = 1.0 / (1.0 + age_days / 30.0)
         return {
             'denseTop': round(float(top), 6),
@@ -1018,8 +1022,16 @@ class SemanticWorker(base.Worker):
         #   而不是「构建失败」:纯协议工作者(无 embedding)的 index ready 与向量能力无关,
         #   既有 m71/m73/m78 语义依赖这一点。真正要暴露的是「有 embedder 且构建抛异常」。
         vectors = {}
+        ack_pl = frames[-1].get('payload') if (frames and isinstance(frames[-1], dict)) else {}
+        ck_ws = str(ack_pl.get('workspaceRef') or '') if isinstance(ack_pl, dict) else ''
+        ck_scope = str(ack_pl.get('scope') or '') if isinstance(ack_pl, dict) else ''
+        committed_key = (ck_ws, ck_scope) if (ck_ws and ck_scope in ('Workspace', 'User')) else None
         if accepted and self.embedder is not None:
-            for key in list(self.derived.keys()):
+            # Only build vectors for the scope committed in THIS request (looping over all derived
+            # scopes/workspaces blocked the single-threaded stdin loop and starved context_push/health).
+            for key in ([committed_key] if committed_key else []):
+                if key not in self.derived:
+                    continue
                 if self.vectors.get(key, {}).get('stale', True) or \
                    self.vectors.get(key, {}).get('memoryIndexVersion') != \
                    self.derived[key]['memoryIndexVersion']:
@@ -1194,6 +1206,8 @@ class SemanticWorker(base.Worker):
             # P13:recall_rank 在 base dispatch(worker_v1.handle_frame)白名单外,在此拦截。
             if req.get('type') == 'recall_rank':
                 return self.handle_recall_rank(req)
+            if req.get('type') == 'recall_embed':
+                return self.handle_recall_embed(req)
             return super().handle_frame(req)
         except Exception:
             _sys.stderr.write('[fv2-trace] ' + _tb.format_exc() + '\n')
@@ -1219,6 +1233,138 @@ class SemanticWorker(base.Worker):
             base.diag('recall_rank-failed: ' + str(exc))
         return [self._frame(req, 'recall_rank_result',
                             {'scores': scores, 'miv': miv})]
+
+    def handle_recall_embed(self, req):
+        """只读纯计算嵌入 RPC：复用已加载的 self.embedder，不写盘、不改索引/miv。
+
+        业务校验失败或推理异常一律返回 recall_embed_result（ok=False + errorCode），
+        不回显用户正文；帧类型恒为 recall_embed_result 以匹配 Host expectedType。
+        """
+        import math as _math
+
+        model_id = 'bge-m3-onnx-int8-pre-v1'
+        t0 = time.monotonic()
+
+        def _biz_req_id():
+            p0 = req.get('payload')
+            if isinstance(p0, dict) and p0.get('requestId') is not None:
+                return str(p0.get('requestId'))
+            return str(req.get('requestId', '') or '')
+
+        def _fail(code):
+            return [self._frame(req, 'recall_embed_result', {
+                'ok': False, 'schemaVersion': 1, 'requestId': _biz_req_id(),
+                'errorCode': code, 'errors': [], 'items': [],
+            })]
+
+        try:
+            p = req.get('payload')
+            if not isinstance(p, dict):
+                return _fail('bad-schema')
+            if p.get('schemaVersion') != 1 or isinstance(p.get('schemaVersion'), bool):
+                return _fail('bad-schema')
+            mode = p.get('mode')
+            if mode not in ('passage', 'query'):
+                return _fail('bad-schema')
+            items = p.get('items')
+            if not isinstance(items, list):
+                return _fail('bad-schema')
+            if p.get('modelId') is not None and p.get('modelId') != model_id:
+                return _fail('wrong-model')
+
+            if mode == 'query':
+                if len(items) != 1:
+                    return _fail('batch-too-large' if len(items) > 1 else 'bad-schema')
+            else:
+                if len(items) == 0:
+                    return _fail('bad-schema')
+                if len(items) > 8:
+                    return _fail('batch-too-large')
+
+            tok_limit = 480 if mode == 'passage' else 240
+            tokenizer = getattr(self.embedder, 'tokenizer', None) if self.embedder is not None else None
+            cleaned = []
+            over_items = []
+            for it in items:
+                if not isinstance(it, dict):
+                    return _fail('item-invalid')
+                iid = it.get('itemId')
+                cid = it.get('chunkId')
+                text = it.get('text')
+                if (not isinstance(iid, str) or not iid or len(iid) > 512
+                        or not isinstance(cid, str) or not cid or len(cid) > 512
+                        or not isinstance(text, str) or not text):
+                    return _fail('item-invalid')
+                if len(text) > 1800:
+                    return _fail('item-too-long')
+                try:
+                    if tokenizer is None:
+                        n_tok = len(text)
+                    else:
+                        enc = tokenizer(text, add_special_tokens=False)
+                        ids = enc['input_ids'] if isinstance(enc, dict) else getattr(enc, 'input_ids', None)
+                        n_tok = len(ids)
+                except Exception:
+                    n_tok = len(text)
+                if n_tok > tok_limit:
+                    if mode == 'passage' and len(items) > 1:
+                        over_items.append({'itemId': iid, 'chunkId': cid, 'error': 'item-too-long'})
+                        continue
+                    return _fail('item-too-long')
+                cleaned.append({'itemId': iid, 'chunkId': cid, 'text': text})
+            if not cleaned and over_items:
+                return [self._frame(req, 'recall_embed_result', {
+                    'ok': True, 'schemaVersion': 1, 'requestId': _biz_req_id(),
+                    'provider': model_id, 'modelId': model_id,
+                    'dimension': 1024, 'dtype': 'float32', 'normalization': 'l2',
+                    'mode': mode, 'items': [], 'errors': over_items,
+                    'elapsedMs': max(0, int(round((time.monotonic() - t0) * 1000))),
+                })]
+
+            if self.embedder is None:
+                return _fail('embedder-not-ready')
+
+            texts = [c['text'] for c in cleaned]
+            if mode == 'passage':
+                raw_vecs = self.embedder.encode_texts(texts)
+            else:
+                qv = self.embedder.encode_query(texts[0])
+                if (isinstance(qv, list) and qv and isinstance(qv[0], (int, float))) or (
+                        not isinstance(qv, list) and hasattr(qv, 'ndim') and int(qv.ndim) == 1):
+                    raw_vecs = [qv]
+                else:
+                    raw_vecs = qv
+            if raw_vecs is None or len(raw_vecs) != len(cleaned):
+                return _fail('embed-failed')
+
+            out_items = []
+            for idx, c in enumerate(cleaned):
+                vec = [float(x) for x in raw_vecs[idx]]
+                if len(vec) != 1024 or not all(_math.isfinite(x) for x in vec):
+                    return _fail('embed-failed')
+                norm = _math.sqrt(sum(x * x for x in vec))
+                if not _math.isfinite(norm) or norm <= 0.0:
+                    return _fail('embed-failed')
+                if not (0.98 <= norm <= 1.02):
+                    vec = [x / norm for x in vec]
+                    norm2 = _math.sqrt(sum(x * x for x in vec))
+                    if norm2 > 0.0 and abs(norm2 - 1.0) > 1e-6:
+                        vec = [x / norm2 for x in vec]
+                out_items.append({'itemId': c['itemId'], 'chunkId': c['chunkId'], 'vector': vec})
+
+            elapsed_ms = max(0, int(round((time.monotonic() - t0) * 1000)))
+            return [self._frame(req, 'recall_embed_result', {
+                'ok': True, 'schemaVersion': 1, 'requestId': _biz_req_id(),
+                'provider': model_id, 'modelId': model_id,
+                'dimension': 1024, 'dtype': 'float32', 'normalization': 'l2',
+                'mode': mode, 'items': out_items, 'errors': over_items, 'elapsedMs': elapsed_ms,
+            })]
+        except Exception as exc:  # noqa: BLE001 - 绝不让 worker 主循环崩掉
+            try:
+                base.diag('recall_embed-failed: ' + type(exc).__name__)
+            except Exception:
+                pass
+            return _fail('embed-failed')
 
     def handle_close_session(self, req):
         p = req.get('payload') or {}
@@ -1503,6 +1649,33 @@ class SemanticWorker(base.Worker):
                 'error': str(exc)[:200], 'observationId': obs})
 
 
+def _with_model_revision_fingerprint(cfg):
+    """Stamp modelRevision with a deterministic fingerprint of the ONNX weights file when not explicit.
+
+    Without this, switching modelDir/onnxFile under the same provider (bge-m3-onnx-int8-pre-v1) left
+    modelRevision at the constant 'hash' (GPT audit P1), causing persisted Python vectors and JS C3
+    pools to mix vectors produced by two different models in the same vector space. Same weights file
+    keeps the same fingerprint (size + mtime + path), so restarts still hit cache.
+    """
+    if not isinstance(cfg, dict) or not str(cfg.get('modelDir') or '').strip():
+        return cfg
+    if str(cfg.get('modelRevision') or '').strip() and str(cfg.get('modelRevision')).strip() != 'hash':
+        return cfg
+    try:
+        base = str(cfg.get('modelDir') or '').strip()
+        rel = str(cfg.get('onnxFile') or 'onnx/model_int8.onnx').strip() or 'onnx/model_int8.onnx'
+        full = os.path.join(base, *rel.split('/'))
+        st = os.stat(full)
+        mtime_s = int(st.st_mtime)
+        key = '{}|{}|{}|{}'.format(base.replace(chr(92), '/'), rel, int(st.st_size), mtime_s).lower()
+        digest = hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]
+        out = dict(cfg)
+        out['modelRevision'] = 'fp:' + digest
+        return out
+    except Exception:
+        return cfg
+
+
 def load_embedding_config_from_env(dsh_home=''):
     """M7-8 live path: env var overrides; otherwise fall back to a
     host-provisioned config at <dsh-home>/memory/semantic/embedding-config.json
@@ -1528,7 +1701,7 @@ def load_embedding_config_from_env(dsh_home=''):
     try:
         with open(path, encoding='utf-8') as f:
             cfg = json.load(f)
-        return cfg if isinstance(cfg, dict) else {}
+        return _with_model_revision_fingerprint(cfg) if isinstance(cfg, dict) else {}
     except (OSError, ValueError) as exc:
         base.diag('embedding-config-unreadable: ' + str(exc))
         return {}
@@ -1602,13 +1775,20 @@ def run_loop(worker):
         # recall_rank 只扩展类型白名单（#270）：先把类型代换为白名单内的占位类型，
         # 再走完整的 envelope_shape_ok —— protocolVersion / frameId / requestId /
         # workerEpoch / payload / sentAt 逐项照常校验，不再因为类型在白名单外而整体绕过。
+        # recall_embed 与 recall_rank 同样只做类型白名单代换，其余 envelope 字段照常严格校验；
+        # 校验后恢复 obj 原 type，保证 handle_frame 收到真实类型。
+        obj_real = obj
+        if isinstance(obj_real, dict) and obj_real.get('type') == 'recall_embed':
+            obj = dict(obj_real, type='recall_rank')
         envelope = dict(obj, type='health') if isinstance(obj, dict) and obj.get('type') == 'recall_rank' else obj
         if not base.envelope_shape_ok(envelope):
+            obj = obj_real
             out.write((base.dumps(worker.error_frame(req_for_error,
                                                      'invalid-envelope')) + '\n').encode('utf-8'))
             out.flush()
             worker.counts['errors'] += 1
             continue
+        obj = obj_real
         if worker.expect_epoch and obj['workerEpoch'] != worker.expect_epoch:
             out.write((base.dumps(worker.error_frame(req_for_error,
                                                      'epoch-mismatch')) + '\n').encode('utf-8'))

@@ -7,55 +7,16 @@
 //   · aborted → 不重试（用户主动中断）
 //   · 两次都不成 → 分别落到 partial / 失败原因
 //
-// 手法同 tests/smoke 里既有的做法：用 new Function 把 hostRefreshRitual / refreshRitualPrompt
-// 的函数体从 lib/index.js 抽出来单独执行 —— 不走 apply()，避免注册 interval 与进程级钩子。
-import fs from 'node:fs'
+// P2a（CR-10 真 import 迁移）：hostRefreshRitual / refreshRitualPrompt 已外置到 lib/legacy-compat/ritual.js，
+// 不再从 index.js 抽取函数体，直接真 import 模块并每次 create(deps) 独立实例。
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const libDir = path.resolve(here, '../../lib')
-const src = fs.readFileSync(path.join(libDir, 'index.js'), 'utf8')
 
-function extractBody(source, signature) {
-  const i = source.indexOf(signature)
-  if (i < 0) throw new Error('未找到签名: ' + signature)
-  const b = source.indexOf('{', i)
-  let depth = 0
-  for (let j = b; j < source.length; j++) {
-    const c = source[j]
-    if (c === '{') depth++
-    else if (c === '}') {
-      depth--
-      if (depth === 0) return source.slice(b + 1, j)
-    }
-  }
-  throw new Error('括号未闭合: ' + signature)
-}
-
-const hostBody = extractBody(src, 'async hostRefreshRitual(oldSid) {')
-const promptBody = extractBody(src, 'refreshRitualPrompt(retryHint) {')
-
-const continuation = await import(pathToFileURL(path.join(libDir, 'continuation.js')).href)
-
-const makeHost = new Function(
-  'DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS',
-  'DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS',
-  'continuationProbePre',
-  'continuationRitualEndPre',
-  // ★2026-11-08（DSH 0.2.2-rc.1 移除 inspect）：事件尾统一走 sessionTailPre，
-  //   抽出的函数体在 new Function 作用域里没有模块级绑定 ⇒ 必须按本表纪律一并注入，
-  //   否则 ReferenceError 会让仪式整段失效（表现为恒 timeout）。
-  'sessionTailPre',
-  'randomUUID',
-  'diag',
-  'Date',
-  'setTimeout',
-  'return async function (oldSid) {' + hostBody + '}'
-)
-
-const promptTail = promptBody.split('return [')[1].split('].filter(Boolean).join(String.fromCharCode(10))')[0]
-const makePrompt = new Function('retryHint', 'return [' + promptTail + '].filter(Boolean).join(String.fromCharCode(10))')
+const ritualMod = await import(pathToFileURL(path.join(libDir, 'legacy-compat/ritual.js')).href)
+const makePrompt = ritualMod.refreshRitualPrompt
 
 function buildEnv(script, opts = {}) {
   const hints = []
@@ -123,19 +84,13 @@ function buildEnv(script, opts = {}) {
     },
   }
 
-  let n = 0
-  const host = makeHost(
-    240, 60,
-    (fn) => Promise.resolve().then(() => fn(undefined)),
-    continuation.continuationRitualEndPre,
-    continuation.sessionTailPre,
-    () => 'req-' + (++n) + '-' + Math.random().toString(36).slice(2, 7),
-    (m) => logs.push(m),
-    FakeDate,
-    fakeSetTimeout
-  )
+  const { hostRefreshRitual } = ritualMod.create({
+    DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS: 240,
+    DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS: 60,
+    diag: (m) => logs.push(m),
+  })
 
-  return { host, self, hints, promptCalls, logs }
+  return { host: hostRefreshRitual, self, hints, promptCalls, logs }
 }
 
 const results = []

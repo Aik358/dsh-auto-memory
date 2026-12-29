@@ -187,24 +187,18 @@ const makeEngine = (config, meter, proxyGlobal) => {
   return eng
 }
 
+import { checkWaterLevelPre } from '../../lib/continuation/water.js'
 const wlBind = (fake) => {
   CURRENT_METER = fake._meter
   fake.estimateSessionTokens = bindMethod('estimateSessionTokens(messages) {', fake, {})
   fake.resolveWaterWindow = bindMethod("async resolveWaterWindow(providerOverride = '', modelOverride = '') {", fake, { dshHome: () => fakeHome })
   const sessionEventsOfFn = new Function(grab(INDEX_SRC, 'function sessionEventsOf(session) {') + String.fromCharCode(10) + 'return sessionEventsOf;')()
-  return bindMethod('async checkWaterLevel(agent) {', fake, {
+  return (agent) => checkWaterLevelPre.call(fake, agent, {
     extractSessionMessages: (a) => a.messages,
     diag: () => {},
     reflectionDigest: () => '',
     truncateHead: (s) => s,
     sessionEventsOf: sessionEventsOfFn,
-    findOfficialContextWindowPre: WW.findOfficialContextWindowPre,
-    findSessionModelPre: WW.findSessionModelPre,
-    scanPressureSignalsPre: WW.scanPressureSignalsPre,
-    reusableWindowCachePre: WW.reusableWindowCachePre,
-    sessionModelSigPre: WW.sessionModelSigPre,
-    // ★本批新增依赖：抽出的方法体引用这两个符号时必须注入，否则 ReferenceError 被
-    //   同函数外的 try/catch 静默吞掉 ⇒ 兜底恒不生效而测试仍绿（issue349 同型坑）。
     detectProxyCompactionPre: () => detectProxyCompactionPre(fake._proxyGlobal),
     resolveProxyUsagePre,
   })
@@ -322,12 +316,14 @@ mutateAndExpect('探测全局符号', (bad) => (g) => (bad ? { detected: true } 
 // [D] 接线守卫（**不充当功能证据**，仅防止接线丢失后静默退化）
 // ══════════════════════════════════════════════════════════════════════
 console.log('[D] 接线守卫（守卫，非功能证据）')
+const WATER_IMPL_SRC = readFileSync(new URL('../../lib/continuation/water.js', import.meta.url), 'utf8')
+const ALL_WATER_HOST_SRC = INDEX_SRC + '\n' + WATER_IMPL_SRC
 ok(/waterLevelProxyCompat: true,/.test(INDEX_SRC), 'D1 DEFAULT_CONFIG 含 waterLevelProxyCompat（默认 true）')
 ok(/this\.config\.waterLevelProxyCompat !== false/.test(INDEX_SRC), 'D2 兜底分支受配置开关门控')
 ok(/proxyCompaction: \(\(\) =>/.test(INDEX_SRC) && /_proxyCompatView\(\)/.test(INDEX_SRC), 'D3 debugInfo 暴露 proxyCompaction 投影（fail-soft：局部 this 缺桩时降级为 detected:false，不让 /debug 整体 500）')
 ok(/_proxyCompatProbeNow\(\)/.test(INDEX_SRC), 'D4 探测有缓存入口')
-ok(/' proxyCompat=on estimated='/.test(INDEX_SRC), 'D5 advisory 行同时打印 estimated 与真实 usage 两个数')
-ok(/meterViaProxy: !!proxyUsage/.test(INDEX_SRC), 'D6 water record 记录是否走了兜底')
+ok(/' proxyCompat=on estimated='/.test(ALL_WATER_HOST_SRC), 'D5 advisory 行同时打印 estimated 与真实 usage 两个数')
+ok(/meterViaProxy: !!proxyUsage/.test(ALL_WATER_HOST_SRC), 'D6 water record 记录是否走了兜底')
 // ★半修守卫（v3.3.11 本轮实测踩到）：记录里写了新字段，但 handoff-state 的投影不读 ⇒ 写了个没人读的字段。
 //   ★2026-10-21 v3.3.13 修正判据：**「两条投影」这个前提本身就是错的** —— handoff-state 有 **3 个**
 //   水位构造点（rec 分支 / else 分支 / 全局 state 分支）。原判据把计数钉在 3（=1 记录 + 2 投影），
@@ -336,11 +332,11 @@ ok(/meterViaProxy: !!proxyUsage/.test(INDEX_SRC), 'D6 water record 记录是否�
 //   判据意图不变（写进去的字段必须每条投影都读得到），但口径从「猜几个分支」改成「跟着实际分支数走」。
 const waterCtorCount = (INDEX_SRC.match(/water\s*=\s*\{/g) || []).length
 ok(waterCtorCount === 3, 'D6b-0 水位构造点 = 3（rec / else / 全局 state），实测 ' + waterCtorCount + ' 处')
-const projReads = (INDEX_SRC.match(/meterViaProxy: /g) || []).length
+const projReads = (ALL_WATER_HOST_SRC.match(/meterViaProxy: /g) || []).length
 ok(projReads === waterCtorCount + 1, 'D6b 记录 1 处 + 每条投影各 1 处 = ' + (waterCtorCount + 1) + '（实测 ' + projReads + '）')
-ok((INDEX_SRC.match(/estimatedTokens:/g) || []).length >= waterCtorCount + 1, 'D6c 每条投影都透出 estimatedTokens（实测 ' + (INDEX_SRC.match(/estimatedTokens:/g) || []).length + '）')
-ok((INDEX_SRC.match(/realUsageTokens:/g) || []).length >= waterCtorCount + 1, 'D6d 每条投影都透出 realUsageTokens（实测 ' + (INDEX_SRC.match(/realUsageTokens:/g) || []).length + '）')
-ok((INDEX_SRC.match(/waterLevelProxyCompat/g) || []).length >= 5, 'D7 state/debug/配置多处引用（实测 ' + (INDEX_SRC.match(/waterLevelProxyCompat/g) || []).length + ' 处）')
+ok((ALL_WATER_HOST_SRC.match(/estimatedTokens:/g) || []).length >= waterCtorCount + 1, 'D6c 每条投影都透出 estimatedTokens（实测 ' + (ALL_WATER_HOST_SRC.match(/estimatedTokens:/g) || []).length + '）')
+ok((ALL_WATER_HOST_SRC.match(/realUsageTokens:/g) || []).length >= waterCtorCount + 1, 'D6d 每条投影都透出 realUsageTokens（实测 ' + (ALL_WATER_HOST_SRC.match(/realUsageTokens:/g) || []).length + '）')
+ok((ALL_WATER_HOST_SRC.match(/waterLevelProxyCompat/g) || []).length >= 5, 'D7 state/debug/配置多处引用（实测 ' + (ALL_WATER_HOST_SRC.match(/waterLevelProxyCompat/g) || []).length + ' 处）')
 // 前端三面 + 文案 + 弹窗
 const rows = (s, re) => (s.match(re) || []).length
 ok(rows(CLIENT_SRC, /field\(t\('fWaterProxyCompat'\)/g) === 3, 'D8 三面设置页各有 1 个控件（实测 ' + rows(CLIENT_SRC, /field\(t\('fWaterProxyCompat'\)/g) + ' 处）')

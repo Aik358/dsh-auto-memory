@@ -45,7 +45,7 @@ function extractFn(src, header) {
 const bodyOf = (src, header) => extractFn(src, header)
 
 // —— G1:客户端模块自身导出声明 remote/remote.session ——
-ok(SRC.includes("exports.inject = ['slots', 'sessions', 'remote', 'remote.session']"),
+ok((() => { const m = SRC.match(/exports\.inject\s*=\s*\[([^\]]*)\]/); const list = m ? m[1].split(',').map(s => s.trim().replace(/^['"]|['"]$/g, '')) : []; return list.includes('remote') && list.includes('remote.session'); })(),
   'G1 exports.inject declares remote + remote.session (06fbd10)')
 
 // —— G2:真实抽取 extractSessionId 并驱动 ——
@@ -112,7 +112,8 @@ ok(HSRC.includes("t === 'request/header'") && HSRC.includes("t === 'request/cont
   'G8 host reads request/header first, request/context only as fallback (source guard)')
 ok(HSRC.includes('data.header.config') || HSRC.includes('ev.data && ev.data.header && ev.data.header.config'),
   'G8 host reads data.header.config (source guard)')
-ok(HSRC.includes('msgs.slice(-20)') && HSRC.includes('displayText.slice(0, 700)'),
+const CARRY_SRC_G8 = readFileSync(new URL('../../lib/continuation/carry.js', import.meta.url), 'utf8')
+  ok(CARRY_SRC_G8.includes('msgs.slice(-20)') && CARRY_SRC_G8.includes('displayText.slice(0, 700)'),
   'G8 第2层加量:最近 20 条 × 700 字(改进④)')
 
 // —— G9(修A):workspaceId 归属解析 ——

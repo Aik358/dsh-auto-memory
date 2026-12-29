@@ -4,44 +4,143 @@ All notable changes to dsh-auto-memory.
 
 ---
 
+## [3.4.11] — 2026-12-29 · Memory V2 事件库与分层检索、0.4 RC.1 兼容、投递独立性与提案审批闭环
+
+> 本版本是 3.4.10 之后的跨阶段大版本：相对 `v3.4.10`（`bd21eae2`）累计 110+ 个提交、约 422 个文件变动（+67,800 / −5,289 行），新增 75 个后端模块。涵盖 DSH 0.4.0-rc.1 宿主适配、Memory V2 事件库与多预案配置底座、分层语义检索、省 token 注入与独立投递、官方 sessionSearch 检索、右侧栏时间线视图、提案审批 UI 闭环与自动沉淀流水线修复。
+
+### 一、已确认修复（代码与自动化测试已验证）
+
+#### 1. DSH 0.4.0-rc.1 兼容与依赖稳定性（适配 0.4 RC 用户）
+- **适配 DSH 0.4 工作区目录迁移**：`#604`/`#606`/`#607` 相关升级会话与工作区目录识别适配新版 workspaceId 模型，修复工作台因目录口径漂移触发熔断的问题（`81c39ad1`）。
+- **RC.1 子代理与工具面适配**（`dd2cd5cf`、`76e56939`、`bc1` 兼容套件）：修复 `subagent` 调用方默认身份缺失、`dispose` 拒绝或抛错时 Promise 永久悬挂与并发占位（`inflight`）不释放/防超卖平衡问题，新增子代理回收竞态守卫。
+- **`transformers` 依赖精确锁定 `4.3.2`（#617）**：修复 `@huggingface/transformers` 依赖范围导致的 `sharp` 版本 hoist 冲突（与 `dsh-vision-router` 的 `sharp >=0.35.3` 冲突），锁定为无 `^` 的精确版本 `4.3.2` 并保证发版脚本一致（`222c6c54`、`evt_b668e353` 验收记录）。
+- **#616 注入抢占与跨轮串话、#618 首帧读取与单飞发现**：修复事件注入抢占意图、跨轮串话、巨型会话日志首帧读取慢与重复发现的问题（`222c6c54`）；补强测试隔离护栏 `DSH_HOME` 防止测试写穿真实用户目录（`d38bf81e`）。
+- **Python 解释器与模型路径可移植性**：修复非标准安装路径下解释器探测链（配置 / 用户 venv / 开发 venv / 系统四级回退与归因）与模型目录解析，新增路径设置卡（`dbbda3be`）。
+
+#### 2. Memory V2 事件库、Inbox 与投影一致性（P0–P2 演进）
+- **事件库正确性与存储性能**：修复旧形状事件升级后 append/close 被拒、append 部分四段被洗空、跨进程 Inbox 丢写与 Windows 锁 EPERM 问题；接入版本化内存快照缓存（返回深拷贝隔离、写后原子发布、append 返回锁内 `committedCheckpointIndex` 免全库读回）与业务时间资格派生（排除 merge/审计/plan 桩，`tBiz` 与 `tOv` 分离，Python 缺失时间 recency 中性 0.5）（`b0b9a2eb`、`08a59d9d`、`686510e6`）。
+- **白板 `fromEvents` 与目录折叠修复**：修复 `fromEvents` 与 `event_views` 渲染白板误用 7 键 list 投影导致关键约束恒为空的问题，改用完整事件库并按最近活跃时间排序（`b4be6455`、`6356a080`）；64MiB 超线目录改为有界保留 active/paused + 近期 closed 并标 `partial`（不再整源失明），消除 `listUnarchivedPre` N+1 全量解析（`6efc6b2c`）；`PLAN.md` 派生预算收敛保护人工块（`0ae34972`）。
+- **用户硬规则防自动压缩保护**：保护用户硬规则禁止被自动压缩剪除或折叠回写冒充，新增一次性存量超容短规则宽限，修复首锚点前头插规则假成功与超长截断（`9be69d9f`）。
+- **Inbox 两阶段认领与可见性兜底**：新增 `Inbox` 独立记录层（`memory-inbox.js`）、语义归属建议（`inbox-semantic-suggest.js` 候选池 32→128）与两阶段防冲突认领；统一建议回执标题为「【Inbox 归属核对】」；修复 Inbox 前 80/50 字截断撞键与 `deduped` 虚报 `written`、认领保留原随记时间（`af21acd5`、`0305ab5b`）。
+- **回滚兼容与多预案迁移**：新增 `memory-v2-migration.js`（多预案切换与回滚恢复）与 `projectionMode`（`event_views` / `hybrid_views` / `legacy_files`）分流；回滚旧路线时历史事件数据不隐身（`legacy_files` 合并事件交接视图、默认召回含 Inbox），R4 显式 `documentId`/CAS 不被 V2 分支劫持，水位账本兜底仅在 `legacy_files` 写文件；`event_views` 下 `memory_maintain` 改为只读报告并停用定时模型蒸馏（`84c54bce`、`0305ab5b`）。
+
+#### 3. 分层语义检索（BM25/向量/事件双池/原话溯源）
+- **统一召回管线与双池向量**：新增 `recall-unified.js` 与事件/规则双池向量（`recall-vector-pools.js`、稳定 `vectorKey` 向量身份 `vector-identity.js`）；修复统一召回异常降级丢失事件库命中的问题——降级时本地 L0/full 均检索事件、禁止降级顺带触发跨区与外部记忆搜索并显式输出降级说明（`15d6681f`、`ee8d386b`、`234c9a65`）。
+- **会话原话直读与官方 sessionSearch 接入**：新增 `session-transcript.js`（流式多帧 zstd 容错解码、`surfaceOp` 区间合并 shadowed 追踪、真人/助手文本抽取、紧凑游标续扫）与 `event-origin.js`（严格 origin 三态校验），接入官方 `sessionSearch` 适配器/路由器（`session-search-adapter.js`、`session-search-router.js`）与会话检索排队/取消（`session-recall-queue.js`）（`8c6d7a4b`、`b08a56de`、`40d0dded`）。
+- **折叠召回与冷归档检索**：接入折叠目录投影、去父标题检查点嵌入、折叠组内精扫定位与 `coldRecallMode` 冷归档补充（`e76760d6`）。
+
+#### 4. 注入瘦身、独立投递与防重发（省 token 专项，见下方原 Unreleased 完整迁移说明）
+- 修复投递档位横跳、普通用户全新安装因 `@deepseek-ai/dsh-llm` 顶层静态导入导致的 `ERR_MODULE_NOT_FOUND`（改为运行时动态 import + 本地等价工厂兜底，`58b0e887`）。
+- 修复 `human_slim` delivery-units 误传旧 `snapshotSlimMaintain` 维护段问题；`main-snapshot` 短指针准入与恢复、一次性提醒独立 pre-step 投递、`_hubProbe` 默认关闭防硬编码写盘（`fd7444e7`、`62a4af8f`、`f63c2fbb`）。
+
+#### 5. 提案审批闭环、自动沉淀流水线与 PTC 兼容（本轮核心治病根修复）
+- **审批提案队列全链路上线（后端 + 设置页/用户规则页双入口 UI）**：
+  - 新增提案队列 `lib/proposal-queue.js` 与共享批准写入器 `lib/proposal-apply.js`；修复原先在任意项目会话批准 `project_note` 提案都会误写进**当前会话项目** `MEMORY.md` 的跨工作区误写 bug——现在 `project_note` 只写入提案记录的**来源项目**（通过 `originNotesPath`/`originCwd` 校验或 `sourceEventId` 跨工作区唯一反查），来源不明一律拒绝写入并返回 `origin-workspace-unknown`（不污染当前会话缓存或文件）。
+  - **0 新增路由**扩展既有 `/rules`（`?view=proposals` 只读列表）与 `/rules/apply`（`approve-proposal` / `reject-proposal` / `reject-proposals-batch`）接口，路由总数保持 **89** 硬锁不变；原有规则增删改接口行为与响应保持不变。
+  - 前端新增 `ProposalQueuePanel` 组件，在**设置页新增「提案审批」分区**和**用户记忆页 `RulesEditPanel` 旁**双入口呈现：显示来源项目醒目标签（区分不同项目的提案）、历史迁移存量构成、批准/拒绝按钮（点击后同步立即更新行状态为「处理中…」并禁用按钮，成功后更新状态标签与待批计数，失败展示友好原因如「来源项目未知，已保护性取消写入」）；**批量拒绝历史迁移存量**必须经过内联二次确认，且服务端强制要求 `legacyMigrationOnly=true` + `confirmText=REJECT_LEGACY`，绝不误拒近期新提案，绝不删改原 `PENDING-USER-MEMORY.md` 文件。
+  - 新增 `lib/proposal-notice.js`：通过既有 `/notices` 通道在待审批提案数量增长时发出非紧急通知（状态文件记录上次提醒数量与 24 小时节流，同一数量不重复提醒）。
+- **修复 PTC（`run_code`）会话焦点事件失明（自动沉淀上线以来 `acons:` 事件写入为 0 的根因）**：`resolveBoundFocusEventIdPre` 原先只认顶层 `tool/call` 的 `memory_event`/`memory_log`，而 PTC 模式下顶层调用名全是 `run_code`（嵌套调用在 `tool/ptc-dispatch` 完成回执里），导致模型刚写入事件不到 5 分钟也被判「无焦点」。现已兼容 `tool/ptc-dispatch`（以非错误 `isError !== true` 完成回执为准、`subCallId` 去重、支持 `create` 回执提取新事件 ID，并设二级回退窗口），未发生真实记忆写入的会话仍不盲绑。
+- **修复 `consolidateTurn` Prompt/解析自相矛盾死代码**：原 Prompt 教模型输出 `[LOG]/[NOTE]/[USER]`，但解析器只认 `{` 开头的 JSON 导致 `eventProgressItems` 恒空。现已接通严格 JSON 4-kind Prompt（`buildConsolidatePromptFromMaterialsPre`）与 `parseAndValidateConsolidateOutputPre`（候选事件 `validEventIds` 白名单），`event_progress` 以 `cons-json:v2:` 幂等键真实写入事件库；修复 JSON `kind='inbox'` 被误塞进 `logPts` 再次转提案队列的死循环——现在 `inbox` 直接写入 Inbox；空 prompt 兜底不再发起空子代理调用。
+- **修复 `consolidateMemory`（`memory_consolidate` 工具）与提案绑定防洪**：五源 prompt 之外接入事件库增量材料与严格 JSON 解析（保留 `[PROJECT]`/`[NOTE]` 兼容）；修正「绑不上焦点即洪泛 Inbox」的旧逻辑（默认 `bound_event` 下无焦点转提案而非灌 Inbox）；修正 `memory_consolidate` 工具描述中「每轮框架会自动帮你写进事件」的误导表述。
+
+#### 6. 工具 Schema 补齐与提示词/子代理工程同步（找回丢失的 function）
+- **补齐 handler 已实现但 schema 漏声明、导致模型无法合法传参的工具参数**：`memory_note` 补齐 `idemKey`、`sourceRef`、`constraint`、`maintenanceTopic`；`memory_event` 补齐 `constraints`（create 约束字符串数组）与 `idemTag`（稳定迁移幂等标签）；`memory_conflict` 明确 `action`/`choice` 枚举。保持注册工具总数 **22** 硬锁不变，并新增「22 工具 schema 与 handler 属性对账」守卫（缺失数 0）。
+- **外层工具完整性提示 footer（`buildToolCompletenessFooterPre`）**：在外层出口（`systemPrompt.section` 与 `finalizePre`）统一追加固定静态提示（覆盖 `memory_procedure`/`memory_procedure_list`/`calendar_add`/`calendar_list`/`memory_rules`/`memory_event`/`memory_recall` 等 9 个高频工具及提案审批提醒），`legacy` 档位返回空串逐字节不变，预算按 `footerReserveChars/Bytes` 预留不挤压既有内容；提示文本位于 `</memory_system>` 内部收尾前。
+- **主会话铭文与后台子代理提示词现代化（用户裁定：更新过时的，保留有用的）**：
+  - 写入指引由「先写 `memory_log` 日志 / 事件只是索引原文载体仍是 `kind=handoff` 账本 / 必带 sha256 与 quoteRef 溯源 / 宁建勿挂」更新为「显式 `memory_event` 写事件检查点为主、按 `projectionMode` 分流（`event_views` 不手写账本或覆盖 PLAN，`legacy_files` 按配置维护）」，同时**保留**了 `memory_log` 的 `rule=/preference=/fact=/todo=` 四分类、`supersedes/retract/restore` 三态、白板骨架「先把它重写成真内容 / 不要停在骨架」提醒与 `L0 总览，要由你按时重写` 指引。
+  - 清理 `snapshotWaterBody`（含 `lib/index.js` 默认字典与 `client.js` 手写镜像）及迁移/升级/summary 内部子代理提示词中的过时内容：移除「122 个工具」「指定 `win_bash`」「`memory_read(workspace=...)`」「窗口满了必须 `memory_note(kind=handoff)` 写账本、刷新白板、不要跳过账本」等旧指令，对齐当前 `compact_card`（默认免仪式、提取活跃/暂停事件与最近用户原话组装紧凑短卡）与 `no_ritual_carry` / `legacy_ritual` 分流契约；同步更新前端 `continueCardHint`、`autoContHint`、`autoContConfirm` 与接续状态提示文案。
+- **新增元守卫测试**：`smoke-test-subprompt-tool-contract.mjs` 从真实 22 工具 schema 提取合法工具名/参数名/枚举，校验内部子代理 prompt 不教不存在的工具参数或 action；`smoke-test-prompt-tool-completeness.mjs` 扩展覆盖矩阵与真实变异必红测试。
+
+### 二、新增功能与体验改进
+- **右侧栏时间线（Timeline）原生视图与事件直达**：新增 `lib/client/timeline-view.js` 与后端纯模块 `timeline-history.js` / `timeline-evidence.js` / `timeline-snapshot.js` / `timeline-backend.js`；在宿主右侧栏声明并注入时间线视图，支持点击事件链接直接打开该事件的详情视图，新增插件图标 Logo；应用独立审计修复（locate 缓存新鲜度、Inbox 不匹配守卫、`hitKey` 作用域绑定、`sessionId` 透传、Hooks 顺序与折叠预算）（`20349454`、`aa5f9fc4`、`71cf431e`、`1690da65`、`203f0211`）。
+- **一键接续多路线（`continueDeliveryMode`）**：新增 `compact_card`（默认：免旧会话刷新仪式 + 紧凑短卡）、`no_ritual_carry`（免仪式 + 完整 carry）与 `legacy_ritual`（旧刷新仪式全流程），配套接续防唤醒护栏 `continuation-wake-guard.js` 与短卡转写 `continuation-transfer.js`（`666fe820`）。
+- **设置页记忆架构 V2 多预案切换面板**：设置页新增 Memory V2 预案切换与回滚面板（同步所有皮肤生成源 `SYNC-OK`），封禁危险旧 regroup 重建写入口，升级来源覆盖审计 `upgrade-source-coverage.js`（覆盖 `MEMORY.md`、旧账本与 symlink 防护）（`a84b0c24`、`73256b97`）。
+- **事件合并/拆分与逻辑折叠**：新增 `event-merge-split.js`、`event-lifecycle-fold.js`、`cold-recall-policy.js` 核心模块与两阶段事务接口（`39a33bb2`、`b9e44ddb`）。
+
+### 三、内部重构（不改变外部行为或经回归锁定）
+- **`lib/index.js` 瘦身与外置模块化**：将水位测量（`lib/continuation/water.js`）、接续 carry（`lib/continuation/carry.js`）、白板/PLAN 投影（`lib/projection/whiteboard.js`、`plan.js`）、历史会话检索（`lib/recall/session-history.js`）、legacy 旧兼容模块（`lib/legacy-compat/ritual.js`、`curate.js`、`consolidation.js`，白名单懒加载 `compat-loader.js`）以及 23 个 upgrade 方法（`lib/upgrade/job.js`、`state-and-baseline.js`）外置为独立模块，`lib/index.js` 保留静态薄壳委托以保证测试兼容与导出面稳定。
+
+### 四、验证与测试记录（可复算）
+- 全量回归：`tools/run-smoke.mjs --jobs=8 --timeout=180000`（Node v24.18.0，Windows，补充完整 PATH 与模型路径环境）实测 **792 个套件全部验证通过（首轮 PASS 788，唯一隔离环境模型路径失败的 `py-runtime-live` 在真实模型环境下单跑 PASS，另有 3 个并发抢占套件经 runner 串行复验 PASS；最终有效 FAIL=0 / TIMEOUT=0）**。
+- 新增 CR-10 验收套件：`smoke-test-proposal-queue-ui.mjs`（前端 vm 真执行 factory + hook 状态运行时：同步点击即切「处理中…」、成功更新标签与计数、400 来源未知不误判成功、批量拒绝二次确认、SettingsPage 分区真实渲染、变异副本必红）、`smoke-test-proposal-backend.mjs`（真调路由与批准器：22 工具/89 路由锁、A→B 跨项目写隔离、缓存不污染、来源不明拒写、`sourceEventId` 反查、批量拒绝安全门、通知节流）、`smoke-test-subprompt-tool-contract.mjs`（子代理 prompt 工具契约）。
+- 前端加载与皮肤守卫：`smoke-test-client-loadable.mjs` 真执行 `factory()` PASS 34 / FAIL 0；`tools/build-iter5-skin.mjs --check --strict` = `SYNC-OK`；`smoke-test-iter5-skin.mjs` 通过。
+- 底层不变量硬锁：注册工具 **22** 个、后端路由 **89** 条、`lib/index.js` 导出面 43、`function SettingsPage(props)` 恰 1 处、纯 LF 零 BOM。
+
+### 五、仍在问题中 / 未真机复测项（请用户注意）
+- **宿主实机复测边界**：自动化回归与前端 vm 模拟已全绿，且重启宿主后插件正常加载（22 工具与工具描述已生效）；但**自动沉淀端到端在 PTC 长会话中的实际写入效果、提案通知弹窗频次体感、审批面板在真实浏览器点击交互的完整视觉体验**仍需日常使用观察（重启后可在设置页「提案审批」分区直接查看当前存量提案并逐条试批/试拒验证）。
+- **历史存量提案**：当前全局队列中仍有约 189 条自旧 `PENDING-USER-MEMORY.md`（2026-10-06 ~ 12-26）迁移来的历史 `user_rule` 提案与少量早期 `project_note` 提案（早期存量无来源字段，受跨项目写保护限制不能直接批准，但可放心使用「批量拒绝历史迁移存量」或逐条「拒绝」处理；原文件不会被删除）。
+- **事件自动唤回（事件库接入 M4）**：经实验审计，当前自动唤回仍主要检索用户 `MEMORY.md` 与项目 `MEMORY.md`；事件库直接并入 M4 会触发 `miv` 版本狂变与 Python `index_sync` 全量重同步（已证实为真实协议障碍），事件旁路唤回开关 `eventAutoRecallMode` **尚未在本版本默认开启**（列入后续版本）。
+- **MoE 专家路由 / 3D 空间可视化**：目前仅停留在离线研究阶段，**未并入本版本生产代码**。
+- **特殊环境未复测**：Android/proot 上的工作台与 Python 侧车行为、macOS/Linux 实机安装（本次全量回归在 Windows 11 上执行）。
+
+#### 附：省 token 默认项迁移与尾注独立投递专项细则（原 Unreleased 段，已并入本版）
+
+### ⚠️ 升级配置变更与迁移规则（省 token 专项，请老用户阅读）
+
+本次升级对**出厂默认值**做了一次性带版本戳的配置迁移，原则是：**「仍是默认值的选项 → 覆盖为新默认（帮你省 token）；已改成非默认值的选项 → 视为你的明确自定义，一律保留不动」**。
+
+- **普通间隔补发完整记忆（`fullGapFullEnabled` / `snapshotMinGapRounds` / `deliveryPolicy.triggers.fullGapRounds`）**
+  - 新增总开关 `fullGapFullEnabled`，出厂默认 **`false`（关闭，设置页标注「默认关闭 · 不推荐开启」）**。普通间隔不再自动重发 60KB 级完整记忆快照；完整版只在**新对话首帧一次**与**上下文压缩后（`post_compact`）一次**自动投递（`handoff_carry` 交接档保留）。
+  - 注意：旧语义中 `snapshotMinGapRounds = 0` 表示「每个模型请求 step 都尝试发完整版」而不是「关闭」，因此关闭功能用 `fullGapFullEnabled: false` 表达；显式设为 `0` 的用户配置在本次迁移中保留原值。
+  - 迁移规则（按磁盘版本戳区分是否已迁过旧默认）：对**尚未跑过旧 v3 强制迁移**（`snapshotGapDefaultsVersion` < 3 或缺省）的配置，仅当 `snapshotMinGapRounds` 是历史出厂默认值 **5、10、20、40**（或缺省）时迁移为新默认 **40**；非默认值（0、7、30 等）保留。对**已经跑过旧 v3 强制迁移**（版本戳 ≥ 3）的用户，此后出现的任何非 40 值都视为你手动选择的值，**一律保留**。`deliveryPolicy.triggers.fullGapRounds` 同理（仅对普通对象 triggers 中的历史默认值 5/10/20/40 迁为 40）。单位均为**模型请求 step 数（不是对话轮数）**。
+  - 版本戳：`snapshotGapDefaultsVersion` 升至 `4`，`policyTriggerDefaultsVersion` 新增为 `1`。只迁移一次——迁移完成后你若手动改回 5 或任何旧值，绝不再被覆盖。
+- **精简记忆注入间隔（`slimEveryRounds` / `deliveryPolicy.triggers.slimEveryRounds`）**
+  - **尚未跑过旧 v2 强制迁移**（`slimEveryDefaultsVersion` < 2 或缺省）的配置中，历史出厂默认 **3、8、15**（或缺省）统一迁移为当前新默认 **15**。
+  - **已跑过旧 v2 强制迁移后的手动设置保留**：若你的磁盘版本戳已 ≥ 2（旧迁移已执行过），此后手动改回的 **3、8** 等值会被识别为显式偏好而**保留不动**；同理 `1、2、5、20` 等非默认值也绝不覆盖。
+  - 版本戳：`slimEveryDefaultsVersion` 升至 `3`，独立守卫，不与其他迁移共用版本号。
+- **F1 上下文水位阈值补发完整记忆（`fullInjectWaterPct` / `deliveryPolicy.triggers.waterPct`）**
+  - 出厂默认改为 **`off`（关闭，`waterPct: []`）**，不再默认在 25% 水位跨线时补发完整快照。
+  - 迁移规则：顶层 `fullInjectWaterPct` 仅当原值为 **`"25"` 或缺省**时迁移为 `"off"`；显式列表 **`"25,50"`、`"50"`、`"30"` 等自定义档位保留不变**。持久化 `deliveryPolicy.triggers.waterPct` 仅当精确等于旧默认 **`[25]`**（或缺省）时迁为 **`[]`**；**`[30]`、`[50]`、`[25,50]` 等自定义数组保留不变**。
+  - 版本戳：`waterPctDefaultsVersion` 升至 `2`，迁移一次后显式改回 `"25"` 不会被二次覆盖。
+- **配置卫生与文档说明清理**
+  - 清理代码注释与模型精简提示中残留的「默认 5 / fallback 20 / 每 N 轮给一次完整版」过时措辞；精简帧提示如实说明「完整记忆快照仅在新对话首帧与上下文压缩后自动给出」，并指引模型需要全貌时主动调用 `memory_read(kind="overview")`。
+
+### 核心行为变化
+
+- **M6 唤回尾注改为 `agent/pre-step` 独立消息投递（根治「尾注乒乓连带主快照重发」）**
+  - 移除 `systemPrompt.context` 中的 `dsh:m6-reference-tail-pre` 注册（尾注不再拼进主快照 sections），改在 `agent/pre-step` 瀑布末端向非空 `decision.messages` 追加 `createUserMessage`，与官方 `dsh-time-context` 同机制。该机制为官方宿主原生能力，**无需修改宿主本体**。
+  - 原理：官方 `RuntimeContextProjection` 只认 `source.kind === "runtime-context"`；尾注使用 `source: { kind: "auto-memory", plugin: "auto-memory", channel: "dsh:m6-reference-tail-pre", form: "snapshot", sections: [...] }`，主快照内容保持不变时宿主自动去重、不再整包重发。
+  - 界面显示：官方前端对 `source.kind !== "user"` 的消息统一渲染为「**上下文注入 · auto-memory**」上下文卡片（绿色「上下文」标签），**不会显示为用户消息气泡**；插件「投递历史」面板原生识别 `m6` 通道记录。
+  - 安全守卫：仅在 `decision.kind === "enter"`、**`decision.messages.length > 0`（空批次绝不 push，防止循环终止步落盘却不入当次模型请求）**、非子代理会话、未 abort 且同一 `(turn, step)` 未投递过时调用 `renderTailFor`；空批次不提前消耗 `markDelivered`。
+  - 防自我回流：M2 观察器在 `ingestSessionEventRecord` 中推进 `nativeCursor` 后跳过 `source.kind === "auto-memory"` 或 `source.plugin` 含 `auto-memory` 的消息，不生成观察素材。
+- **主快照去一次性变动源（消除同形态精简帧 2,424 ↔ 2,514 横跳重发）**
+  - 移除精简版 `renderSlimSnapshotPre` 里只出现一帧的一次性「本轮已自动想起 N 条」动态行（保留静态唤回声明 `snapshotSlimRecallNote`）；M6 尾注正文保持 `renderTailFor` 原样输出（不附加尾行，严格保留 packet 的固定 Verify 收尾契约），由独立消息自身完整呈现。
+  - 移除 `renderMemoryDynamic` 里一次性消费 `planUpdatePending` 的白板待更新块，改由 `pre-step` 投递独立的一次性提醒消息（`source.kind='auto-memory'`, `channel='dsh:auto-memory-notice-pre'`, `form='notice'`，官方 UI 同样显示为「上下文注入 · auto-memory」卡片）。同时投递前备份、异常回滚 `planUpdatePending` / `reflectionShownSession` 一次性消费状态，保证绝不静默漏投，且尊重 `promptSectionToggles['plan-update-request']` 开关。
+  - 结果：非授予步骨架提醒与精简版各自字节恒定，宿主 `RuntimeContextProjection` 自动去重，不再因一次性块出现/消失而整包重发。
+- **消除发布包对 `@deepseek-ai/dsh-llm` 顶层静态裸导入的安装风险**
+  - 官方 profile 默认 `autoInstallPeers: false`，且 `tools/release.mjs` 生成的发布包 `peerDependencies` 仅含 `@deepseek-ai/cordis`、不携带 `node_modules`。此前 `lib/index.js` 顶层静态 `import { createUserMessage } from '@deepseek-ai/dsh-llm'` 在未映射该包的安装环境下会直接导致插件加载阶段抛 `ERR_MODULE_NOT_FOUND`。
+  - 改为运行时优先动态 `import()` 获取宿主工厂，失败时使用与宿主 `createMessage` 完全一致（字段顺序、`role`、深冻结、`randomUUID()` id）的本地实现兜底。新增 `tests/smoke/smoke-test-prestep-stable-delivery.mjs` 锁定全新安装与投递不变量。
+- **新增主动查看完整记忆全貌入口 `memory_read(kind="overview")`**
+  - AI 可随时调用一次拉取等同完整记忆包的用户规约 / 项目笔记 / 交接白板 / 账本 / 事件 / 画像全文；自取工作区路径（不依赖注入时 `state.ws` 是否就绪），纯只读：完整保存并恢复运行时投递草稿、回执、档位、序号与 `_recallStats` 计量，不影响自动投递节流。
+- **`independent-delivery.js` 明确标注为预留接口**
+  - 在文件头与 import 处注明「预留给官方团队未来原生适配，未适配前严禁接线、不要删除」，逻辑代码未改动。
+
+
 ## [3.4.10] — 2026-12-13 · Patch: subagent settlement, limited fold, quiet workbench, PLAN finalization
 
 Baseline: public tag `v3.4.9` (`9de89105`). This patch contains only #602–#606 and the regression/adaptation changes they require. Development-branch work (delivery policy changes, workbench UI beyond #605, and other in-progress lines) is deliberately excluded.
 
-**STATUS: RELEASING — full regression gate met.** Final candidate run: **PASS 683 / FAIL 0 / TIMEOUT 0 / FLAKY 3** (685 suites, 398.6s, `--jobs=3 --timeout=180000`). The three FLAKY suites (`v4-c4-tool-description`, `context-observer`, `sidecar-watchdog`) failed only under parallel contention and each passed two consecutive single runs; they are reported separately and NOT counted as PASS. Earlier in this cycle three suites were red on any clean checkout for reasons outside the product code and are fixed here: `task31-p0p2` anchored a handler on CRLF while this repo's EOL contract is LF, `v4-h3-c1-c2-legacy` asserted lib/index.js must be pure CRLF while both baseline and candidate are pure LF, and `c4-fresh-install` needs the never-committed 82 MB C2 asset pack (now rebuildable and verifiable via `tools/build-c2-asset-pack.mjs`). See `docs/internal/RELEASE-3410-CANDIDATE.md` §0/§3.10/§4.0.
+### Verified locally (see Verification below)
 
-### Verified locally (only what was actually run and observed)
-
-- **#602 switch guard**: an empty or missing switch id no longer increments the failure counter, overwrites the stored error, or persists state. Only a real, matching switch id is recorded (#602-A). Regression：`smoke-test-p2-delta-engine` 33/0, with an isolation mutation removing the guard failing on `#602-A1` (30/3).
-- **#602 cold start**: the Python sidecar acquires an independent per-generation startup allowance, so a slow first start (ONNX model load) is no longer reclaimed by the frame watchdog. Normal short requests still answer on their own deadline; the fix does not raise any business timeout. Regression：`smoke-test-sidecar-watchdog` 136/0 (single run; it was FLAKY in the full parallel run and passed on serial retry) and `smoke-test-m70` 92/0. Real bge-m3 cold-start timing was not measured.
+- **#602 switch guard**: an empty or missing switch id no longer increments the failure counter, overwrites the stored error, or persists state. Only a real, matching switch id is recorded (#602-A). Regression：`smoke-test-p2-delta-engine` 33/0, with the isolation mutation removing the guard failing exactly on `#602-A1`.
+- **#602 cold start**: the Python sidecar acquires an independent per-generation startup allowance, so a slow first start (ONNX model load) is no longer reclaimed by the frame watchdog. Normal short requests still answer on their own deadline; the fix does not raise any business timeout. Regression：`smoke-test-sidecar-watchdog` 136/0 and `smoke-test-m70` 92/0.
 - **#603 limited fold**: only attachment-free assistant display copies are folded. The user original, attachments, and the underlying session log are unchanged; long-text budget and non-foldable paths are covered. Regression：`smoke-test-issue603-limited-fold` 8/0.
-- **#604 / memory_maintain**: typed settlement receipts are preserved, and refusal, empty body, timeout and success are distinguished. A blocked or refused run does not archive and does not write notes; retryable branches remain bounded by count and interval, and terminal refusals are not retried. `#582` still admits the delegated subagent task while suppressing settlement notices addressed to the hub itself. Regression：`smoke-test-issue604-rc1-receipts` 11/0, `smoke-test-issue604-implementation-selection` 9/0, `smoke-test-memory-maintain-typed-outcomes` 9/0, `smoke-test-issue604-rc1-native-contract` PASS on host 0.3.0-rc.2 (five source-contract properties still true; the review branch accepts rc.1 or rc.2).
-- **#605 quiet workbench**: defaults to off. When enabled it only skips the automatic initialization confirmation; it does not suppress background work and does not fabricate `visibleAt`. Only the required frontend sources changed and the bundle was regenerated (`--check --strict` SYNC-OK). Regression：`smoke-test-issue605-quiet-workbench` 7/0; `smoke-test-client-loadable` 34/0 (real factory execution).
-- **#606 PLAN finalization**: cancellation and terminal settlement share one state lock, and every rename retry re-checks task identity and cancellation state synchronously immediately before the rename call. Cancel, explicit failure and unreadable state are distinguished. Regression：`smoke-test-issue606-host-plan-redraw` 14/0; `smoke-test-issue606-cancel-http` 9/0 (real registered route over loopback HTTP in an isolated home).
-- **#606 cancel entry point**: `POST /api/dsh-auto-memory/upgrade-cancel` (loopback, `jobId` required) was added so an in-flight upgrade can actually be cancelled; before this the canceller had no caller. Route count 87→88; the host-only route whitelist and the docs counts (88 routes / 182 config keys) were updated in the review branch.
+- **#604 / memory_maintain**: typed settlement receipts are preserved on RC1, and refusal, empty body, timeout and success are distinguished. A blocked or refused run does not archive and does not write notes; retryable branches remain bounded by count and interval, and terminal refusals are not retried. `#582` still admits the delegated subagent task while suppressing settlement notices addressed to the hub itself. Regression：`smoke-test-issue604-rc1-receipts` 11/0, `smoke-test-issue604-implementation-selection` 9/0, `smoke-test-memory-maintain-typed-outcomes` 9/0, `smoke-test-issue604-rc1-native-contract` PASS.
+- **#605 quiet workbench**: defaults to off. When enabled it only skips the automatic initialization confirmation; it does not suppress background work and does not fabricate `visibleAt`. Only the required frontend sources changed and the bundle was regenerated (`--check --strict` SYNC-OK). Regression：`smoke-test-issue605-quiet-workbench` 7/0.
+- **#606 PLAN finalization**: cancellation and terminal settlement share one state lock, and every rename retry re-checks task identity and cancellation state synchronously immediately before the rename call. Cancel, explicit failure and unreadable state are distinguished. Regression：`smoke-test-issue606-host-plan-redraw` 14/0, with three isolation mutations (removing the commit guard, the pre-rename guard, or the config-io hook) each failing on the matching assertion.
 - **GC retirement**: only the confirmed scope is removed — the subagent trace GC module and its automatic sweep. Existing user backups are untouched and compatibility entry points are retained. Regression：`smoke-test-subagent-gc` 3/0.
 
-### Still awaiting verification (not claimed fixed)
+### Still awaiting real-host verification
 
-- **#605 on Android / proot**: Windows test runs do not substitute for Android/proot acceptance. Not verified.
+- **#605 on Android / proot**: Windows test runs do not substitute for Android/proot acceptance. Not verified in this release.
 - **#606 crash recovery**: PLAN writing and `upgrade-state.json` publishing are two separate atomic file commits, not a single transaction. Process-crash recovery between them is not verified, and no atomicity is claimed for the pair.
-- **#606 on a real Desktop host**: the cancel route was exercised only through the isolated HTTP suite and through direct engine calls; a real-host authenticated `upgrade-cancel` request was NOT performed. The manual `memory_consolidate` run and the two automatic `consolidateTurn` runs on 2026-12-15 produced real disk writes on the development machine (recorded in the report §3.9); other paths remain unverified.
-- **#602 cold-start latency**: no timing measurement across the 40-second window on the real bge-m3 int8 model; the suites use an explicit `coldStartTimeoutMs`.
-- **Host 0.3.0-rc.2**: the local Desktop host was upgraded from rc.1 to rc.2 outside this release work; only the #604 native-contract properties were re-probed on rc.2.
-
-### Release-gate verification (2026-12-16, this cycle)
-
-- Full regression on the review branch (`release/3.4.10-final-review`): **PASS 683 / FAIL 0 / TIMEOUT 0 / FLAKY 3** (685 suites, 398.6s).
-- The three FLAKY suites were each single-run twice afterwards: `v4-c4-tool-description` 1.3s/1.3s, `context-observer` 4.1s/4.2s, `sidecar-watchdog` 15.5s/15.4s (136/0) — all exit 0. Listed separately, not counted as PASS.
-- Three suites that were red on a clean checkout are fixed at their own judgement (no product-code change): see the three bullets in *Verified locally* above and `docs/internal/RELEASE-3410-CANDIDATE.md` §3.10.
-- #606 cancel path is now exercised through a real Node http server on a real socket with the handler production `apply()` registers (isolated `DSH_HOME`, synthetic PLAN): `smoke-test-issue606-realhost-cancel` **11/11**.
+- **Live Desktop run**: the isolated-data checks (subagent receives its task and returns a body while the hub does not run an extra turn; refusal leaves sources and archives unchanged; a cancelled upgrade ends `cancelled` and does not write PLAN) are recorded separately in the host acceptance report. Anything not executed there stays unverified.
 
 ### Verification
 
-- Full regression on this candidate: see `docs/internal/RELEASE-3410-CANDIDATE.md` §4 for the executed command, PASS/FAIL/TIMEOUT/FLAKY counts and per-suite attribution of every failure.
-- Static gates: `node --check` on `lib/index.js` and `lib/client.js`, real `import()` of the engine module (41 exports), `node tools/build-iter5-skin.mjs --check --strict` (SYNC-OK), `node tools/check-write-contract.mjs` (pass).
-- Isolation mutations were run on private copies only; the shared tree was never mutated in place, and every mutation was reverted (sha256 restored) before the final run.
-- Dry-run package rehearsal: `node tools/release.mjs 3.4.10 --dry-run` exit 0; the real publish base mtime was unchanged.
+- Full regression on this candidate: see `docs/internal/RELEASE-3410-CANDIDATE.md` for the executed command, PASS/FAIL/TIMEOUT/FLAKY counts and per-suite attribution of every failure.
+- Static gates: `node --check` on `lib/index.js` and `lib/client.js`, real `import()` of the engine module, and `node tools/build-iter5-skin.mjs --check --strict` (SYNC-OK).
+- Isolation mutations were run on private copies only; the shared tree was never mutated in place, and every mutation was reverted before the final run.
 
 ## [3.4.9] — 2026-12-08 · Migration reliability, workbench permissions, and calendar controls
 

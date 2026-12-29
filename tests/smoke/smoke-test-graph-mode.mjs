@@ -285,6 +285,8 @@ t('D5 ★负向：任一档位与前两档不一致则 FAIL（防止断言恒真
 //    ⇒ 断言口径必须是"调用点在场", 而不是"函数存在"。
 // ─────────────────────────────────────────────────────────────
 const IDX_SRC = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
+const WB_PROJ_SRC = readFileSync(new URL('../../lib/projection/whiteboard.js', import.meta.url), 'utf8')
+const SH_SRC = readFileSync(new URL('../../lib/recall/session-history.js', import.meta.url), 'utf8')
 const CLI_SRC = readFileSync(new URL('../../lib/client.js', import.meta.url), 'utf8')
 
 t('E1 P2-4 注入端真的调用了 whiteboardTagMapPre(不是只定义)', () => {
@@ -301,9 +303,10 @@ t('E2 P3-2 第3层唤醒句在场(且指明两工具名)', () => {
 })
 
 t('E3 P2-3 searchHandoffCorpus 已升 tag/段级优先(结构化臂 + 词法兜底两段都在)', () => {
-  const i = IDX_SRC.indexOf('async searchHandoffCorpus(')
-  assert(i > 0, 'searchHandoffCorpus 不在场')
-  const body = IDX_SRC.slice(i, i + 3000)
+  const i = SH_SRC.indexOf('export async function searchHandoffCorpusPre(')
+  assert(i > 0, 'searchHandoffCorpus 实现不在场（lib/recall/session-history.js）')
+  assert(IDX_SRC.includes('searchHandoffCorpusPre.call(this, terms, limit, p)'), 'index.js 薄壳必须委托给 searchHandoffCorpusPre')
+  const body = SH_SRC.slice(i, i + 3000)
   assert(body.includes('by_tag') || body.includes('byTag'), 'P2-3: 结构化臂必须消费 by_tag 倒排')
   assert(body.includes('白板结构化/'), 'P2-3: 结构化命中必须带可辨识 label(白板结构化/)')
   assert(body.includes('const scan = async (label, filePath, maxMatches)'), 'P2-3: 词法臂(兜底)必须原样保留')
@@ -472,10 +475,10 @@ t('F5 看板不静默丢卡(count 为真实数, 截断时回收进 omitted)', ()
 })
 
 t('F6 宿主侧 kanbanBoardData 挂载 + **被调符号必须已 import** + 路由两侧同步', () => {
-  assert(IDX_SRC.includes('async kanbanBoardData('), 'kanbanBoardData 方法不在场')
-  assert(IDX_SRC.includes('_collectWhiteboardDocsPre('), '读盘必须走共用口径')
-  const cn = (IDX_SRC.match(/buildSectionCardsPre\(/g) || []).length
-  assert(cn >= 1, 'buildSectionCardsPre 调用点必须 >=1, 实为 ' + cn)
+  assert(IDX_SRC.includes('async kanbanBoardData(') && IDX_SRC.includes('return kanbanBoardDataPre.call(this, sessionId, opts)'), 'kanbanBoardData 方法/薄壳不在场')
+  assert(WB_PROJ_SRC.includes('_collectWhiteboardDocsPre('), '读盘必须走共用口径 _collectWhiteboardDocsPre（projection/whiteboard.js）')
+  const cn = (WB_PROJ_SRC.match(/buildSectionCardsPre\(/g) || []).length
+  assert(cn >= 1, 'whiteboard.js 内 buildSectionCardsPre 调用点必须 >=1, 实为 ' + cn)
   assert(IDX_SRC.includes("'kanban-board': '/api/dsh-auto-memory/kanban-board'"), '宿主 API 表缺 kanban-board')
   assert(IDX_SRC.includes("path: API['kanban-board']"), 'REST 路由未注册')
   assert(CLI_SRC.includes("kanbanBoard: ROUTE_PREFIX + '/kanban-board'"), '客户端 API 表缺 kanbanBoard')
@@ -590,12 +593,12 @@ t('G3 矩阵投影: 数据层 export + **被调符号已 import** + host 载荷�
   const WBS = readFileSync(new URL('../../lib/wb-sidecar.js', import.meta.url), 'utf8')
   assert(/export function buildKanbanMatrixPre\(/.test(WBS), 'buildKanbanMatrixPre 必须 export')
   assert(/export function ledgerDateOfPre\(/.test(WBS), 'ledgerDateOfPre 必须 export')
-  const imp = /import\s*\{([\s\S]*?)\}\s*from\s*'\.\/wb-sidecar\.js'/.exec(IDX_SRC)
+  const imp = /import\s*\{([\s\S]*?)\}\s*from\s*'\.\.\/wb-sidecar\.js'/.exec(WB_PROJ_SRC)
   assert(imp, '未找到 wb-sidecar.js import')
   const imported = imp[1].split(',').map((s) => s.trim()).filter(Boolean)
   assert(imported.includes('buildKanbanMatrixPre'), '调了 buildKanbanMatrixPre 但没 import ⇒ 运行时 ReferenceError')
-  assert(IDX_SRC.includes('const matrix = buildKanbanMatrixPre('), 'host 必须真的调用矩阵投影')
-  assert(/boardMode:\s*'graph',\s*cardSource:\s*'section',\s*matrix\s*\}/.test(IDX_SRC), '载荷必须带 matrix 字段')
+  assert(WB_PROJ_SRC.includes('const matrix = buildKanbanMatrixPre(') && IDX_SRC.includes('return kanbanBoardDataPre.call(this, sessionId, opts)'), 'host 必须真的调用矩阵投影（projection/whiteboard.js + index.js 薄壳）')
+  assert(/boardMode:\s*'graph',\s*cardSource:\s*'section',\s*matrix\s*\}/.test(WB_PROJ_SRC), '载荷必须带 matrix 字段（projection/whiteboard.js）')
 })
 
 ta('G4 矩阵端到端真调用: 返回 matrix / columns 非空 / rows 是数组', async () => {

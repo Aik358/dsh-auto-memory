@@ -31,10 +31,10 @@ const ok = (c, n, d) => { if (c) { pass++; console.log('  PASS ' + n + (d ? '  =
 
 console.log('[U7-1] 结构与 zone 登记');
 {
-  const src = IX;
+  const src = IX + '\n' + fs.readFileSync(path.join(ROOT, 'lib', 'upgrade', 'state-and-baseline.js'), 'utf8');
   // ① 普通展示和写事务共用同一个状态文件解析器。
-  const readFnStart = src.indexOf('  async readUpgradeStatePre(');
-  const readFnEnd = src.indexOf('\n  }', readFnStart);
+  const readFnStart = src.indexOf('export async function readUpgradeStatePreExternalPre(');
+  const readFnEnd = src.indexOf('\n}', readFnStart);
   const readFn = src.slice(readFnStart, readFnEnd);
   const store = fs.readFileSync(path.join(ROOT, 'lib', 'upgrade-job-state.js'), 'utf8');
   const rfCount = (store.match(/readFileSync\(/g) || []).length;

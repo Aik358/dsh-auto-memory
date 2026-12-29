@@ -7,11 +7,16 @@
  *   · 「30 的上限提高」                            → discoverWorkspaces 上限走配置（默认 200）且按活跃度排序
  *
  * 纪律：行为断言为主（真跑 io 适配器 / 真跑 fact store），源码接线断言为辅。
+ *
+ * #618 演进（2026-12-24）：discoverWorkspaces 收口为「完整扫描快照（集中 5 分钟 TTL + in-flight 去重）
+ * + 按当前 workspaceDiscoverMax 在视图层裁剪」。旧 walkLimit=cap*5 提前停会让目录序靠后但更活跃的 cwd 丢失，
+ * 故去掉 walkLimit 静态锁，改为隔离 DSH_HOME 下的真行为验收。
  */
-import { readFileSync, readdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync, mkdtempSync, rmSync, existsSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs'
+import { zstdCompressSync } from 'node:zlib'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHubIoPre, createHubIoHealthPre } from '../../lib/hub-io.js'
 import { createFactStorePre } from '../../lib/fact-store.js'
 
@@ -133,17 +138,72 @@ try {
   {
     // 去注释后再断言 —— 否则会命中**我自己写的**「旧实现：`if (out.size >= 30) return`」注释
     // （本仓踩过多次的「子串假通过/假失败」坑）。
-    const INDEX_CODE = INDEX.split(/\r?\n/).map((l) => l.replace(/\/\/.*$/, '')).join('\n')
+    const INDEX_CODE = INDEX.replace(/\/\*[\s\S]*?\*\//g, '').split(/\r?\n/).map((l) => l.replace(/\/\/.*$/, '')).join('\n')
     ok(!/out\.size >= 30/.test(INDEX_CODE), '★硬编码 `out.size >= 30` 已从**可执行代码**中消失（回归即红）')
     ok(/workspaceDiscoverMax: 200/.test(INDEX), 'DEFAULT_CONFIG 有 workspaceDiscoverMax（默认 200）')
-    const m = INDEX.match(/async discoverWorkspaces\(\) \{[\s\S]*?\n  \}/)
-    ok(!!m, 'discoverWorkspaces 存在（锚点命中）')
-    const body = m ? m[0] : ''
-    ok(/Number\(this\.config && this\.config\.workspaceDiscoverMax\)/.test(body), '上限读配置（活读 this.config）')
-    ok(/Number\.isFinite\(capRaw\) && capRaw >= 1/.test(body), '非法上限回落默认（不出现 NaN 截断 ⇒ 不误丢工作区）')
-    ok(/\.sort\(\(a, b\) => b\[1\] - a\[1\]\)/.test(body) && /\.slice\(0, cap\)/.test(body),
-      '★按最近会话 mtime 降序后排前 cap 个（真到上限时丢的是最久没用的，而不是碰巧排后面的）')
-    ok(/const walkLimit = cap \* 5/.test(body), '仅保留 5×上限的遍历安全阀（防 sessions 目录异常膨胀）')
+    ok(!/out\.size >= walkLimit/.test(INDEX_CODE) && !/const walkLimit = cap \* 5/.test(INDEX_CODE),
+      '#618：遍历不再按 walkLimit 提前停（避免漏掉目录序靠后但更活跃的 cwd）')
+
+    // ── #618 真行为验收：隔离 DSH_HOME，真建 session.v4.jsonl.zstd，真调 discoverWorkspaces() ──
+    // 必须在动态 import MemoryEngine（audit-engine 内部再加载 lib/index.js）之前设好 DSH_HOME。
+    const discTmp = mkdtempSync(path.join('C:/Users/JH Z/AppData/Local/Temp', 'followup-102-i618-'))
+    const prevDshHome = process.env.DSH_HOME
+    try {
+      const home = path.join(discTmp, 'dsh-home')
+      const sessionsDir = path.join(home, 'sessions')
+      mkdirSync(sessionsDir, { recursive: true })
+      process.env.DSH_HOME = home
+      const { MemoryEngine } = await import(pathToFileURL(path.join(ROOT, 'tests', 'lib', 'audit-engine.mjs')).href)
+      const engine = new MemoryEngine()
+      ok(path.resolve(path.dirname(engine._configPath)) === path.resolve(home),
+        '隔离前置：MemoryEngine 配置目录指向临时 DSH_HOME（绝不扫真实 ~/.dsh/sessions）')
+
+      const newestCwd = 'D:/i618-ws/zzz-newest'
+      const baseMs = Date.now() - 3_600_000
+      // 30 个不同 cwd：最新 mtime 的放在字母序最末尾的目录 zzz-newest
+      for (let i = 0; i < 30; i++) {
+        const isNewest = i === 29
+        const slugDir = isNewest ? 'zzz-newest' : 'ws-' + String(i).padStart(3, '0')
+        const dirPath = path.join(sessionsDir, slugDir, 's-618-' + i)
+        mkdirSync(dirPath, { recursive: true })
+        const cwd = isNewest ? newestCwd : 'D:/i618-ws/cwd-' + String(i).padStart(3, '0')
+        const filePath = path.join(dirPath, 'session.v4.jsonl.zstd')
+        const hdr = JSON.stringify({ type: 'session', version: 4, id: 's-618-' + i, cwd }) + '\n'
+        writeFileSync(filePath, zstdCompressSync(Buffer.from(hdr, 'utf8')))
+        const mt = isNewest ? baseMs + 100_000_000 : baseMs + i * 1000
+        utimesSync(filePath, new Date(mt), new Date(mt))
+      }
+
+      engine.config.workspaceDiscoverMax = 3
+      const top3 = await engine.discoverWorkspaces()
+      ok(Array.isArray(top3) && top3.length === 3 && top3[0] === newestCwd,
+        '#618 行为①：cap=3 返回长度 3 且最新 mtime（目录名 zzz-newest 排字母序最后）排第一（got=' + JSON.stringify(top3) + '）')
+
+      engine.config.workspaceDiscoverMax = 50
+      const all30 = await engine.discoverWorkspaces()
+      ok(Array.isArray(all30) && all30.length === 30 && new Set(all30).size === 30,
+        '#102 保护②：cap=50 时 30 个 cwd 全部发现，无硬编码 30 截断（got=' + (all30 && all30.length) + '）')
+      ok(all30.discoveryMeta && all30.discoveryMeta.omitted === 0 && all30.discoveryMeta.notice === '',
+        '#618 负路径：未超上限时 omitted=0 且不产生 [降级] notice')
+
+      engine.config.workspaceDiscoverMax = 'bad'
+      const badCap = await engine.discoverWorkspaces()
+      ok(Array.isArray(badCap) && badCap.length === 30 && badCap.discoveryMeta && badCap.discoveryMeta.cap === 200 && !Number.isNaN(badCap.discoveryMeta.cap),
+        '#618 行为③：workspaceDiscoverMax="bad" 回落 200、不抛 NaN（got cap=' + (badCap.discoveryMeta && badCap.discoveryMeta.cap) + '）')
+
+      engine.config.workspaceDiscoverMax = 3
+      const capped = await engine.discoverWorkspaces()
+      ok(!!(capped.discoveryMeta && capped.discoveryMeta.omitted === 27),
+        '#618 行为④：cap=3 时 discoveryMeta.omitted === 30 - 3 = 27（got=' + (capped.discoveryMeta && capped.discoveryMeta.omitted) + '）')
+      ok(!!(capped.discoveryMeta && typeof capped.discoveryMeta.notice === 'string' && capped.discoveryMeta.notice.includes('[降级]')),
+        '#618 行为④：omitted>0 时 discoveryMeta.notice 含 [降级]')
+    } catch (eDisc) {
+      ok(false, '#618 discoverWorkspaces 行为测试不抛异常：' + ((eDisc && eDisc.stack) || eDisc))
+    } finally {
+      if (prevDshHome === undefined) delete process.env.DSH_HOME
+      else process.env.DSH_HOME = prevDshHome
+      try { rmSync(discTmp, { recursive: true, force: true }) } catch (_) {}
+    }
   }
 
   console.log('== ④ 接线：index.js 确实用了批控制 + 把上限传给了 store ==')

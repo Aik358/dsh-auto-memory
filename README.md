@@ -492,10 +492,12 @@ The built-in JS semantic tier (e5-small q0, ~130MB) needs the `@huggingface/tran
 ```bash
 # approve the onnxruntime-node / sharp native install scripts, then reinstall transformers
 pnpm approve-builds
-pnpm add @huggingface/transformers
+pnpm add @huggingface/transformers@4.3.2
 ```
 
 Restart `dsh web` — the welcome tour's semantic-engine step auto-detects readiness (SHA256 verify + inference self-test).
+
+> Since this release the bundled dependency is pinned to `@huggingface/transformers@4.3.2` (which depends on `sharp ^0.35.4`, i.e. `sharp >=0.35.4`), compatible with `dsh-vision-router`'s optional peer `sharp >=0.35.3 <1`. If an earlier profile installed a root-level `sharp 0.34.x` via transformers 3.x that conflicts with other plugins, reinstall/update your profile dependencies after upgrading and **fully quit and restart the DSH host** (so already-loaded native `sharp`/ONNX modules are released before reloading). If another package in the profile still requires `sharp 0.34.x`, set `overrides: { sharp: '0.35.6' }` in the profile root `pnpm-workspace.yaml` and reinstall (note: in pnpm 10+ overrides belong at the top level of `pnpm-workspace.yaml`; pnpm 11 ignores `package.json#pnpm`, and overrides inside an individual plugin's `package.json` are never read).
 
 Three retrieval tiers, switchable in Settings → Semantic engine:/n/n- **Lexical (C1, 0GB)** — the always-on floor, BM25 over full text.
 - **Built-in semantic (C2, ~130MB)** — the default, auto-downloaded on first launch. Recall is layered (L0 summaries + rank-space fusion), so long memories no longer get truncated by the model's token limit.
@@ -510,6 +512,8 @@ rm -rf ~/.dsh/python-engine    # Windows: rmdir /s /q %USERPROFILE%\.dsh\python-
 ```
 
 Only that directory is touched — memories and `embedding-config.json` stay where they are.
+
+**Custom install location (Python venv or model on another drive/folder)**: The Python runtime does not have to live in `~/.dsh/python-engine/` or a developer checkout. In **Settings → Semantic engine → Python 引擎与模型路径（自动检测 / 手动绝对路径）** you can leave both inputs blank to auto-detect, paste any absolute path (a venv folder, `python.exe`, a model folder, or `model_int8.onnx` directly — `~` and spaces are supported), click **测试输入路径** to verify dependencies and model files without writing anything, then **校验并保存** to apply. Saving writes both the main config and `~/.dsh/memory/semantic/embedding-config.json` so the Python worker reads the exact same model. **恢复自动检测** clears manual paths at any time. Invalid paths are rejected before anything is written.
 
 ### AI-era installation
 
@@ -692,7 +696,7 @@ Papers were authored by the autonomous engineering agent (ZCode / GLM); all conc
 | [**Teamwork guide**](docs/TEAMWORK-GUIDE.md) | Teamwork as it stands: every config key, the 10 team routes, the data-flow diagram (outbox → transport → merge → conflicts), standalone-mode behaviour, and the honest "not implemented" list. |
 | [**Frontend co-creation plan**](docs/FRONTEND-CO-CREATION.md) | What can outside contributors change, what is off-limits, and how to do it — complete component/route/slot map included. |
 | [**Pilot Credits Program**](docs/CREATOR-CREDIT-PROGRAM.md) | What contributors get back — three participation tracks, three evidence tiers, how community reports get published, and the research questions currently open. |
-| [Feature Inventory](docs/internal/FEATURE-INVENTORY.md) | What features exist and where each one lives (39 user capabilities / 22 tools / 88 routes / 182 config keys; interface counts checked on 2026-12-15) |
+| [Feature Inventory](docs/internal/FEATURE-INVENTORY.md) | What features exist and where each one lives (39 user capabilities / 22 tools / 87 routes / 183 config keys; interface counts checked on 2026-11-23) |
 
 > **⚠️ Upgrading from before 3.0?** A batch of default values was **flipped** in 3.0.0 —
 > most notably whiteboard + ledger went from `off` to **`on`**. Do not trust pre-3.0

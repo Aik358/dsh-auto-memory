@@ -22,6 +22,7 @@ const userRoot = path.join(ws1, '.user-root')
 mkdirSync(home, { recursive: true })
 writeFileSync(path.join(home, 'dsh-auto-memory.json'), JSON.stringify({
   memoryRoot, userMemoryDir: userRoot, projectMemoryDir: '.project-memory', externalSources: {},
+  memoryWriteFallbackMode: 'legacy', projectionMode: 'legacy_files',
 }), 'utf8')
 process.env.DSH_HOME = home
 
@@ -51,7 +52,7 @@ if (registeredTools.length !== 22) throw new Error('expected 21 tools (17 + T4 m
 // ★2026-10-02 再演进：69→70（审计修复批 #174 新增 POST /team-control，loopback-only，无条件注册）。
 // ★issue #211（2026-10-04）再演进：70→71（新增 POST /python-setup/uninstall，无条件注册）。
 // ★R158（2026-10-31）：80 → 82（新增 team-pause / team-upgrade）。
-if (registeredRoutes.length !== 88) throw new Error('expected 88 routes, got ' + registeredRoutes.length)
+if (registeredRoutes.length !== 89) throw new Error('expected 89 routes, got ' + registeredRoutes.length)
 
 const cfgRoute = registeredRoutes.find((r2) => r2.path === '/api/dsh-auto-memory/config')
 let body
@@ -72,6 +73,19 @@ const realCfgPath = path.join(homedir(), '.dsh', 'dsh-auto-memory.json')
 globalThis.__realCfgBefore = existsSync(realCfgPath) ? readFileSync(realCfgPath) : null
 
 const agent = { session: { header: { cwd: path.join(ws1, 'ws-a') } } }
+// 第一组（Memory V2 默认契约）：默认 memoryWriteFallbackMode=inbox 时，未传 eventId 的 memory_log 写 Inbox 并返回 recordId，不写日报 .md。
+{
+  await cfgPost({ memoryWriteFallbackMode: 'inbox' })
+  await new Promise((r2) => setTimeout(r2, 150))
+  const retInbox = await tool('memory_log').execute({ note: 'M3B3 inbox 默认档契约探针' }, { agent })
+  if (!/recordId=rec_[0-9a-f]+/.test(String(retInbox))) throw new Error('inbox mode must return recordId, got: ' + String(retInbox).slice(0, 200))
+  if (!/inbox-records\.json/.test(String(retInbox))) throw new Error('inbox mode receipt must mention inbox-records.json: ' + String(retInbox).slice(0, 200))
+  await cfgPost({ memoryWriteFallbackMode: 'legacy' })
+  await new Promise((r2) => setTimeout(r2, 150))
+  const cBack = await cfgGet()
+  if (cBack.memoryWriteFallbackMode !== 'legacy') throw new Error('memoryWriteFallbackMode did not switch back to legacy')
+  console.log('E0 Memory V2 inbox 契约 ✓ (inbox 档返回 recordId 并落 inbox-records.json；切回 legacy 后走旧日志路径)')
+}
 const extractPath = (ret, prefix) => {
   const line = String(ret).split('\n').find((l) => l.startsWith(prefix))
   if (!line) throw new Error('cannot locate path in: ' + String(ret).slice(0, 120))
@@ -94,7 +108,7 @@ const extractMarkerIds = (text) => (String(text).match(/mem_[0-9a-f]{32}/g) || [
   if (text.includes('<!-- memory:')) throw new Error('disabled mode must not write markers')
   if (!/- \d{2}:\d{2} M3B3 关闭态回归条目/.test(text)) throw new Error('disabled log format drifted: ' + JSON.stringify(text))
   globalThis.__logPath = logPath
-  const rn = await tool('memory_note').execute({ content: 'M3B3 关闭态笔记', action: 'append' }, { agent })
+  const rn = await tool('memory_note').execute({ kind: 'note', content: 'M3B3 关闭态笔记', action: 'append' }, { agent })
   const notesPath = extractPath(rn, '已更新项目笔记:')
   if (readFileSync(notesPath, 'utf8').includes('<!-- memory:')) throw new Error('disabled notes must not have markers')
   globalThis.__notesPath = notesPath
@@ -141,10 +155,10 @@ const extractMarkerIds = (text) => (String(text).match(/mem_[0-9a-f]{32}/g) || [
 {
   const notesPath = globalThis.__notesPath
   // E2 的笔记写于关闭态(无 marker);先在开启态追加一次,使文档进入 anchored 世界
-  await tool('memory_note').execute({ content: 'M3B3 开启态笔记前置条目', action: 'append' }, { agent })
+  await tool('memory_note').execute({ kind: 'note', content: 'M3B3 开启态笔记前置条目', action: 'append' }, { agent })
   const beforeIds = extractMarkerIds(readFileSync(notesPath, 'utf8'))
   if (!beforeIds.length) throw new Error('notes must be anchored before replace')
-  await tool('memory_note').execute({ content: 'M3B3 整篇替换后的全新内容', action: 'replace' }, { agent })
+  await tool('memory_note').execute({ kind: 'note', content: 'M3B3 整篇替换后的全新内容', action: 'replace' }, { agent })
   const after = readFileSync(notesPath, 'utf8')
   for (const oldId of beforeIds) {
     if (after.includes(oldId)) throw new Error('omitted id must be removed: ' + oldId)

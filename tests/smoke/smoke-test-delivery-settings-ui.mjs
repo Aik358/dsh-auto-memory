@@ -233,14 +233,13 @@ function oneLogsAliasRow(tree) {
   return recent.length === 1 && alias.length === 0 && textOf(recent[0]).toLowerCase().includes('logs')
 }
 function waterDefaultsMatch(client, frozen, copy) {
-  const inputFallback = source => source.includes("placeholder: '25'")
-    && source.includes("fullInjectWaterPct === undefined ? '25' : String(cfg.fullInjectWaterPct)")
+  const inputFallback = source => source.includes("placeholder: 'off'")
+    && source.includes("fullInjectWaterPct === undefined ? 'off' : String(cfg.fullInjectWaterPct)")
     && !source.includes("placeholder: '25,50'")
     && !source.includes("fullInjectWaterPct === undefined ? '25,50'")
   return inputFallback(client) && count(client, "field(t('fInjectWaterPct')") >= 3
     && inputFallback(frozen) && count(frozen, "field(t('fInjectWaterPct')") === 1
-    && /默认\s*25/.test(copy) && /default\s*25/i.test(copy)
-    && /填(?:写)?\s*['\u2018]?25,50/.test(copy) && /enter\s*25,50/i.test(copy)
+    && /默认\s*off/.test(copy) && /default\s*off/i.test(copy)
 }
 function partialWithViolations(tree, code) {
   return textOf(tree).includes('Partial result') && textOf(tree).includes(code)
@@ -440,19 +439,19 @@ check(checkMountpoints(clientSource) && !checkMountpoints(classicMutant)
 {
   const copy = read('skins/iter5/settings-copy.js')
   const exactDefaults = waterDefaultsMatch(clientSource, frozenSource, copy)
-  const mutated = clientSource.replace("placeholder: '25'", "placeholder: '25,50'")
+  const mutated = clientSource.replace("placeholder: 'off'", "placeholder: '25,50'")
   assert.notEqual(mutated, clientSource)
   assert(!waterDefaultsMatch(mutated, frozenSource, copy), 'negative mutation: 25,50 default placeholder must fail')
   const app = await boot({ snapshot })
   const tree = openPage(app, 'Triggers')
   const water = nodes(tree, n => n.type === 'input' && n.props['aria-label'] === 'Water percentage thresholds')[0]
   assert(water)
-  assert.equal(water.props.value, '25')
+  assert.equal(water.props.value, '')
   water.props.onChange({ target: { value: '25,50' } })
   const edited = app.rerender()
   assert(textOf(edited).includes('25,50'))
   check(exactDefaults && !waterDefaultsMatch(mutated, frozenSource, copy)
-    && water.props.placeholder === '25' && textOf(edited).includes('25,50'), '07 default 25 and explicit 25,50 behavior are protected')
+    && water.props.placeholder === 'off' && textOf(edited).includes('25,50'), '07 default 25 and explicit 25,50 behavior are protected')
 }
 
 // 7b. Exercise incremental entry, fractional legacy values, and the empty list on the real save path.
@@ -1011,7 +1010,7 @@ function editableControl(tree, key) {
     const remove = buttonFor(tree, node => textOf(node).trim() === 'Remove policy and roll back to legacy adapter')
     await remove.props.onClick()
     tree = switchPage(app, app.rerender(), 'Triggers')
-    assert.equal(policyInput(tree, 'triggers-waterPct')?.props.value, '25', 'rollback must reload the legacy draft even when local edits were dirty')
+    assert.equal(policyInput(tree, 'triggers-waterPct')?.props.value, '', 'rollback must reload the legacy draft even when local edits were dirty (default water off = empty)')
   }
   const noDraftReset = replaceOnce(policySource, '      dirtyRef.current = false\n', '')
   await assert.rejects(verifyRollbackReload(noDraftReset), /rollback must reload the legacy draft/)

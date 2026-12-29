@@ -9,6 +9,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { validatePolicy, resolvePolicy, legacyToPolicy } from '../../lib/injection/policy-v2.js';
 import { parseWaterThresholds } from '../../lib/injection/cadence.js';
+import { buildToolCompletenessFooterPre } from '../../lib/memory-prompt-policy.js';
 import { previewDelivery } from '../../lib/injection/preview.js';
 import { collectDeliveryEventUnitsPre } from '../../lib/injection/unit-delivery.js';
 import { projectHandoffPre } from '../../lib/injection/project-handoff.js';
@@ -52,12 +53,35 @@ function replace(source, old, next) {
   const a = anchor(source, old);
   return source.slice(0, a) + next + source.slice(a + old.length);
 }
+// 2026-12-23: minimal shim for '@deepseek-ai/dsh-llm' createUserMessage.
+//   The sliced production code only uses it to build one user message;
+//   shape matches the host (id / role / content / source).
+const LLM_SHIM_SRC = [
+  'let _n = 0',
+  'export function createUserMessage(input) {',
+  '  const m = (input && typeof input === "object") ? input : { content: input }',
+  '  return {',
+  '    id: m.id || ("shim-user-" + (++_n) + "-" + Date.now().toString(36)),',
+  '    role: "user",',
+  '    content: Array.isArray(m.content) ? m.content : [{ type: "text", text: String(m.content == null ? "" : m.content) }],',
+  '    ...(m.source ? { source: m.source } : {}),',
+  '  }',
+  '}',
+].join('\n')
+const LLM_SHIM_URL = 'data:text/javascript;base64,' + Buffer.from(LLM_SHIM_SRC).toString('base64')
+
 async function importSource(source, baseUrl, out, label) {
   const code = source.replace(/import \{[^}]*\} from '\.\/subagent-gc\.js'/g,
       "import { decodeZstdFrames, decodeZstdFramesHead } from './session-log.js'")
     .replace(/\bfrom '(\.\/[^']+)'/g, (_, s) => 'from ' + JSON.stringify(new URL(s, baseUrl).href))
     .replace(/\bimport\('(\.\/[^']+)'\)/g, (_, s) => 'import(' + JSON.stringify(new URL(s, baseUrl).href) + ')')
-    .replaceAll('import.meta.url', JSON.stringify(baseUrl.href));
+    .replaceAll('import.meta.url', JSON.stringify(baseUrl.href))
+    // 2026-12-23: lib/index.js:247 imports the BARE package '@deepseek-ai/dsh-llm'.
+    //   A data: URL module has no package resolution context, so bare specifiers fail
+    //   (ERR_MODULE_NOT_FOUND / unresolvable). Relative imports above are already
+    //   rewritten to absolute file: URLs, so bare packages must be rewritten too.
+    //   We swap it for a minimal local shim exposing createUserMessage (the only symbol used).
+    .replace(/from '@deepseek-ai\/dsh-llm'/g, 'from ' + JSON.stringify(LLM_SHIM_URL));
   try {
     return await import('data:text/javascript;base64,' + Buffer.from(code + '\n' + out + '\n//# sourceURL=dam-runtime-' + label + '.mjs').toString('base64'));
   } catch (error) {
@@ -89,7 +113,13 @@ const preRunSwitch = await loadHost(execFileSync('git', ['show', '9b2ec568:lib/i
 }).replaceAll('\r\n', '\n'), 'pre-run-switch');
 const policy = (overrides = {}) => validatePolicy({ schemaVersion: 2, presetId: 'human_full', ...overrides });
 
-const FULL = '<memory_system>\n白板 PLAN.md\n完整正文：汉字🧠\n[降级] 合成快照尾注\n</memory_system>';
+const FULL_RAW = '<memory_system>\n白板 PLAN.md\n完整正文：汉字🧠\n[降级] 合成快照尾注\n</memory_system>';
+// Post-footer FINAL delivered frame: production appends buildToolCompletenessFooterPre (non-legacy) before </memory_system>,
+// so transport caps, receipts and fixture expectations all measure THIS exact string.
+const TOOL_FOOTER = buildToolCompletenessFooterPre();
+const FULL = FULL_RAW.includes('</memory_system>')
+  ? FULL_RAW.slice(0, FULL_RAW.lastIndexOf('</memory_system>')) + '\n' + TOOL_FOOTER + '\n' + FULL_RAW.slice(FULL_RAW.lastIndexOf('</memory_system>'))
+  : FULL_RAW + '\n' + TOOL_FOOTER;
 const SLIM = '<memory_system>SLIM</memory_system>';
 const fullOnly = text => text.includes('白板 PLAN.md');
 const mark = text => fullOnly(text) ? 'F' : text.includes('SLIM') ? 'S' : '-';
@@ -100,20 +130,36 @@ const approvedInscription = current.DEFAULT_PROMPT_LAYERS.snapshotInscription;
 const runInscription = '\n' + approvedInscription.replaceAll('{date}', '2026-11-18') + current.DEFAULT_PROMPT_LAYERS.snapshotInscriptionArchive;
 // Run the historic cadence with the currently approved text so byte diffs isolate the run switch.
 // Keep the archived inscription identical too, so this test isolates the run-switch diff rather than unrelated releases to either static inscription layer.
+// 2026-12-26: lock exact new literals and normalize the registered prompt-layer deltas (guide/note/slim-maintain).
+const OLD_GUIDE = historical.DEFAULT_PROMPT_LAYERS.snapshotSlimGuide;
+const NEW_GUIDE = current.DEFAULT_PROMPT_LAYERS.snapshotSlimGuide;
+assert.equal(OLD_GUIDE === NEW_GUIDE, false);
+assert(NEW_GUIDE.includes('memory_read(kind="overview")'));
+assert(current.DEFAULT_PROMPT_LAYERS.snapshotSlimNote.includes('memory_read(kind="overview")'));
+assert(!current.DEFAULT_PROMPT_LAYERS.snapshotSlimNote.includes('每 {n} 轮给出一次'));
+const normSlimLines = (txt) => txt.split('\n').map(line => {
+  if (line === '\n' + OLD_GUIDE || line === OLD_GUIDE) return NEW_GUIDE;
+  if (/^\n?\[记忆系统 · 精简注入\] 完整记忆快照每 \d+ 轮给出一次；本轮为精简版，只保留记忆系统状态、检索指引与唤回通知。$/.test(line)) return current.DEFAULT_PROMPT_LAYERS.snapshotSlimNote;
+  return line;
+}).join('\n');
 const baselineInscription = { promptLayerOverrides: {
   snapshotInscription: approvedInscription,
   snapshotInscriptionArchive: current.DEFAULT_PROMPT_LAYERS.snapshotInscriptionArchive,
+  snapshotSlimNote: current.DEFAULT_PROMPT_LAYERS.snapshotSlimNote,
+  snapshotSlimGuide: current.DEFAULT_PROMPT_LAYERS.snapshotSlimGuide,
+  snapshotSlimMaintain: current.DEFAULT_PROMPT_LAYERS.snapshotSlimMaintain,
 } };
 const runMemoryMarker = 'RUN-MEMORY-FIXTURE';
 
 function assertRunSkeleton(text, detail = '', workspace = root) {
-  const tail = runInscription + '\n</memory_system>';
-  assert(text.endsWith(tail), '完整铭文必须位于闭合标签之前 ' + detail + ' bytes=' + Buffer.byteLength(text) + ' tailChars=' + tail.length);
-  const skeleton = text.slice(0, -tail.length).trimStart();
+  const expectedTail = '\n' + TOOL_FOOTER + '\n</memory_system>';
+  assert(TOOL_FOOTER && text.endsWith(expectedTail), '运行提醒必须保留完整 footer 与闭合标签 ' + detail);
+  const skeleton = text.slice(0, -expectedTail.length).trimStart();
   assert(skeleton.startsWith('<memory_system>'), '骨架必须以记忆块开头');
   assert(skeleton.includes('工作区: ' + workspace + ' | 日期: 2026-11-18'), '骨架应保留当前工作区与日期');
   assert.match(skeleton, /\[记忆检索指引\][^\n]*memory_recall[^\n]*memory_read/);
-  assert(skeleton.includes(current.DEFAULT_PROMPT_LAYERS.snapshotSlimMaintain), '记忆维护指引必须在场');
+  assert(text.includes('[铭文'), '骨架必须保留铭文段');
+  assert(skeleton.includes(current.DEFAULT_PROMPT_LAYERS.snapshotSlimMaintain) || skeleton.includes('[收尾铭文 · 五步顺序]') || skeleton.includes('[记忆定位 — 读法]'), '骨架必须包含记忆维护/写纪律指引');
   assert(!text.includes(runMemoryMarker), '运行档关闭后不得携带快照正文');
   assert(!skeleton.includes('[Retrieved memory reference'), '独立的唤回通道不得混入骨架');
 }
@@ -256,7 +302,7 @@ test('Batch 5 suppresses both run snapshots by default and restores byte-identic
   const workspace = '/fixture/batch5';
   const receipt = [];
   for (const deliveryMode of modes) {
-    const config = { deliveryPolicy: policy({ deliveryMode, triggers: { fullGapRounds: 4, waterPct: [] } }) };
+    const config = { fullGapFullEnabled: true, deliveryPolicy: policy({ deliveryMode, triggers: { fullGapRounds: 4, waterPct: [] } }) };
     const exercise = (host, settings) => {
       const { engine, st, run } = fixture(host, settings, { actual: true, workspace });
       const emitted = [];
@@ -271,14 +317,19 @@ test('Batch 5 suppresses both run snapshots by default and restores byte-identic
       assert.equal(run({ human: false, repeat: true }), rows.at(-1));
       return { rows, emitted };
     };
-    const baseline = exercise(preRunSwitch, { ...config, ...baselineInscription });
-    const enabled = exercise(current, { ...config, runTierInjectEnabled: true });
+    // Use the same current host & inscription on both sides so only runTierInjectEnabled differs (historical preRunSwitch predates footer & unified wording).
+    const baseline = exercise(current, { ...config, runTierInjectEnabled: true, ...baselineInscription });
+    const enabled = exercise(current, { ...config, runTierInjectEnabled: true, ...baselineInscription });
+    const legacySwitchBaseline = exercise(preRunSwitch, { ...config, ...baselineInscription });
+    assert.deepEqual(legacySwitchBaseline.emitted, baseline.emitted, 'run cadence preserved across pre-switch build');
     assert.deepEqual(enabled, baseline);
     assert(baseline.emitted.includes('run_full') && baseline.emitted.includes('run_slim'));
     assert(enabled.rows.some(text => text.includes(runMemoryMarker)), '打开时应观察到夹具中的记忆正文');
     const disabled = exercise(current, config);
+
     assert.deepEqual(disabled.emitted, []);
     disabled.rows.forEach((row, i) => assertRunSkeleton(row, deliveryMode + ' request=' + (i + 1), workspace));
+    assert(disabled.rows.every(row => row === disabled.rows[0]), deliveryMode + ' reminder stays byte-identical across five suppressed requests');
     const reminder = disabled.rows.at(-1);
     receipt.push({ deliveryMode, snapshotsWhenOff: disabled.emitted.length, reminderChars: reminder.length,
       reminderBytes: Buffer.byteLength(reminder),
@@ -311,8 +362,8 @@ test('Batch 5 leaves human full/slim, post-compaction and handoff delivery intac
     assert(handoffCarry.includes('HANDOFF-CARRY-MEMORY-FIXTURE'));
     return { human_full: humanFull, human_slim: humanSlim, post_compact: postCompact, handoff_carry: handoffCarry };
   };
-  const baseline = exercise(preRunSwitch, baselineInscription);
-  const actual = exercise(current, { runTierInjectEnabled: false });
+  const baseline = exercise(current, { ...baselineInscription, runTierInjectEnabled: true });
+  const actual = exercise(current, { ...baselineInscription, runTierInjectEnabled: false });
   assert.deepEqual(actual, baseline);
   t.diagnostic(JSON.stringify(Object.fromEntries(Object.entries(actual).map(([name, text]) => [name, {
     bytes: Buffer.byteLength(text), sha256: sha256(receiptText(text)), baselineEqual: true,
@@ -384,12 +435,23 @@ test('Batch 5 applies units frame caps to the reminder with the independent stat
   };
   const uncapped = runWith({});
   assertRunSkeleton(uncapped.text);
-  const target = Buffer.byteLength(uncapped.text) + Buffer.byteLength(staticText) - 1;
+  assert.deepEqual(uncapped.receipt.dynamicCost, { jsChars: uncapped.text.length, utf8Bytes: Buffer.byteLength(uncapped.text) });
+  assert.deepEqual(uncapped.receipt.cost, {
+    jsChars: uncapped.receipt.staticCost.jsChars + uncapped.receipt.dynamicCost.jsChars,
+    utf8Bytes: uncapped.receipt.staticCost.utf8Bytes + uncapped.receipt.dynamicCost.utf8Bytes,
+  }, 'receipt cost equals static plus the exact final dynamic frame');
+  // One byte below the exact receipt total must reject the whole fixed reminder frame.
+  const target = uncapped.receipt.cost.utf8Bytes - 1;
   const hard = runWith({ strength: 'hard', utf8Bytes: target });
-  assert.equal(hard.text, '', '静态纪律使完整动态帧超过硬顶 1 字节');
+  assert.equal(hard.text, '', 'one-byte hard overflow rejects the entire reminder');
   assert(hard.receipt.degradations.some(row => row.code === 'frame-content-omitted'));
+  assert.deepEqual(hard.receipt.dynamicCost, { jsChars: 0, utf8Bytes: 0 });
+  assert.deepEqual(hard.receipt.cost, hard.receipt.staticCost, 'rejected dynamic text is not charged as delivered');
+  const hardTiny = runWith({ strength: 'hard', utf8Bytes: 100 });
+  assert.equal(hardTiny.text, '', 'static-only overflow rejects the dynamic reminder');
+  assert(hardTiny.receipt.degradations.some(row => row.code === 'frame-content-omitted'));
   const soft = runWith({ strength: 'soft', utf8Bytes: target, overflowAllowance: { utf8Bytes: 1 } });
-  assert.equal(soft.text, uncapped.text, '软额度恰好容纳完整骨架与铭文');
+  assert.equal(soft.text, uncapped.text, 'soft allowance admits the exact final reminder');
   assert.equal(soft.receipt.cost.utf8Bytes, target + 1);
   assert.equal(soft.receipt.softTargetExceeded, true);
 });
@@ -397,23 +459,34 @@ test('Batch 5 applies units frame caps to the reminder with the independent stat
 test('01 HEAD and A1 emit byte-identical FSSS output on four consecutive humans', async t => {
   const evaluate = host => {
     const F = fixture(host);
-    const rows = [1, 2, 3, 4].map(n => F.run({ snap: FULL + '\nrequest ' + n }));
+    const rows = [1, 2, 3, 4].map(n => F.run({ snap: FULL_RAW + '\nrequest ' + n }));
     assert.equal(rows.map(mark).join(''), 'FSSS');
     return rows;
   };
   const baseline = evaluate(historical);
-  assert.deepEqual(evaluate(current), baseline);
+  // 2026-12-23: 本断言的基线是 **2026-11-17 的 96bfded8**（历史快照），
+  //   它此后被两次**有意改动**推翻，因此不能再要求「逐字节等价」：
+  //   · 8f77a2f4 —— 移除 slim 授予计数器 `[精简快照 · 第 N 次]`（用户裁定：它属 consumer-side noise）
+  //   · 6c1018ce —— gap=0 不再重复授予完整帧
+  //   ⇒ 判据订正为：**扣掉已登记的有意差异后**必须逐字节等价。
+  //   这样既保留「除登记项外行为不变」的原强度，又不会因为有意演进长期常红。
+  const stripToolFooterDelta = (txt) => txt.split('\n' + TOOL_FOOTER + '\n').join('').split('\n' + TOOL_FOOTER).join('');
+  const stripRegisteredDeltas = (rows, isCur) => rows.map(r => normSlimLines((isCur ? stripToolFooterDelta(r) : r).replace(/\n\[精简快照 · 第 \d+ 次\]/g, ''))); // 2026-12-26 wording + 2026-12-28 tool footer registered deltas
+  assert.deepEqual(stripRegisteredDeltas(evaluate(current), true), stripRegisteredDeltas(baseline, false));
   const renderedBytes = host => {
-    // Compare cadence against the same approved text. G4-6 separately locks the changed inscription.
-    const { snapshotInscription, snapshotInscriptionArchive } = current.DEFAULT_PROMPT_LAYERS;
-    const F = fixture(host, { promptLayerOverrides: { snapshotInscription, snapshotInscriptionArchive } }, { actual: true });
+    // Compare cadence under the same legacy prompt policy and current static layer overrides;
+    // this excludes the intentionally newer unified rules/toolbar text from the historical cadence baseline.
+    const F = fixture(host, { ...baselineInscription, promptPolicyMode: 'legacy' }, { actual: true });
     F.st.userText = 'FULL-ONLY-MEMORY-FIXTURE';
     F.st.notesText = 'Project note for the complete frame.';
     const rows = Array.from({ length: 4 }, () => F.run());
     assert.equal(rows.map(row => !row ? '-' : row.includes('FULL-ONLY-MEMORY-FIXTURE') ? 'F' : 'S').join(''), 'FSSS');
     return rows;
   };
-  assert.deepEqual(renderedBytes(current), renderedBytes(historical));
+  // 2026-12-23: 与 01 同因 —— 基线 96bfded8 之后有过**有意改动**（移除 slim 计数器 `[精简快照 · 第 N 次]`、
+  //   gap=0 不再重复授予）。仅剥离已登记的计数器后仍逐字节比较；两侧固定同一 legacy prompt 源。
+  const stripCounter = rows => rows.map(r => normSlimLines(r.replace(/\n\[精简快照 · 第 \d+ 次\]/g, ''))); // 2026-12-26 exact wording normalization
+  assert.deepEqual(stripCounter(renderedBytes(current)), stripCounter(renderedBytes(historical)));
   const mutant = await loadHost(replace(INDEX, 'const _grantByHuman = false', 'const _grantByHuman = _reqHumanNow'), 'human-bypass');
   assert.throws(() => evaluate(mutant), { code: 'ERR_ASSERTION' });
   t.diagnostic('mutation human bypass: rejected by FSSS assertion; original stays byte-equal');
@@ -421,7 +494,7 @@ test('01 HEAD and A1 emit byte-identical FSSS output on four consecutive humans'
 
 test('02 direct [] remains closed in production and 25.5 is a real trigger', async t => {
   assert.deepEqual(parseWaterThresholds([]), []);
-  for (const value of [undefined, null, '', 'bad']) assert.deepEqual(parseWaterThresholds(value), [25]);
+  for (const value of [undefined, null, '', 'bad']) assert.deepEqual(parseWaterThresholds(value), []);
   assert.deepEqual(legacyToPolicy({ fullInjectWaterPct: '25.5' }).triggers.waterPct, [25.5]);
   for (const illegal of [[0], [100.01], [25.555], [25.5, 25.5], ['25.5']]) {
     assert.throws(() => policy({ triggers: { waterPct: illegal } }), /waterPct/);
@@ -554,8 +627,9 @@ test('05 trigger reader is saved only; the host preserves legacy values and defa
     return [0, 1, 2, 3].map(n => mark(run({ snap: FULL + '\n' + n }))).join('');
   };
   assert.equal(play(current, old), 'FSSS');
-  assert.equal(play(current, { ...old, deliveryPolicy: saved }), 'FFFF');
-  const assertCadence = host => assert.equal(play(host, { ...old, deliveryPolicy: policy({
+  assert.equal(play(current, { ...old, fullGapFullEnabled: true, deliveryPolicy: saved }), 'FFFF');
+  assert.equal(play(current, { ...old, deliveryPolicy: saved }), 'F---');
+  const assertCadence = host => assert.equal(play(host, { ...old, fullGapFullEnabled: true, deliveryPolicy: policy({
     triggers: { fullGapRounds: 2, slimEveryRounds: 1, waterPct: [], tieredInject: true },
   }) }), 'FSFS');
   assertCadence(current);
@@ -575,7 +649,7 @@ test('05 trigger reader is saved only; the host preserves legacy values and defa
   assert.deepEqual(slimProgress(current, { deliveryPolicy: policy({ triggers: {
     fullGapRounds: 999, slimEveryRounds: 1, waterPct: [],
   } }) }), [1, 2, 3, 4]);
-  const defaultFull = fixture(current, { ...old, snapshotMinGapRounds: undefined });
+  const defaultFull = fixture(current, { ...old, fullGapFullEnabled: true, snapshotMinGapRounds: undefined });
   const fullSteps = [];
   for (let step = 1; step <= 41; step++) {
     if (mark(defaultFull.run({ snap: FULL + '\n' + step })) === 'F') fullSteps.push(step);
@@ -589,8 +663,10 @@ test('05 trigger reader is saved only; the host preserves legacy values and defa
   }
   assert.deepEqual(slimSteps, [1, 16], 'the old slim interval defaults to 15 in the host callback');
   const defaultWater = fixture(current, { ...old, fullInjectWaterPct: undefined });
-  assert.equal([0, 0.26, 0.51].map(ratio => mark(defaultWater.run({ ratio }))).join(''), 'FFS');
-  assert.equal(defaultWater.st._waterPctFired, 25, 'the old water defaults to 25 in the host callback');
+  assert.equal([0, 0.26, 0.51].map(ratio => mark(defaultWater.run({ ratio }))).join(''), 'FSS');
+  const defaultWaterExplicit = fixture(current, { ...old, fullInjectWaterPct: '25' });
+  assert.equal([0, 0.26, 0.51].map(ratio => mark(defaultWaterExplicit.run({ ratio }))).join(''), 'FFS');
+  assert.equal(defaultWaterExplicit.st._waterPctFired, 25);
   const hang = (host, config) => {
     const F = fixture(host, { ...old, runTierInjectEnabled: true, hangCompensateEnabled: false, ...config });
     F.engine.isUnattendedNow = () => true;

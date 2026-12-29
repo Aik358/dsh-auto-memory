@@ -31,6 +31,7 @@ process.env.HOME = root; process.env.DSH_HOME = root;
 fs.writeFileSync(path.join(root, 'dsh-auto-memory.json'), JSON.stringify({
   memoryRoot: path.join(root, 'memory'), userMemoryDir: path.join(root, 'user'),
   handoffEnabled: true, ledgerDocEnabled: false, autoContinueEnabled: true, teamEnabled: false, externalSources: {}, autoConsolidate: false,
+  projectionMode: 'legacy_files', memoryWriteFallbackMode: 'legacy',
 }));
 const tools = [];
 let engine = null;
@@ -211,6 +212,31 @@ try {
   await note.execute({ kind: 'handoff', content: mkLedger() }, { agent });
   const hc1 = (await cps()).filter((x) => String(x.kind) === 'handoff').length;
   ok(hc1 === hc0, '★★C1-6c 同内容重放，handoff 检查点数不变', `${hc0} → ${hc1}`);
+
+  // ── 第一组（Memory V2 默认契约）：projectionMode=event_views 下 handoff 写事件或 Inbox，不建时间戳账本 ──
+  console.log('');
+  console.log('[C1-V2] Memory V2 默认 event_views：handoff 写事件检查点 / 无归属进 Inbox，不建时间戳账本');
+  {
+    const savedProj = engine.config.projectionMode;
+    const savedFb = engine.config.memoryWriteFallbackMode;
+    try {
+      engine.config.projectionMode = 'event_views';
+      engine.config.memoryWriteFallbackMode = 'inbox';
+      const v2ev = await esp.create(storePath, { name: 'C1 V2 handoff 归属事件' });
+      const ckBefore = (await esp.detail(storePath, v2ev.id)).event.checkpoints.length;
+      const tsFilesBefore = fs.readdirSync(hd).filter((n) => /^handoff-\d{8}-\d{6}/.test(n)).sort();
+      const rV2 = await note.execute({ kind: 'handoff', eventId: v2ev.id, content: mkLedger() + '\nV2-C1-EVENT-MARKER\n' }, { agent });
+      const ckAfter = (await esp.detail(storePath, v2ev.id)).event.checkpoints.length;
+      ok(String(rV2).includes('projectionMode=event_views') && ckAfter === ckBefore + 1, '★C1-V2a event_views + eventId 写入事件检查点（不建账本文件）', String(rV2).slice(0, 100));
+      const rInbox = await note.execute({ kind: 'handoff', content: mkLedger() + '\nV2-C1-INBOX-MARKER\n' }, { agent });
+      ok(/recordId=rec_/.test(String(rInbox)), '★C1-V2b event_views 无 eventId + fallback=inbox 写入收件箱返回 recordId', String(rInbox).slice(0, 120));
+      const tsFilesAfter = fs.readdirSync(hd).filter((n) => /^handoff-\d{8}-\d{6}/.test(n)).sort();
+      ok(JSON.stringify(tsFilesBefore) === JSON.stringify(tsFilesAfter), '★C1-V2c 全程未新增任何 handoff-YYYYMMDD-HHMMSS.md 时间戳账本', tsFilesAfter.length);
+    } finally {
+      engine.config.projectionMode = savedProj;
+      engine.config.memoryWriteFallbackMode = savedFb;
+    }
+  }
 } finally {
   // ★★2026-10-25 修（全量回归实测抓到 · 进程退出崩溃）：**必须在 finally 恢复被 patch 的全局定时器/fetch**。
   //   实测：全量并行时本套件概率 exit=3221226505（0xC0000409 / libuv `UV_HANDLE_CLOSING` 断言），

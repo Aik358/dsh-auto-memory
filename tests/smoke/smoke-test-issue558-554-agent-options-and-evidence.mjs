@@ -27,7 +27,7 @@ const damPath = (rel) => path.join(ROOT, rel)
 const readSrc = (rel) => fs.readFileSync(damPath(rel), 'utf8')
 /** ★本仓铁律：套件里做锚点匹配前必须先把源码归一成 LF（CRLF 下含 \n 的锚串恒不命中）。 */
 const toLF = (s) => String(s).replace(/\r\n/g, '\n')
-const IX = toLF(readSrc('lib/index.js'))
+const IX = toLF(readSrc('lib/index.js')) + '\n' + fs.readFileSync(new URL('../../lib/upgrade/job.js', import.meta.url), 'utf8').replace(/export (?:async )?function ([A-Za-z0-9_$]+)ExternalPre/g, 'function $1')
 const CLI = toLF(readSrc('lib/client.js'))
 
 /* ══ 提取被测函数（源码抽取式：与生产同源，不抄实现） ══ */

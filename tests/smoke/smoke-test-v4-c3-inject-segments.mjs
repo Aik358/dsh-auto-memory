@@ -72,6 +72,8 @@ function makeFakeThis(o = {}) {
       handoffEnabled: o.handoffEnabled !== false, handoffPlanChars: 1200, handoffLedgerChars: 800,
       dayBoundaryMinutes: 450, autoConsolidate: true, promptLayerOverrides: {},
       rulesLayeringMode: 'off', waterLevelAdvisory: false, externalMemoryEnabled: false,
+      // Memory V2 契约更新：原默认即注入 [待审理账本]，现默认 eventUnarchivedNoticeEnabled=false 不注入；需要验证模板时显式传 true
+      eventUnarchivedNoticeEnabled: o.eventUnarchivedNoticeEnabled === true,
     },
     memToday: () => '2026-10-24',
     parseCalendar: () => [],
@@ -105,7 +107,10 @@ ok(withCards.includes('最近交接'), '对照：账本段也在')
 ok(withCards.indexOf('最近交接') < withCards.indexOf('事件卡片'), '正：事件卡片**在账本之后**（位置契约）')
 
 console.log('[C3-3] 有未归档 ⇒ 段出现 + 只报计数不列清单 + ≤200 字符')
-const withUn = runCase({ eventUnarchivedCount: 517 })
+// Memory V2 契约更新：原断言不传开关也出 [待审理账本] 段，现验证默认关闭零注入，显式 eventUnarchivedNoticeEnabled:true 时才注入
+const withoutNoticeSwitch = runCase({ eventUnarchivedCount: 517, eventUnarchivedSkipped: 3 })
+ok(!withoutNoticeSwitch.includes('待审理账本'), '正：Memory V2 默认 eventUnarchivedNoticeEnabled=false ⇒ 即使有未归档也不注入 [待审理账本]')
+const withUn = runCase({ eventUnarchivedCount: 517, eventUnarchivedNoticeEnabled: true })
 ok(withUn.includes('待审理账本'), '正：段标题出现')
 ok(withUn.includes('517'), '正：如实报计数 517')
 // 只取本段（标题行 + 紧随的「· …」正文行），不拿它后面的其它段充数
@@ -116,16 +121,18 @@ ok(!/handoff-[0-9]{8}/.test(seg), '负：**不列文件名清单**（只有一�
 ok(seg.length <= 200, '段长 ≤200（实测 ' + seg.length + ' 字符，含标题）')
 // ★模板最坏长度：用**最大可能计数**（9 位数字 + 9 位跳过数）算出理论上界并断言 ≤200。
 //   这取代了原来的运行时 char 夹紧（那个夹紧永远触发不到 ⇒ 死代码）。
-const worst = runCase({ eventUnarchivedCount: 999999999, eventUnarchivedSkipped: 999999999 })
+const worst = runCase({ eventUnarchivedCount: 999999999, eventUnarchivedSkipped: 999999999, eventUnarchivedNoticeEnabled: true })
 const worstLines = worst.split('\n')
 const wAt = worstLines.findIndex((l) => l.includes('待审理账本'))
 const worstSeg = wAt >= 0 ? [worstLines[wAt], worstLines[wAt + 1] || ''].join('\n') : ''
 ok(worstSeg.length <= 200 && worstSeg.length > 0, '模板最坏长度 ≤200（实测 ' + worstSeg.length + ' 字符）')
 
 console.log('[C3-4] 非账本跳过数：0 时不写、>0 时如实写')
-const withSkip0 = runCase({ eventUnarchivedCount: 5, eventUnarchivedSkipped: 0 })
+// Memory V2 契约更新：必须显式开启 eventUnarchivedNoticeEnabled:true 并确认段已出现，避免「整段未注入」导致负断言空真
+const withSkip0 = runCase({ eventUnarchivedCount: 5, eventUnarchivedSkipped: 0, eventUnarchivedNoticeEnabled: true })
+ok(withSkip0.includes('待审理账本'), '前置：开关开启时段确实出现（防负断言空真）')
 ok(!withSkip0.includes('非账本已跳过'), '正：skipped=0 ⇒ 不提该分句')
-const withSkip3 = runCase({ eventUnarchivedCount: 5, eventUnarchivedSkipped: 3 })
+const withSkip3 = runCase({ eventUnarchivedCount: 5, eventUnarchivedSkipped: 3, eventUnarchivedNoticeEnabled: true })
 ok(withSkip3.includes('3 篇非账本已跳过'), '正：skipped=3 ⇒ 如实写「3 篇非账本已跳过」')
 
 console.log('[C3-5] 事件卡片段能被摘要降级吃掉（priority=normal）—— 预算极小时不撑爆')

@@ -95,6 +95,23 @@ try {
   ok(p2.value.nextCursor === null, '★正：末页 nextCursor=null')
 
   // ★2026-10-25 判据更新（用户裁定：自证式 expectToken 守卫废除 ⇒ 改服务端签发令牌）。
+  // [D2-3-V2] Memory V2 默认契约：allowLegacyCurateWrite=false 时旧写盘入口封禁返回 410 retired
+  console.log('[D2-3-V2] Memory V2 默认封禁：allowLegacyCurateWrite=false ⇒ 草案只读预览，写盘一律 410 event-curate-write-retired')
+  {
+    engine.config.allowLegacyCurateWrite = false
+    const v2Draft = await call(API['event-curate'], { limit: 40 })
+    ok(v2Draft.status === 200 && v2Draft.value.ok === true, 'V2 默认出草案仍 200（实测 ' + v2Draft.status + '）')
+    ok(v2Draft.value.dryRun === true, 'V2 默认草案强制 dryRun:true（只读预览）')
+    ok(!v2Draft.value.confirmToken, 'V2 默认预览不签发 confirmToken')
+    const wNoTok = await call(API['event-curate'], { candidateIds: ['cand-any'] })
+    ok(wNoTok.status === 410, '★★V2 默认写盘不带令牌 ⇒ 410（实测 ' + wNoTok.status + '）')
+    ok(wNoTok.value.code === 'event-curate-write-retired' && wNoTok.value.retired === true, '★★V2 默认返回 code=event-curate-write-retired（实测 ' + wNoTok.value.code + '）')
+    const wFakeTok = await call(API['event-curate'], { candidateIds: ['cand-any'], confirmToken: 'curate-fake-token-xxxx' })
+    ok(wFakeTok.status === 410 && wFakeTok.value.code === 'event-curate-write-retired', '★V2 默认带假令牌写盘也 410（实测 ' + wFakeTok.status + '）')
+  }
+  // 第二组（显式回滚兼容验证）：开启 allowLegacyCurateWrite=true，原样跑通旧 confirmToken/409/dryRun 全部断言
+  engine.config.allowLegacyCurateWrite = true
+
   //   旧断言正向验证的是「客户端同时送 confirmToken + expectToken 再互相比对」——
   //   那是**被推翻的机制**（两个值填一样就过，等于没守卫）。本段改为验证新契约的两端：
   //   出草案免令牌（只读凭什么要）、写盘必须有服务端签发的真令牌。

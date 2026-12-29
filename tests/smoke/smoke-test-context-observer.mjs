@@ -118,7 +118,7 @@ const turnStartEvent = (seq, turn, time) => ({ type: 'turn/start', seq, time: ti
 // ★2026-10-02 再演进：69→70（审计修复批 #174 新增 POST /team-control，loopback-only，无条件注册）。
 // ★issue #211（2026-10-04）再演进：70→71（新增 POST /python-setup/uninstall，无条件注册）。
     // ★R158（2026-10-31 · 团队共享线 B1/B3）：80 → 82。新增 POST /team-pause、POST /team-upgrade 两条无条件路由。
-if (h.registeredRoutes.length !== 88) throw new Error('route count drifted (expected 88, unconditional routes): ' + h.registeredRoutes.length)
+if (h.registeredRoutes.length !== 89) throw new Error('route count drifted (expected 89, unconditional routes): ' + h.registeredRoutes.length)
     const cfg = await h.prime()
     // 2026-08-26 裁定:reasoningObserverEnabled/contextBridgeObserveChildSessions 默认 true
     // (开源模型为主,思维链/分支是主要观测面);其余实验开关仍默认 false
@@ -312,7 +312,9 @@ const ENABLED = { associativeMemoryEnabled: true }
     if (afterNoOwner.runtimes.length !== runtimeCountBefore) throw new Error('ownerless events changed runtime population')
     console.log('P3e no-owner exclusion ✓ (no default leak, no anonymous runtime, droppedNoOwner=' + afterNoOwner.observer.droppedNoOwner + ')')
 
-    fire(h.eventHandlers, 'agent/pre-step', { agent: agentB, turn: 3, step: 1 }, async () => ({ kind: 'enter', messages: [] }))
+    // ★必须 await：pre-step 在 `await next()` 之后还有非阻塞状态段（含 stateFor 补缺核验），
+    //   不 await 就直接 disposed 会让 in-flight pre-step 在 dispose 之后重新创建 runtime B。
+    await fire(h.eventHandlers, 'agent/pre-step', { agent: agentB, turn: 3, step: 1 }, async () => ({ kind: 'enter', messages: [] }))
     const disposedHandler = h.eventHandlers.get('agent/disposed')
     disposedHandler({ agent: agentB })
     const postDispose = await rowOf(h.registeredRoutes, 'session-b')

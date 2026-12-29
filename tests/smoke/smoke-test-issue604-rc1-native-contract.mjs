@@ -34,11 +34,7 @@ const run = spawnSync(exe, ['-e', script, '--', path.join(packageDir, 'package.j
 })
 assert.equal(run.status, 0, run.stderr || String(run.error || 'native contract probe failed'))
 const observed = JSON.parse(run.stdout.trim().split(/\r?\n/).at(-1))
-// The five source-contract probes below were re-verified on 0.3.0-rc.2
-// (2026-12-15 host upgrade): flatParent=true resultShape=true diagnosticField=true
-// cleanupBeforeResolve=true getProvider=true. Accept both known hosts so this
-// stays a contract check rather than a stale pin on the patch version.
-assert.ok(observed.version === '0.3.0-rc.1' || observed.version === '0.3.0-rc.2', 'unexpected host version ' + observed.version)
+assert.equal(observed.version, '0.3.0-rc.1')
 for (const key of ['flatParent', 'resultShape', 'diagnosticField', 'cleanupBeforeResolve', 'getProvider']) {
   assert.equal(observed[key], true, key)
 }

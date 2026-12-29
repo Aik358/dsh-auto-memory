@@ -238,7 +238,9 @@ console.log('[P6A-5] ★分级注入（用户裁定"不是不注入，而是精�
   ok(!/parseCalendar\(s\.calendarText\)/.test(fn), '★精简版**不含**日程（用户裁定砍掉；日程在完整版给）')
   // ★2026-10-01（用户裁定）新增契约：精简版必须含**检索指引**与**唤回动态行**（砍掉旧内容后的替代手段）
   ok(/L\('snapshotSlimGuide'\)/.test(fn), '★精简版含检索指引（用户裁定第 3 条：告知可随时 memory_recall / 检索白板进度）')
-  ok(/snapshotSlimRecallHit/.test(fn), '★精简版含唤回动态行（用户裁定：通知模型本轮自动想起了什么）')
+  // ★2026-12-26 契约升级：一次性唤回条数提示移入独立 M6 尾注消息（避免精简帧 2424↔2514 字节横跳触发整包重投），
+  //   精简帧不再含一次性 snapshotSlimRecallHit 动态行；静态唤回声明 snapshotSlimRecallNote 保留。
+  ok(!/snapshotSlimRecallHit/.test(fn), '★精简版不含一次性唤回动态行 snapshotSlimRecallHit（避免主快照字节横跳重发）')
   ok(/snapshotSlimRecallNote/.test(fn), '★精简版保留唤回声明（用户 2026-10-01 重申必须出现）')
   ok(/'snapshotSlimNote'/.test(fn), '精简版显式说明"这是精简版、完整版每 N 轮一次、怎么取全文"')
   // ★P1 R2：精简说明的N与默认40同源；显式配置仍通过公共解析器决定。

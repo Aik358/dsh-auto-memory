@@ -32,6 +32,7 @@ writeFileSync(path.join(home, 'dsh-auto-memory.json'), JSON.stringify({
   userMemoryDir: path.join(root, '.user-root'),
   projectMemoryDir: '.project-memory',
   handoffEnabled: true,
+  continueDeliveryMode: 'legacy_ritual', // P2a：H1 验证旧刷新仪式 prompt 契约，显式指定 legacy_ritual（纯 V2 默认 compact_card 不返回仪式 prompt）
   externalSources: {},
 }), 'utf8')
 process.env.DSH_HOME = home
@@ -174,7 +175,8 @@ console.log('[continue-host] H10 材料跟源会话工作区走(修「工作目�
 //   此处构造「state.ws 仍指向 A(H1 的 session-start 所设)、源会话在 B」的场景对拍。
 {
   const SRC = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
-  ok(/async buildPrevSessionPack\(preferSid\) \{[\s\S]{0,3000}?const p = await this\.resolvePathsForSession\(sid\)/.test(SRC),
+  const CARRY_SRC = readFileSync(new URL('../../lib/continuation/carry.js', import.meta.url), 'utf8')
+   ok(/export async function buildPrevSessionPackPre\([\s\S]{0,3200}?const p = await this\.resolvePathsForSession\(sid\)/.test(CARRY_SRC) && SRC.includes('buildPrevSessionPackPre.call(this, preferSid'),
     'S-guard 包落盘目录按源会话解析(resolvePathsForSession(sid))')
   ok(/async buildContinueCarry\(preferSid\) \{[\s\S]{0,1600}?const p = await this\.resolvePathsForSession\(String\(preferSid \|\| this\.currentSessionId\(\) \|\| ''\)\)/.test(SRC),
     'S-guard 材料 PLAN/账本按源会话解析(resolvePathsForSession(preferSid…))')
@@ -215,7 +217,8 @@ console.log('[continue-host] H11 源会话文件缺失时拒绝 _lastAgent 顶�
 //     新代码必须:身份=ghost、无 other 材料/模型、wsFallback=true、workspaceId=''。
 {
   const SRC = readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
-  ok(SRC.includes('if (want && cand !== want) break'),
+  const CARRY_SRC_H11 = readFileSync(new URL('../../lib/continuation/carry.js', import.meta.url), 'utf8')
+  ok(CARRY_SRC_H11.includes('if (want && cand !== want) break') && SRC.includes('buildPrevSessionPackPre.call(this, preferSid'),
     'H11 源码守卫:want 显式给出时只找 want 的文件(不再静默扫 lastSid)')
   ok(SRC.includes("const prevSid = (pack && pack.sessionId) || String(preferSid || '') || this.currentSessionId()"),
     'H11 源码守卫:pack=null 时 prevSid 仍沿用显式 preferSid(不落全局最近活跃)')
@@ -252,7 +255,8 @@ console.log('[continue-host] H12 真实插件路由：未知投递保留pending�
       return { accepted: true }
     },
   }
-  await call(API.config, 'POST', { handoffEnabled: false, autoContinueEnabled: false })
+  // 第二组（显式回滚兼容）：legacy_ritual 下保留旧 prompt 投递拒绝、pending 恢复与完成后幂等返回语义。
+  await call(API.config, 'POST', { handoffEnabled: false, autoContinueEnabled: false, continueDeliveryMode: 'legacy_ritual' })
   const decidePath = '/api/dsh-auto-memory/auto-continue-decide'
   const first = await call(decidePath, 'POST', { action: 'manual', sessionId: SID })
   ok(first && !first.ok && first.error.includes('integration delivery rejected'), 'H12 投递拒绝透出真实错误')
@@ -268,9 +272,21 @@ console.log('[continue-host] H12 真实插件路由：未知投递保留pending�
   const retried = await call(decidePath, 'POST', { action: 'manual', sessionId: SID })
   ok(retried && retried.ok && retried.sessionId === 'session-integration-new-2', 'H12 源会话仍可成功重试')
   ok(JSON.parse(readFileSync(recordFile,'utf8')).status==='done' && JSON.parse(readFileSync(recordFile,'utf8')).to==='session-integration-new-2', 'H12 接受材料后才持久化真实后继')
-  const replay = await call(decidePath, 'POST', { action: 'manual', sessionId: SID })
+  // 幂等契约：显式 forceNew:false 的重复请求返回已有后继，不再建第三个会话（未传 forceNew 的手动再开语义见下方 V2 组）。
+  const replay = await call(decidePath, 'POST', { action: 'manual', sessionId: SID, forceNew: false })
   ok(replay && replay.ok && replay.sessionId === retried.sessionId && created === 2, 'H12 重复请求返回已有后继，不再建第三个会话')
   ok(ctlCalls[0][0] === 'cancel' && ctlCalls[0][1] === SID, 'H12 手动入口也停止指定旧回合')
+
+  // 第一组（新默认契约）：compact_card 默认档下手动未显式 forceNew:false 允许再开新窗口，
+  // 显式 forceNew:false 则命中已有完成回执幂等返回、不建第三个窗口。
+  await call(API.config, 'POST', { continueDeliveryMode: 'compact_card' })
+  const compactAgainDefault = await call(decidePath, 'POST', { action: 'manual', sessionId: SID })
+  ok(compactAgainDefault && compactAgainDefault.ok && compactAgainDefault.sessionId === 'session-integration-new-' + created,
+    'H12-V2 compact_card 默认手动允许显式再开新窗口（forceNew 默认 true）')
+  const createdBeforeForceFalse = created
+  const compactIdempotent = await call(decidePath, 'POST', { action: 'manual', sessionId: SID, forceNew: false })
+  ok(compactIdempotent && compactIdempotent.ok && compactIdempotent.sessionId === compactAgainDefault.sessionId && created === createdBeforeForceFalse,
+    'H12-V2 compact_card 显式 forceNew:false 幂等返回已有后继、不再建会话')
 }
 
 for (const d of effects) { try { if (typeof d === 'function') d() } catch (e) {} }

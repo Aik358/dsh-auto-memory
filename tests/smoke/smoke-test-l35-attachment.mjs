@@ -138,7 +138,7 @@ t('L3.5-9 renderAttachmentLinesPre 输出含「附件标记 + 绝对路径 + 体
 // ─────────────────────────────────────────────────────────────
 // L3.5-10 ★ 源码守卫: 三处接线必须真的在
 // ─────────────────────────────────────────────────────────────
-const src = readFileSync('lib/index.js', 'utf8')
+const src = readFileSync('lib/index.js', 'utf8') + '\n' + readFileSync('lib/continuation/carry.js', 'utf8')
 
 t('L3.5-10 ★ 转写体里写了附件清单 + 消息内联附件行', () => {
   assert(/## 附件清单\(/.test(src), '★ 转写文件必须含「附件清单」小节')

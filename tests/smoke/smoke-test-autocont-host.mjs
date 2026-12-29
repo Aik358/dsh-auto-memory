@@ -22,6 +22,7 @@ import { shouldArmAutoContinuePre } from '../../lib/water-window.js'
 // 表现为"接续静默不生效"。
 import { contTitleStampPre } from '../../lib/index.js'
 import { continuationProbePre, continuationRitualEndPre, sessionTailPre } from '../../lib/continuation.js'
+import { create as createLegacyRitual } from '../../lib/legacy-compat/ritual.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'index.js'), 'utf8')
@@ -48,9 +49,10 @@ ok(/checkWaterLevelAtStep\(agent, minGapMs = 0\)[\s\S]{0,1400}?this\.armAutoCont
 // 2026-09-14:会话真实模型未知时不按比例 arm(首轮 request/header 尚未写入会话)。
 // 这条链要三处齐备才生效:checkWaterLevel 记字段 → 两个 arm 调用点透传 → armAutoContinue 做闸。
 // 少任何一处都表现为"接线看着有、行为不生效",故逐处守卫。
-ok(/rt\.waterLevelModelKnown = routeKnown && windowVerified/.test(SRC),
+const WATER_SRC_AC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'continuation', 'water.js'), 'utf8')
+ok(/rt\.waterLevelModelKnown = routeKnown && windowVerified/.test(WATER_SRC_AC),
   'checkWaterLevel 记录「会话真实模型是否已知」')
-ok(/modelKnown: rt\.waterLevelModelKnown, windowVerified, hard,/.test(SRC) && (SRC.match(/armAutoContinue\(agent, sample/g) || []).length === 2,
+ok(/modelKnown: rt\.waterLevelModelKnown, windowVerified, hard,/.test(WATER_SRC_AC) && (SRC.match(/armAutoContinue\(agent, sample/g) || []).length === 2,
   '两个 arm 调用点均透传 modelKnown/hard(pre-step 与 turn-stopping 行为必须一致)')
 ok(/if \(!shouldArmAutoContinuePre\(wl\)\)/.test(SRC),
   'armAutoContinue 以 shouldArmAutoContinuePre 作前置闸')
@@ -127,7 +129,9 @@ function makeEngine(opts) {
   const eng = {
     continuedSessionsFile: () => '/virtual/state',
     async markContinuedSession(sid) { this._continuedSessions.add(this.waterKey(sid)); return true },
-    config: (opts && opts.config) || {},
+    // 第二组（显式回滚兼容）：makeEngine 默认显式走 legacy_ritual，保留原「停旧回合→仪式→建后继→通知旧会话」
+    // 全部旧断言；第一组新默认 compact_card 契约在下方独立用例显式覆盖验证。
+    config: { continueDeliveryMode: 'legacy_ritual', ...((opts && opts.config) || {}) },
     _autoContState: undefined,
     hasReliableSessionIdentity(agent) { return !!(agent && agent.session && agent.session.id) },
     runtimeFor() { return { disposed: false, state: {} } },
@@ -158,7 +162,7 @@ function makeEngine(opts) {
   const fns = {}
   // 2026-09-10:hostAutoContinue 现在会调 this.inheritPermissionPreset / hostRefreshRitual 继承权限与刷材料,
   // 夹具是"从源码抽方法拼假 engine",新增的被调方法必须一并抽取,否则 this 上不存在(TypeError)。
-  for (const h of ['armAutoContinue(agent, wl, opts = null) {', 'async tickAutoContinue() {', 'continuationReceiptPre(sid) {', 'async hostAutoContinue() {', 'autoContinueState(selfSid) {', 'async decideAutoContinue(action, edgeAt, sessionId) {', 'async inheritPermissionPreset(oldAgent, newSid, opts = {}) {', 'agentForSessionId(sid) {', 'async inheritPermissionForContinue(fromSessionId, toSessionId, opts = {}) {', 'async hostRefreshRitual(oldSid) {', 'waterKey(sid) {', 'loadContinuedSessions() {', 'isContinuedSession(sid) {']) {
+  for (const h of ['armAutoContinue(agent, wl, opts = null) {', 'async tickAutoContinue() {', 'continuationReceiptPre(sid) {', 'async hostAutoContinue() {', 'autoContinueState(selfSid) {', 'async decideAutoContinue(action, edgeAt, sessionId) {', 'async inheritPermissionPreset(oldAgent, newSid, opts = {}) {', 'agentForSessionId(sid) {', 'async inheritPermissionForContinue(fromSessionId, toSessionId, opts = {}) {', 'waterKey(sid) {', 'loadContinuedSessions() {', 'isContinuedSession(sid) {']) {
     // 2026-09-14:armAutoContinue 起用模块级纯函数 shouldArmAutoContinuePre(会话真实模型未知时
     // 不许按比例 arm)。抽出的函数体在 new Function 里重建,作用域中没有模块级绑定 ⇒
     // 必须与 diag/AbortSignal 一并注入,否则抛 ReferenceError 并被 armAutoContinue 自身的
@@ -186,8 +190,16 @@ function makeEngine(opts) {
     const key = Object.keys(obj)[0]
     fns[key] = obj[key].bind(eng)
   }
+  // P2a：hostRefreshRitual 已外置至 legacy-compat/ritual.js，真 import create(deps) 绑定到同一夹具实例
+  const ritFns = createLegacyRitual({ DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS: 120, DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS: 60, diag: () => {} })
+  eng.hostRefreshRitual = (...args) => {
+    // 用 eng.refreshRitualPrompt 替身（与原 this.refreshRitualPrompt 一致），其余逻辑走真 ritual.js
+    return ritFns.hostRefreshRitual.apply(eng, args)
+  }
   // tick/decide 内部经 this.hostAutoContinue() 互调:全部方法挂回同一对象
   Object.assign(eng, fns)
+  eng.hostRefreshRitual = (...args) => ritFns.hostRefreshRitual.apply(eng, args)
+  fns.hostRefreshRitual = eng.hostRefreshRitual
   return { fns, calls, eng }
 }
 
@@ -492,20 +504,21 @@ console.log('[autocont-host] A11 终止旧回合 → 仪式真结束 → 新窗�
   ok(/if \(typeof sc\.cancel !== 'function'\)/.test(SRC), '源码:cancel 先探测可用性(旧 host 不至于抛错中断)')
   // ★2026-11-08：守卫口径由「必须有 inspect」改为「inspect 或 events 或 page 至少一个」——
   //   前者把 0.2.2-rc.1 的正常宿主判成缺陷（事故根因），后者才是真正的能力契约。
-  ok(/typeof sc\.inspect === 'function' \|\| typeof sc\.events === 'function' \|\| typeof sc\.page === 'function'/.test(SRC),
+  const RIT_SRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'legacy-compat', 'ritual.js'), 'utf8')
+  ok(/typeof sc\.inspect === 'function' \|\| typeof sc\.events === 'function' \|\| typeof sc\.page === 'function'/.test(RIT_SRC),
     '源码:事件尾读法接受 inspect / events / page 三选一（不再把 inspect 当必需）')
-  ok(!SRC.includes("reason: 'ritual-inspection-unavailable'"),
+  ok(!RIT_SRC.includes("reason: 'ritual-inspection-unavailable'"),
     '源码:ritual-inspection-unavailable 已消失（不再把能力缺失判成仪式失败）')
-  ok(SRC.includes('sessionTailPre(sc, sid') && !/sc\.inspect\(sid, signal\)/.test(SRC),
+  ok(RIT_SRC.includes('sessionTailPre(sc, sid') && !/sc\.inspect\(sid, signal\)/.test(RIT_SRC),
     '源码:事件尾统一走 sessionTailPre（无直接 sc.inspect 调用点）')
-  ok(SRC.includes("waited: 'stamp-fallback'"),
+  ok(RIT_SRC.includes("waited: 'stamp-fallback'"),
     '源码:读不到事件尾时降级为 stamp-fallback（弱点在 result/lastOk 里可见）')
-  ok(/if \(ritual && !ritual\.ok && ritual\.reason && ritual\.reason !== 'cancelled'\) \{[\s\S]{0,320}?diag\(/.test(SRC) &&
+  ok(/if \(ritual && !ritual\.ok && ritual\.reason && ritual\.reason !== 'cancelled'[^)]*\) \{[\s\S]{0,320}?diag\(/.test(SRC) &&
      !/if \(ritual && !ritual\.ok && !\['disabled', 'handoff-disabled'\]\.includes\(ritual\.reason\)\)/.test(SRC),
     '源码:非 cancelled 的仪式失败只记 diag，不再 throw 中断接续')
-  ok(SRC.includes('continuationRitualEndPre(snap.events, reqId, baseSeq)'),
+  ok(RIT_SRC.includes('continuationRitualEndPre(snap.events, reqId, baseSeq)'),
     '仪式结束绑定 requestId 与 turn/end，不接受首个工具调用')
-  ok(SRC.includes('const initial = canReadTail ? await probe('),
+  ok(RIT_SRC.includes('const initial = canReadTail ? await probe('),
     '基线与所有轮询检查均受 probe 截止时间保护')
   ok(/diag\('auto-continue agreed by user: edge='/.test(SRC), '源码:agree 分支记录触发来源(此前只有 reject 有日志)')
   ok(/stopped: st\.lastOk\.stopped \|\| ''/.test(SRC), '源码:stopped 透给浏览器轮询视图')
@@ -520,9 +533,10 @@ eSid.fns.armAutoContinue(agent, wl)
 const rSid = await eSid.fns.hostAutoContinue()
 ok(eSid.calls.carrySid === 'session-a', '宿主接续把 armed 的旧会话 id 传进材料构造(不再靠最近活跃 agent 猜)')
 ok(rSid && rSid.ok, '带旧会话 id 时宿主接续仍成功')
-ok(SRC.includes('async buildPrevSessionPack(preferSid) {') && SRC.includes('async buildContinueCarry(preferSid) {'),
+const CARRY_MOD_SRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'continuation', 'carry.js'), 'utf8')
+ok(SRC.includes('async buildPrevSessionPack(preferSid) {') && SRC.includes('buildPrevSessionPackPre.call(this, preferSid') && SRC.includes('async buildContinueCarry(preferSid) {'),
   '材料包构造/材料组装都接受显式旧会话 id')
-ok(/if \(want\) cands\.push\(want\)[\s\S]{0,160}?if \(lastSid && lastSid !== want\) cands\.push\(lastSid\)/.test(SRC),
+ok(/if \(want\) cands\.push\(want\)[\s\S]{0,160}?if \(lastSid && lastSid !== want\) cands\.push\(lastSid\)/.test(CARRY_MOD_SRC),
   '显式旧会话优先,_lastAgent 仅作回退')
 ok(SRC.includes('this.buildContinueCarry(oldSid)'), 'hostAutoContinue 用 armed.sessionId 构造材料')
 ok(/engine\.buildContinueCarry\(\(body && body\.fromSessionId\) \|\| ''\)/.test(SRC), 'handoff-continue 端点接受 fromSessionId')
@@ -545,10 +559,11 @@ console.log('[autocont-host] A9 接续会话标题 + 双口径(2026-09-10 实机
   // ②双口径(2026-09-13 起):水位/ring 同用一个分母(判定窗 = 官方声明窗口,provider 自报过硬限时取 min)——
   //   旧「可用额度(窗口−预留)」分母已废(reserve 退出分母,NEXT-VERSION-TODO 改点1);
   //   保留的第二个数是「距硬墙余量」(硬限 − 预留)。ring 与触发比例同分母是硬性验收项。
-  ok(/[A-Za-z_$.]+\.state\.waterLevelRing = \(triggerWin > 0 && Number\.isFinite\(estTokens\)\) \? \(estTokens \/ triggerWin\) : 0/.test(SRC),
+  const WATER_SRC_A9 = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'continuation', 'water.js'), 'utf8')
+  ok(/[A-Za-z_$.]+\.state\.waterLevelRing = \(triggerWin > 0 && Number\.isFinite\(estTokens\)\) \? \(estTokens \/ triggerWin\) : 0/.test(WATER_SRC_A9),
     '水位记录同时算出 ring 读数,且与触发比例同分母(判定窗)')
-  ok(/const hardWin = Number\(sig\.overflow\?\.windowTokens\) \|\| 0/.test(SRC) &&
-     /[A-Za-z_$.]+\.state\.waterLevelWall = hardWin > 0 \? Math\.max\(0, hardWin - reserve\) : 0/.test(SRC),
+  ok(/const hardWin = Number\(sig\.overflow\?\.windowTokens\) \|\| 0/.test(WATER_SRC_A9) &&
+     /[A-Za-z_$.]+\.state\.waterLevelWall = hardWin > 0 \? Math\.max\(0, hardWin - reserve\) : 0/.test(WATER_SRC_A9),
     '撞过墙的会话能算出「真实可写上限」(provider 自报硬限 − 预留),供显示距墙剩余')
   ok(/ring: Number\(wl\.ring\) \|\| 0/.test(SRC) && /wall: Number\(wl\.wall\) \|\| 0/.test(SRC),
     'arm 时把双口径带进 armed 对象(state 缺失也不得让 arm 失败)')
@@ -560,18 +575,18 @@ console.log('[autocont-host] A10 卡面口径 + 已接续闩锁 + 会话归属(2
 {
   // ①「512,311 / 0 token」:pre-step 的 arm 走的是 runtime 字段(checkWaterLevelAtStep → armAutoContinue),
   //   而 checkWaterLevel 只写了 ratio/tokens、漏写 window/source → 确认卡分母恒为 0(用户实测截图)。
-  ok(/rt\.waterLevel = armRatio\s*\n\s*rt\.waterLevelTokens = estTokens\s*\n[\s\S]{0,400}?rt\.waterLevelWindow = triggerWin/.test(SRC) &&
-     /rt\.waterLevelSource = winSource/.test(SRC),
+  ok(/rt\.waterLevel = armRatio\s*\n\s*rt\.waterLevelTokens = estTokens\s*\n[\s\S]{0,400}?rt\.waterLevelWindow = triggerWin/.test(WATER_SRC_AC) && /rt\.waterLevelSource = winSource/.test(WATER_SRC_AC),
     'pre-step arm 携带 window/source(否则确认卡显示「xxx / 0 token」)')
   // ②闩锁:同一会话只接续一次。旧实现只有 30 分钟冷却,冷却一过、用户切回旧窗口 → 再次 arm → 再次建会话
   //   (用户报「切回原来的窗口…它还是想接续流程」)。接续失败不落闩(允许重试)。
   ok(/if \(this\.isContinuedSession\(sid\)\) return/.test(SRC), 'armAutoContinue 对已接续会话直接返回')
   ok(!/engine\.markContinuedSession\(body\.fromSessionId, body\.toSessionId\)/.test(SRC),
     '权限回调不能代替材料接受，不再落闩')
-  ok(/await this\.markContinuedSession\(oldSid, newId, reservation\)/.test(SRC), '宿主路径接续成功后落闩')
+  // 判据更新（2026-12-26，判据过期）：接续成功后落闩新增第 4 参事件绑定元数据 { eventId: transferEventIdBound || undefined }，核心顺序契约不变
+  ok(/await this\.markContinuedSession\(oldSid, newId, reservation(?:,\s*\{[^}]*\})?\)/.test(SRC), '宿主路径接续成功后落闩')
   ok(/path\.join\(dshHome\(\), 'memory', 'auto-continue-done\.json'\)/.test(SRC), '闩锁落盘(重启后依旧生效)')
   const fnHost = extractFn('async hostAutoContinue() {')
-  ok(fnHost.indexOf('await this.markContinuedSession(oldSid, newId, reservation)') > fnHost.indexOf('await sc.prompt('),
+  ok(fnHost.indexOf('await this.markContinuedSession(oldSid, newId, reservation') > fnHost.indexOf('await sc.prompt(') && fnHost.indexOf('await sc.prompt(') > 0,
     '落闩在投料成功之后(prompt 之前失败则不落闩,允许下次重试)')
 
   const eLatch = makeEngine({ config: { autoContinueEnabled: true, handoffEnabled: true, autoContinueThreshold: 0.75 }, continued: new Set(['a']) })
@@ -593,7 +608,23 @@ console.log('[autocont-host] A10 卡面口径 + 已接续闩锁 + 会话归属(2
   // ④ 反向锁(2026-09-10,2026-09-13 更新):出厂默认保持关。触发口径已于 2026-09-13 修正(分母=官方声明窗口,
   // 不再扣预留输出),但「是否翻回默认开」要等用户实机验证后再定夺 —— 在用户明确拍板之前,不允许悄悄翻回 true。
   const defAutoCont = /^\s*autoContinueEnabled: (true|false),/m.exec(SRC)
-  ok(defAutoCont && defAutoCont[1] === 'false', '出厂默认为关(autoContinueEnabled: false),翻回默认开须用户拍板')
+ok(defAutoCont && defAutoCont[1] === 'false', '出厂默认为关(autoContinueEnabled: false),翻回默认开须用户拍板')
+
+// 第一组（新默认契约）：compact_card 免仪式、免旧会话退役通知 prompt、仅向新会话投递一次紧凑短卡
+// （successor.followup source.kind='dsh-auto-memory-handoff'，或回退 sc.prompt），返回 refreshRitual=skipped-compact_card。
+{
+  const compactCfg = { autoContinueEnabled: true, handoffEnabled: true, continueDeliveryMode: 'compact_card' }
+  const eCompact = makeEngine({ config: compactCfg })
+  eCompact.fns.armAutoContinue(agent, wl)
+  const rCompact = await eCompact.fns.hostAutoContinue()
+  ok(rCompact && rCompact.ok && rCompact.continueDeliveryMode === 'compact_card' && rCompact.refreshRitual === 'skipped-compact_card',
+    'compact_card 默认跳过刷新仪式并如实回报 skipped-compact_card')
+  const toOld = eCompact.calls.prompt.filter(r => String(r && r.sessionId) === 'session-a')
+  const toNew = eCompact.calls.prompt.filter(r => String(r && r.sessionId) === 'session-new-1')
+  ok(toOld.length === 0 && toNew.length === 1,
+    'compact_card 不给旧会话发仪式/退役通知 prompt，新会话恰收到 1 条投递（sc.prompt 回退档）')
+  ok(!eCompact.calls.order.some(o => o.startsWith('prompt:session-a')), 'compact_card 顺序中无旧会话 prompt，cancel 先于 create')
+}
 
 console.log('\n[autocont-host] ' + pass + '/' + (pass + fail) + ' assertions passed')
 if (fail) process.exit(1)

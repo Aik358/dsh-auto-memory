@@ -29,6 +29,7 @@ async function test(name, action) {
 await fs.writeFile(path.join(home, 'dsh-auto-memory.json'), JSON.stringify({
   ledgerDocEnabled: true, handoffEnabled: true, criteriaGate: false, boardMode: 'legacy',
   memoryRoot, userMemoryDir, teamEnabled: false, globalBriefEnabled: false, externalSources: {},
+  memoryArchV2Version: 1, projectionMode: 'legacy_files', memoryWriteFallbackMode: 'legacy', promptPolicyMode: 'legacy',
 }))
 try {
   apply({
@@ -120,24 +121,26 @@ await test('A1W-08 changeSet 走区域级改动（只改 content，title/eventId
 })
 await test('A1W-09 R4-off + 无 documentId ⇒ 原样旧路径（字节级旧账本）', async () => {
   const savedEnabled = engine.config.ledgerDocEnabled
-  engine.config.ledgerDocEnabled = false
-  const before = (await legacyNames()).length
-  const r = String(await note.execute({ content: '## 任务状态\nLEGACY\n## 目标\nG', kind: 'handoff' }, { agent }))
-  engine.config.ledgerDocEnabled = savedEnabled
-  if (!r.includes('交接账本已写入')) throw new Error('r=' + r.slice(0, 120))
-  const after = (await legacyNames()).length
-  if (after !== before + 1) throw new Error('legacy snapshot missing: ' + before + ' -> ' + after)
-  return 'legacy path intact'
+  try {
+    engine.config.ledgerDocEnabled = false
+    const before = (await legacyNames()).length
+    const r = String(await note.execute({ content: '## 任务状态\nLEGACY\n## 目标\nG', kind: 'handoff' }, { agent }))
+    if (!r.includes('交接账本已写入')) throw new Error('r=' + r.slice(0, 120))
+    const after = (await legacyNames()).length
+    if (after !== before + 1) throw new Error('legacy snapshot missing: ' + before + ' -> ' + after)
+    return 'legacy path intact'
+  } finally { engine.config.ledgerDocEnabled = savedEnabled }
 })
 await test('A1W-10 R4-off 却传 documentId ⇒ 明确拒绝（不静默降级成旧账本）', async () => {
   const savedEnabled = engine.config.ledgerDocEnabled
-  engine.config.ledgerDocEnabled = false
-  const before = (await legacyNames()).length
-  const r = String(await note.execute({ content: 'X', kind: 'handoff', documentId: docId, expectedRevision: revOf(await readDoc()) }, { agent }))
-  engine.config.ledgerDocEnabled = savedEnabled
-  if (!r.includes('维护文档写入未启用')) throw new Error('r=' + r.slice(0, 140))
-  if ((await legacyNames()).length !== before) throw new Error('silently degraded to legacy write')
-  return 'explicit refusal, no legacy write'
+  try {
+    engine.config.ledgerDocEnabled = false
+    const before = (await legacyNames()).length
+    const r = String(await note.execute({ content: 'X', kind: 'handoff', documentId: docId, expectedRevision: revOf(await readDoc()) }, { agent }))
+    if (!r.includes('维护文档写入未启用')) throw new Error('r=' + r.slice(0, 140))
+    if ((await legacyNames()).length !== before) throw new Error('silently degraded to legacy write')
+    return 'explicit refusal, no legacy write'
+  } finally { engine.config.ledgerDocEnabled = savedEnabled }
 })
 await test('A1W-11 plan 分支不受影响（writePlanSnapshot 原样）', async () => {
   const before = (await legacyNames()).length
@@ -145,6 +148,21 @@ await test('A1W-11 plan 分支不受影响（writePlanSnapshot 原样）', async
   if (!r.includes('白板')) throw new Error('r=' + r.slice(0, 140))
   if ((await legacyNames()).length !== before) throw new Error('plan wrote a handoff snapshot')
   return 'plan branch unaffected'
+})
+
+await test('A1W-11V Memory V2 event_views 下显式 documentId/maintenanceTopic 走 _hasR4ExplicitArgs 豁免直达 R4', async () => {
+  const savedProj = engine.config.projectionMode
+  try {
+    engine.config.projectionMode = 'event_views'
+    const cur = revOf(await readDoc())
+    const rDoc = String(await note.execute({ content: '## 任务状态\nV2-R4-DOC\n## 目标\nGV2', kind: 'handoff', documentId: docId, expectedRevision: cur }, { agent }))
+    if (!rDoc.includes('维护文档已更新')) throw new Error('V2 explicit documentId did not reach R4: ' + rDoc.slice(0, 160))
+    if (!(await readDoc()).includes('V2-R4-DOC')) throw new Error('V2 R4 doc content missing')
+    const topicDoc = path.join(P.handoffDir, 'documents', 'v2-explicit-topic-000000-0001.md')
+    const rTopic = String(await note.execute({ content: '## 任务状态\nV2-TOPIC\n## 目标\nGT', kind: 'handoff', maintenanceTopic: 'v2-explicit-topic', eventId: 'evt_a1b2c3d4' }, { agent }))
+    if (!rTopic.includes('维护文档') && !rTopic.includes('首建')) throw new Error('V2 maintenanceTopic did not reach R4: ' + rTopic.slice(0, 160))
+    return 'event_views explicit documentId & maintenanceTopic bypass event_views redirect via _hasR4ExplicitArgs'
+  } finally { engine.config.projectionMode = savedProj }
 })
 
 // ── task-2：事件零副作用断言（旧检查点不得与 R4 WAL 并存 / 可预期拒绝不得写事件）──

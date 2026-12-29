@@ -50,7 +50,7 @@ eq(r7.visible.some((c) => c.kind === 'archive'), false, 'B1 ★★★负路径�
 eq(r0.visible.some((c) => c.kind === 'archive'), true, 'B2 ★★0 天态归档卡可见')
 ok(r7.hasMore === true && r0.hasMore === false, 'B3 ★两参数语义正交：foldDays 管折叠、includeArchive 管读盘范围')
 ok(cnt(IX, "searchParams.get('includeArchive')") === 1, 'B4 宿主路由接 includeArchive 恰 1 处')
-ok(IX.includes("String((this.config || {}).boardArchive || '') === 'on'"), 'B5 宿主保留 boardArchive 配置回退（解耦，未被绕过）')
+ok((IX + '\n' + readFileSync(new URL('../../lib/projection/whiteboard.js', import.meta.url), 'utf8')).includes("String((this.config || {}).boardArchive || '') === 'on'"), 'B5 宿主保留 boardArchive 配置回退（解耦，未被绕过；kanbanBoardData 实现外置 projection/whiteboard.js）')
 ok(IX.includes('includeArchive: true })') || IX.includes('{ includeArchive: true }'), 'B6 宿主内部展开全文路径仍恒传 true（不受本改动影响）')
 
 /* ── C. 前端接线（R26 补的两参数同传） ── */
@@ -821,7 +821,33 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 // ★B3-RP-AD1（2026-11-17）：生产规则出口薄适配 —— sha16 A93D2EAA39017564 -> 3D1F9F7A23738AB2;//   LF 归一化长度 1625870 -> 1629675（Δ **+3805**，同批 R153_CHARS 已按实测重钉）。//   归因（可复算，唯一漂移源 = 本次三处，全在 lib/index.js 手写区）：//     ① `import { renderRulesForTierPre } from './injection/render-rules.js'` + 3 行说明注释；//     ② 规则出口改为**纯委托** renderRulesForTierPre（typeof 兜底 + 既有路径作 else 分支，非双实现）；//     ③ 出口注释说明档位映射与维护块来源。//   判据意图不变（宿主 index.js 不得无痕漂移），按 2026-10-01 裁定复算重钉。// ★Delivery P1（2026-11-17）：本套件的 IX 管道实测从 1,635,484 增至 1,642,735 字符（+7,251）；新增 delivery-preview 路由令总数从 86 增至 87。保留 SHA16 + E3c 长度双锁。
 // ★P3-A1（2026-11-18）：仅 index.js 的节奏、整帧准入、账本选段和回滚接线改变本锁。
 // ★v3.4.5/#580：lib/index.js 有意新增 reasoning-effort 能力校验、结构化错误回传和零证据失败态；按本批套件 actual 重钉全文锁。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'F96D9DDC4FF2677F', '2026-12-13: retired subagent GC, typed maintain outcomes and guarded #606 finalization; prior locks superseded by measured candidate.')
+// ★2026-12-19 综合修复批（有意演进，值取本套件自身 actual）：
+//   sha16 F96D9DDC4FF2677F -> ECDAC27C94089D2C；LF 归一化长度 1703555 -> 1709723（Δ +6168）。
+//   归因（可复算，唯一漂移源全在 lib/index.js 手写区；client.js / skins 不在本套件的 IX 管道内）：
+//     ① recall() 语义臂：_semArmNote 声明 + 「本轮无 ≥0.5 语义命中」如实回报行（三态措辞）与其说明注释；
+//     ② memory_note：kind 标 required + 工具内第二道 kind 守卫（写在写盘之前）；
+//     ③ 超时：DEFAULT_SUBAGENT_TIMEOUT_SECONDS 240→600、MAX 900→7200、PROBE 默认 60→120、
+//        REFRESH 默认 240→600 与两条上界常量 14400/3600，以及 ws-map 由写死 30s 改为读配置；
+//     ④ 上述各处配套说明注释与 clamp 口径（0/空串按「未配置」回落默认）。
+//   判据意图不变（宿主 index.js 不得无痕漂移）；本批不改 0.5 语义阈值、不改默认语义档位、不删词法回退。
+// ★2026-12-25 P0 分层止血重钉：IX sha16 2E5453A6AEFEC887 -> F7D3BF5A5DF355D0（prior 2E5453A6AEFEC887），LF 长度 1732258 -> 1735893（Δ +3635）。归因：recall 入口 match=quote/sessions 宽容原话早分流、all 默认不隐式调宿主 searchSessionHistory、evt 仅 eventId 时走事件页、memory 记忆层语料对齐、三处注入引导与 memory_recall schema 更新。
+// 2026-12-25 P0 二次重钉：Sol 复核后 match/expand 互斥提示与 expand 省略 eventId 自动补齐。
+// 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
+// 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
+// 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
+// 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
+// 2026-12-25 P1/P2 集成重钉：接入 recall-unified 统一记忆管线、expand 派生 ID 与 withOrigin 坐标直读、memory_event/memory_log origin 落盘、Reinforce v2 可信观察器。
+// 2026-12-25 评审修复重钉：saveConfig 双写局部回滚 + applyPythonPathsInputPre 按字段独立校验 + modelRevision 权重指纹；值取本套件 actual（sha16 DBFB878B5A21ADCF，LF 1764055）。
+// V2 更新（2026-12-26）：原 sha16 D5A0335513563490（长度 1,782,115），现更新为 '927F911E2FFA6447'（长度 1,840,781）。
+// Memory V2 契约更新：Memory V2 主控接线（commit 98a56e3d）与接续三档/短卡接续合入（commit 666fe820）对 lib/index.js 的已提交演进；
+// 值取自本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写），判据意图不变（宿主 index.js 不得无痕漂移）。
+// 2026-12-27 write-sop-fix 重钉：五步顺序 SOP、bound_event 焦点绑定路由、Inbox 待办提醒升级、静态段旧句清理与 [硬约束] 计数口径统一（用户裁定新契约）。
+// 值取本套件自身 IX 口径（lib/index.js LF 归一化后 sha256 前 16 位大写）：927F911E2FFA6447 -> 96774D9E6E56E934。
+// 2026-12-28 round3 C 重钉：只接 debugInfo 的 opt-in 只读主快照统计与安全忽略标记，不改投递内容。
+//   LF-normalized index.js：sha16 C71366186C99A47D -> B9BBF81125C89212；长度 1742461 -> 1743362（Δ +901）。
+// 2026-12-29 root-cure backend：sha16/length actual 以本次 proposal backend/notice、22-tool schema、footer/prompt guidance 与 CR-10 wiring 有意变更重钉；导出/路由关系式保持不变。
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '386ABE87FFB5A7B5', '2026-12-29 root-cure backend re-stamp: intentional proposal/schema/footer/prompt/CR-10 changes; exports 43 and routes 89 unchanged')
+// 2026-12-27 P1 consolidate 提案审批闭环接线重钉：E42A8CCF6030438D -> D06AC32F5F17969C（长度 1782929 -> 1800221）。归因：userPts 非 legacy 落 proposal-queue、memory_rules 增 proposals/approve/reject、consolidateMemory 拼事件库检查点增量材料、DEFAULT_CONFIG 补 5 个召回/生命周期默认键。
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
 //   【为什么删 E3b】原 E3b 是 `eq(R132_CHARS - R131_CHARS, R132_DELTA)` ——
@@ -1084,7 +1110,14 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 //   复算命令见 docs/internal/RELEASE-3410-CANDIDATE.md
 // 2026-12-13 round-two candidate; suite LF-normalized IX reader actual = 1699276.
 // Delta is the reviewed P0 adapter/probe plus host plan-redraw, bounded continuation-fold and quiet-workbench wiring in lib/index.js.
-const BASELINE_DEBT_R153_CHARS = 1703555
+// ★2026-12-19 同批重钉（与上方 sha16 同源同批）：1703555 -> 1709723（Δ +6168）。
+// ★2026-12-23 重钉（DSH 0.4 workspace path 回归修复）：1720299 -> 1721846（Δ +1547）。归因：workspaceDirOf + _workspaceDirOf 与 8 处调用点接入（含注释），字符数由本守卫 actual 读出。
+// ★2026-12-24 重钉（#616/#618，含 GPT 终审严格 turn/end 闭合、recall 覆盖告警前置与根目录单次 readdir）：1721846 -> 1732258（Δ +10412），字符数由本守卫 actual 读出（IX = lib/index.js LF 归一化）。
+// 2026-12-26 重钉：去静态 dsh-llm 裸依赖（发布包普通用户安装零 ERR_MODULE_NOT_FOUND）+ 一次性唤回条数/待办提醒移出主快照（改走 pre-step 独立 auto-memory 消息），消除精简帧 2424↔2514 横跳重发。
+// V2 更新（2026-12-26）：原长度 1782115，现更新为 1869318（Memory V2 主控 + 接续三档合入后 LF 归一化实测长度，与上方 sha16 同源同批）。
+// ★2026-12-28 round3 C 重钉：debugInfo 仅在 memoryDeliveryDiagnostics=true 时读取 Session append 计数；主快照链不变。
+//   本套件 IX 复算：1742461 -> 1743362（Δ +901），sha16=CE01100E8D0976C8；含 dormant-field 兼容说明，导出/工具/路由锁保持原值。
+const BASELINE_DEBT_R153_CHARS = 1767228 // 2026-12-29 root-cure backend 重钉：proposal routes/notice, schema fields, footer/prompt corrections, CR-10 backend wiring（按 E3c actual）
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：
@@ -1102,7 +1135,7 @@ eq(IX.length, BASELINE_DEBT_R153_CHARS,
 //   不是本批修复引入（本批 lib/index.js 的 8 处改动全部不碰路由注册表）。
 //   核算法：HEAD(b989a5f9) 计数 = 83；workspace = 84；差 1 = 唯一新增 key 'upgrade-workspaces'。
 //   ⇒ 判据意图不变（路由总数不得无痕漂移），仅按实测重钉。
-eq(cnt(IX, "path: API[") + cnt(IX, 'path: API.'), 88, 'E4 ★路由数守恒 = 88（旧基线 86 + P1 delivery-preview 1 + #606 upgrade-cancel 1）')
+eq(cnt(IX, "path: API[") + cnt(IX, 'path: API.'), 89, 'E4 ★路由数守恒 = 89（旧基线 86 + P1 delivery-preview 1 + #606 upgrade-cancel 1 + delivery-history 1）')
 console.log('lib/client.js ' + Buffer.byteLength(SRC, 'utf8') + 'B / CRLF ' + (SRC.match(/\r\n/g) || []).length + ' / sha16 ' + createHash('sha256').update(SRC).digest('hex').slice(0, 16).toUpperCase())
 console.log('PASS ' + p + ' / FAIL ' + f)
 fails.forEach((x) => console.log('  FAIL: ' + x))

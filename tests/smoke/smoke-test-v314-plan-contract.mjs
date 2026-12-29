@@ -28,9 +28,13 @@ const ix = fs.readFileSync(IX, 'utf8')
 const mm = fs.readFileSync(MM, 'utf8')
 
 console.log('=== I1 工具描述写明契约（A）===')
-ok(ix.includes('必须先 read 磁盘 handoff/PLAN.md'), 'I1a ★描述含「先 read 磁盘原文」')
-ok(ix.includes('注入快照会被截断'), 'I1b 说明为何必须读原文（快照会截断）')
-ok(ix.includes('缺锚点会被保护门拒绝'), 'I1c 说明拒绝后果')
+// 判据更新（2026-12-26，判据过期非产品缺陷）：kind=plan 描述按 Memory V2 事件投影路线重写，三要素以同义新文案保留：
+// 先读 PLAN 原文、注入截断文本不足以重写、必须保留 mem_ 锚点注释，并推荐 fromEvents=true。
+const _kindLineStart = ix.indexOf("enum: ['note', 'handoff', 'plan']")
+const _kindDescBlock = ix.slice(_kindLineStart, _kindLineStart + 900)
+ok(_kindDescBlock.includes('覆盖前须先读取 PLAN 原文'), 'I1a ★描述含「先 read PLAN 原文」')
+ok(_kindDescBlock.includes('注入截断文本不足以据此重写'), 'I1b 说明为何必须读原文（注入截断文本不足以据此重写）')
+ok(_kindDescBlock.includes('保留全部原有卡片锚点注释') && _kindDescBlock.includes('mem_'), 'I1c 说明必须保留 mem_ 锚点注释契约')
 // 锚点：该描述必须在 memory_note 的 kind 参数行里（不是别处）
 {
   const i = ix.indexOf("defineTool('memory_note'")

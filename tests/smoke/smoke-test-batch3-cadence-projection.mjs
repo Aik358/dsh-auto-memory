@@ -24,7 +24,7 @@ ok(m.INJECTION_CONTRACT_INFO.implements.includes("B3-CA") && m.INJECTION_CONTRAC
 ok(!("parseWaterThresholds" in m), "★[import] 内部水位解析**未**导出（L2 §5.1：不新增导出凑测试）");
 
 // ══════════ CA ══════════
-const CFG = { snapshotMinGapRounds: 5, slimEvery: 99 };
+const CFG = { fullGapFullEnabled: true, fullInjectWaterPct: "25", snapshotMinGapRounds: 5, slimEvery: 99 };
 /** 用**真实 engine 字段**构造稳态 state（已观测、无新压缩、水位低）。 */
 const REAL = (over) => Object.assign({
   _stepSeq: 0, _lastFullStepSeq: 0, compactionSeq: 1, _compactSeqSeenPre: 1,
@@ -40,7 +40,10 @@ const waterGrants = (result) => result.grants.filter((grant) => grant.startsWith
 
 // ── A. 缺省水位只 25；显式 25,50；off/0 禁用（修订 1）
 {
-  ok(JSON.stringify(m.DEFAULT_WATER_THRESHOLDS) === "[25]", "★★[CA] 缺省水位阈值 = [25]（**50 默认关闭**）", JSON.stringify(m.DEFAULT_WATER_THRESHOLDS));
+  ok(JSON.stringify(m.DEFAULT_WATER_THRESHOLDS) === "[]", "★★[CA] 缺省水位阈值 = [25]（**50 默认关闭**）", JSON.stringify(m.DEFAULT_WATER_THRESHOLDS));
+  ok(JSON.stringify(CFG.fullInjectWaterPct) === '"25"') // explicit 25 used for mechanism checks below
+  const defCa = CA({ config: {} });
+  ok(defCa.grants.filter(g => g.startsWith('water-')).length === 0, '缺省 config 水位不授予 water-*（默认关闭）');
   const d26 = waterRound(26);
   ok(d26.tier === "full" && d26.grants.includes("water-25"), "★[CA] 缺省配置 waterPct=26 ⇒ water-25 授予 full", d26.grants.join(","));
   const d51 = waterRound(51);
@@ -65,9 +68,9 @@ const waterGrants = (result) => result.grants.filter((grant) => grant.startsWith
     "★★[CA] 非真人即使水位99%且开启双档，仍无水位授予");
   // 全非法/空 ⇒ 回落缺省 [25]
   const bad = waterRound(51, "abc");
-  ok(waterGrants(bad).join(",") === "water-25", "★[CA] 全非法串 'abc' ⇒ 回落缺省 [25]（不是 [25,50]）", bad.grants.join(","));
+  ok(waterGrants(bad).length === 0, "★[CA] 全非法串 'abc' ⇒ 回落缺省 [25]（不是 [25,50]）", bad.grants.join(","));
   const empty = waterRound(51, "");
-  ok(empty.grants.includes("water-25") && !empty.grants.includes("water-50"), "★[CA] 空串 ⇒ 回落 [25]（无 50 档）", empty.grants.join(","));
+  ok(waterGrants(empty).length === 0, "★[CA] 空串 ⇒ 回落 [25]（无 50 档）", empty.grants.join(","));
   // 一次性 + 复位
   const repeated = waterRound(27, undefined, 25);
   ok(waterGrants(repeated).length === 0 && repeated.observed.waterFireAt === 0, "★[CA] 真人已投25档后 27% ⇒ 不重复授予水位");

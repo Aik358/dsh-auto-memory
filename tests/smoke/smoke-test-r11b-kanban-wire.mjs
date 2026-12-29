@@ -17,7 +17,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ok   - ' + m) } else { fa
 console.log('=== R11b 端到端验收（看板去重接线）===')
 
 /* ---- ① 源码级：接线形态（守卫锁形态，非功能验收）---- */
-const IDX = readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
+const IDX = readFileSync(path.join(ROOT, 'lib', 'projection', 'whiteboard.js'), 'utf8')
 ok(IDX.indexOf('const boardCards = dedupeCardsPre(cards)') >= 0, '① 宿主真的调用了 dedupeCardsPre（const boardCards = …）')
 ok(IDX.indexOf('cards: boardCards') >= 0, '② 喂给 buildKanbanPre 的是 boardCards')
 ok(IDX.indexOf('buildKanbanMatrixPre(boardCards') >= 0, '③ 矩阵投影也改走 boardCards')

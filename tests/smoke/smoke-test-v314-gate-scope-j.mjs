@@ -24,6 +24,7 @@ const ROOT = path.resolve(HERE, '..', '..')
 const IX = fs.readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8')
 const MM = fs.readFileSync(path.join(ROOT, 'lib', 'memory-mutation.js'), 'utf8')
 const CL = fs.readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8')
+const PLAN_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'projection', 'plan.js'), 'utf8')
 
 let pass = 0, fail = 0
 const ok = (c, n, d) => { if (c) { pass++; console.log('  ✓ ' + n) } else { fail++; console.error('  ✗ ' + n + (d ? ' — ' + d : '')) } }
@@ -35,7 +36,9 @@ const between = (source, start, end) => {
   const b = source.indexOf(end, a + start.length)
   return a >= 0 && b > a ? source.slice(a, b) : ''
 }
-const writePlanBody = between(IX, '\n  async writePlanSnapshot(', '\n  async writeHandoffLedger(')
+// P2a 第二批：writePlanSnapshot 实现外置至 lib/projection/plan.js 的 writePlanSnapshotPre（index.js 保留薄壳）
+const writePlanBody = PLAN_SRC.slice(PLAN_SRC.indexOf('export async function writePlanSnapshotPre('))
+if (!(IX.includes('return writePlanSnapshotPre(this, projectDir, content, opts)'))) throw new Error('writePlanSnapshot thin shell delegation missing')
 const noteBody = between(IX, "\n    defineTool('memory_note',", "\n    defineTool('memory_user',")
 
 console.log('=== J1 调用层降级（折中档 A）===')
@@ -76,7 +79,7 @@ console.log('\n=== J3 archivedIds 三层链路真通（假出路已修）===')
   ok(IX.includes("archivedIds: { type: 'array'"), 'J3a 工具参数表已暴露 archivedIds（此前缺 ⇒ 假出路）')
   ok(IX.includes('archivedIds: archIds'), 'J3b memory_note 真的把参数喂下去')
   const hasArchivedForward = (body) => {
-    const gateArgs = /this\.checkMutationPre\(\{([^}]+)\}\)/.exec(body)?.[1] || ''
+    const gateArgs = /(?:this|engine)\.checkMutationPre\(\{([^}]+)\}\)/.exec(body)?.[1] || ''
     return /^[ \t]*archivedIds: Array\.isArray\(opts && opts\.archivedIds\) \? opts\.archivedIds : \[\],/m.test(gateArgs)
   }
   ok(hasArchivedForward(writePlanBody), 'J3c writePlanSnapshot 把 opts.archivedIds 透给 checkMutationPre（此前只传 4 字段）')

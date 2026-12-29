@@ -23,6 +23,8 @@ writeFileSync(path.join(smkHome, 'dsh-auto-memory.json'), JSON.stringify({
   userMemoryDir: path.join(smkWs, '.user-root'),
   projectMemoryDir: '.project-memory',
   externalSources: {},
+  memoryWriteFallbackMode: 'legacy',
+  projectionMode: 'legacy_files',
 }), 'utf8')
 process.env.DSH_HOME = smkHome
 // 唯一标记:每次运行不同 nonce,使"真实文件不含本 run 写入"可被精确断言
@@ -82,9 +84,10 @@ if (registeredTools.length !== 22) throw new Error('expected 21 tools (… + v4-
 // ★issue #211（2026-10-04）计数演进：70→71（新增 POST /python-setup/uninstall —— Python 引擎卸载，
 //   loopback-only，pythonBackendEnabled=false 时也**无条件注册**并可用，故任何档位下都 +1）。
 // ★R158（2026-10-31）：80 → 82（新增 team-pause / team-upgrade）。
-if (registeredRoutes.length !== 88) throw new Error('expected 88 routes, got ' + registeredRoutes.length)
+if (registeredRoutes.length !== 89) throw new Error('expected 89 routes, got ' + registeredRoutes.length)
 if (sections.length !== 1) throw new Error('expected 1 prompt section (static rules)')
-if (contexts.length !== 2) throw new Error('expected 2 dynamic contexts (memory snapshot + m6 reference tail surface), got ' + contexts.length)
+// 2026-12-26：M6 尾注改由 agent/pre-step 独立消息投递（不再注册 dsh:m6-reference-tail-pre context 面）。
+if (contexts.length !== 1) throw new Error('expected 1 dynamic context (memory snapshot; M6 recall tail moved to agent/pre-step), got ' + contexts.length)
 
 // ---- tool shape ----
 const log = registeredTools.find((t) => t.name === 'memory_log')
@@ -96,6 +99,28 @@ const agent = { session: { header: { cwd: 'D:\\Ark9Tools' } } }
 const smkNote = '冒烟测试(' + smkNonce + '): 持久化插件包 host 半验证通过(apply/工具/注入契约全部正常)。'
 const r1 = await log.execute({ note: smkNote }, { agent })
 console.log('\nmemory_log →', r1)
+// 第一组（Memory V2 默认契约）：显式切到 inbox 档时，无 eventId 的 memory_log 写 Inbox 返回 recordId，且不写今日 .md 日报。
+{
+  const cfgRoute = registeredRoutes.find((r) => r.path === '/api/dsh-auto-memory/config')
+  const postCfg = async (patch) => {
+    let b
+    await cfgRoute.handler({
+      socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:3080', origin: 'http://127.0.0.1:3080' },
+      method: 'POST', url: '/config',
+      [Symbol.asyncIterator]() { return (async function* () { yield Buffer.from(JSON.stringify(patch)) })() },
+    }, { writeHead() {}, end(x) { b = JSON.parse(x) } })
+    return b
+  }
+  await postCfg({ memoryWriteFallbackMode: 'inbox' })
+  await new Promise((r) => setTimeout(r, 150))
+  const inboxNonce = smkNonce + '-inbox'
+  const rInbox = await log.execute({ note: 'inbox 默认档探针 ' + inboxNonce }, { agent })
+  if (!/recordId=rec_[0-9a-f]+/.test(String(rInbox))) throw new Error('inbox fallback must return recordId, got: ' + String(rInbox).slice(0, 200))
+  const tempInboxFile = path.join(smkWs, '.memory-root', '--D--Ark9Tools--', 'inbox', 'inbox-records.json')
+  if (!existsSync(tempInboxFile) || !readFileSync(tempInboxFile, 'utf8').includes(inboxNonce)) throw new Error('inbox-records.json missing inbox nonce')
+  await postCfg({ memoryWriteFallbackMode: 'legacy' })
+  await new Promise((r) => setTimeout(r, 150))
+}
 
 // ---- execute memory_status ----
 const status = registeredTools.find((t) => t.name === 'memory_status')

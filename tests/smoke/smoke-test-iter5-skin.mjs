@@ -718,7 +718,35 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 //   归因（可复算，用本套件自身剥离管道取值，非手算）：生成区由 #605 静默工作台与 GC 死键删除后由
 //   build-iter5-skin 重生成（--check --strict = SYNC-OK 证明生成区与源一致），经典手写区零改动。
 //   判据意图不变（经典区不得无痕漂移）。
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "1a4204271cafb17abb3828169ae7337bdca0f8d8e0929960ea9260deefe9f49e",   'Reviewed native-reference entry (LF-normalized) baseline')
+// ★★2026-12-19 慢速本地模型超时设置重钉（有意演进，值取本套件自身剥离管道 actual）：
+//   sha256 1a420427… → 49ca8ca1…。归因（可复算）：经典设置页三行数字输入框的区间/默认/夹取上调 ——
+//   ① refresh 15–900/240 → 15–14400/600；② subagent 30–900/240 → 30–7200/600；
+//   ③ probe 10–300/60 → 10–3600/120；④ 三处 zh/en 提示文案同步改写（含慢模型建议与「可适当调大」措辞）。
+//   全部落在**生成源** `skins/legacy/iter5-325.js.frozen` 与手写区文案，生成区由 build-iter5-skin 重生成；
+// ★★R197 重钉（2026-12-23 · PR #615 移植 · 工作台空摘要不再反复拉起子代理）：
+//   classicLF 1,589,969 → **1,591,168**（Δ **+1,199**），sha256 49ca8ca1… → **dc12bc9c…**。
+//   归因（可复算，值取本套件自身那条 9-replace 管道 actual，非手算）：
+//   ① build-iter5-skin --check --strict = SYNC-OK ⇒ 生成区与源一致，手写区未被触碰；
+//   ② 把 lib/client.js 换回 ddf441ff 后同管道复算 = 1,589,969 / 49ca8ca1… ⇒ 本批净增 1,199 字符，
+//      与 PR 的 52 插入 / 25 删除一致 ⇒ 有意演进，非意外污染。
+//   判据意图不变（经典区不得无痕漂移）。
+//   `--check` = SYNC-OK 证明生成区与源一致 ⇒ 有意演进，非意外污染。判据意图不变（经典区不得无痕漂移）。
+// 2026-12-25 可移植路径设置卡（Python 引擎与模型路径：自动检测/手动绝对路径）落经典手写区 SettingsPage，
+// frozen 与 v4 生成区同步，build-iter5-skin --check = SYNC-OK；按本套件自身 9-replace 管道 actual 重钉。
+// 2026-12-25 评审修复重钉：路径卡色值改 CSS 变量（r15 零裸色值）+ mergePyPathResultIntoForm 保留未保存草稿，--check --strict = SYNC-OK；值取本套件管道 actual。
+// V2 更新（2026-12-26）：原基线 99e35216ae814a438fad9cfeeaa56d99f0d43a89c85acc27b2f19de43e499d83（1,611,336 字符，经 git show 58b0e887:lib/client.js 跑同管道复算逐字相等）。
+//   Memory V2 契约更新：① 手写区 SettingsPage 的 section('window') 新增「记忆架构 V2 · 技术路线与回滚预案」面板（commit a84b0c24，1,616,916 / 6e7794e5…）；
+//   ② 接续三档与短卡 transfer 等合入（commit 666fe820，再增 +1,197 字符 → 1,618,113）。生成区由 build-iter5-skin 重生成且 --check --strict = SYNC-OK、gen-ev4-blocks --check = OK；
+//   值取自本套件自身 9-replace 管道 actual（classicLF = 1,618,113 字符，与 666fe820 提交逐字一致）。
+// V2 更新（2026-12-26 续）：waterLevelAutoHandoff 默认改为 false 且复选框 checked 表达式同步为 === true（SYNC-OK），按同管道重钉。
+// 2026-12-27 重钉（用本套件自身 9-replace 管道算出 actual）：经典手写区新增「进展与记忆」时间线组件内联工厂与受 `timelineSidebarEnabled`（默认 false 不挂载）控制的右栏页签注册；`build-iter5-skin.mjs --check` = SYNC-OK（生成区零漂移，组件块置于 SettingsPage 切片区间外不进入皮肤生成；classicLF 剥离自检③：4）。
+// 2026-12-27 点击事件链接直达右栏：新增侧栏「进展」常驻入口、DamTimelineRightTabBody 定位详情卡、dam-event 链接拦截与悬停气泡（SettingsPage 经典段 0 改动，净增均在经典区外但计入 classicLF 范围；build-iter5-skin --check = SYNC-OK）
+  // ★2026-12-27 有意演进重钉（actual 由守卫自身报出）：点击事件链接改为直达整面板事件详情视图（focusSeq 重触发+返回时间线），并新增插件 icon.svg Logo（页签标题/左下角/详情头部）。
+  // ★2026-12-28 有意演进重钉（actual 由守卫自身报出）：修复 exports.inject 漏声明 'sidebarRight' 导致 ctx.sidebarRight 恒为 undefined、点击事件链接只展开侧栏不打开页签；新增 damResolveSidebarRight 统一解析（ctx.sidebarRight → ctx.reflect.get → ctx.get）并加 openTab 失败告警。
+// 2026-12-29 提案审批面板（fix/root-cure-frontend，有意手写区演进）重钉：12f9fd06… → f0f6f5d3…。归因（可复算）：手写区新增 ProposalQueuePanel（约 220 行）、LogsTab 挂载 1 行、SettingsPage 新增 proposals 分区（sectionLabels + section(...) 共约 7 行），均在生成块之外；剥掉生成块后的 classicLF actual 由本守卫自报为 f0f6f5d38060f7cd07ea34b912fbdca0845edade8e6dc452e26cf247065214e8（生成器 build-iter5-skin 无 --force 运行 exit 0、--check SYNC-OK 同步派生副本仅 +5 行，重跑前后 classicLF actual 不变，证明手写区零额外混入）。判据意图不变（经典手写区不得无痕漂移）。
+// 2026-12-29 Lead 合并前后端后重钉 classicLF（12f9fd06 / f0f6f5d3 → ae4caae3…）：后端同步了手写区 snapshotInscription / snapshotSlimMaintain / snapshotWaterBody 铭文镜像、continueCardHint 并更新了自动接续提示文案（及 native-messages.js 生成源同步），全部位于生成块之外或经 build-iter5-skin（--check = SYNC-OK）正式派生；漂移值取自本守卫自身 actual，判据意图不变。
+// v3.4.11 发版版本标识（指纹行 client v3.4.11 fingerprint + CHANGELOG 字典 '3.4.11' zh/en 条目）重钉：classicLF 锁更新为守卫实测 actual（旧锁 ae4caae3… 作废）。生成区未手改，build-iter5-skin --check = SYNC-OK。
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "a3ef219da36680d292fcf1c835d28bf1bb838f68be893b1e814487c6ef7078aa",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。

@@ -307,6 +307,16 @@ class Worker:
 
     def handle_cancel(self, req):
         self.counts['cancels'] += 1
+        target_rid = ''
+        try:
+            if isinstance(req.get('payload'), dict):
+                target_rid = str(req['payload'].get('requestId') or '')
+        except Exception:
+            target_rid = ''
+        st = self.active_sync
+        if st is not None and target_rid and target_rid in (st.get('reqIds') or []):
+            self.active_sync = None
+            diag('cancel released active_sync syncId=' + str(st.get('syncId', '')))
         diag('cancel requestId=' + str(req.get('requestId', '')))
         return []
 
@@ -389,6 +399,7 @@ class Worker:
             'pages': {}, 'next_page': 0, 'received': 0, 'page_digests': [],
             'startedAt': time.time(),
             'lastActivityAt': time.time(),
+            'reqIds': [str(req.get('requestId', ''))],
         }
         return [self.index_ack(req, p, 'begin', True)]
 
@@ -457,6 +468,11 @@ class Worker:
         st['received'] += len(records)
         st['page_digests'].append(recomputed)
         st['lastActivityAt'] = time.time()
+        try:
+            if isinstance(st.get('reqIds'), list) and len(st['reqIds']) < 256:
+                st['reqIds'].append(str(req.get('requestId', '')))
+        except Exception:
+            pass
         return [self.index_ack(req, base, 'page', True, extra={
             'pageNo': page_no, 'receivedPages': len(st['pages']), 'receivedRecords': st['received']})]
 

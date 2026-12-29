@@ -366,6 +366,7 @@ settings = replaceOnce(settings,
             if (!node) return
             var label = node.props && node.props['data-i5-field']
             if (label === t('semMode')) mode.push(node)
+            else if (node.props && node.props['data-py-paths-card']) mode.push(node)
             else if (label === t('fAssocEngine') || label === t('fEmitMode')) primary.push(node)
             else if (node.props && node.props['data-dam-gate-readout'] !== undefined) primary.push(node)
             else if (label) advanced.push(node)

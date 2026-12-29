@@ -188,6 +188,7 @@ ok(throwEv, '★负路径②：事件侧失败 → 抛错（调用方据此给 �
 ok(/event-id-unavailable|事件不存在|bad-id/.test(errMsg), '★负路径②：失败原因可定位（新协议码或旧诊断兼容）', errMsg.slice(0, 60))
 // 确认 index.js 的 memory_note 里确实把它转成 eventWarn（含「已写成功」字样）
 const IDX = fs.readFileSync(path.join(REPO, 'lib/index.js'), 'utf8')
+const PLAN_PROJ_SRC = fs.readFileSync(path.join(REPO, 'lib/projection/plan.js'), 'utf8')
 const noteStart = IDX.indexOf("defineTool('memory_note'")
 const noteEnd = IDX.indexOf("defineTool('memory_user'")
 const noteSrc = IDX.slice(noteStart, noteEnd)
@@ -200,9 +201,9 @@ ok(noteSrc.includes('eventWarn'), '★Lead 硬要求②：eventWarn 变量存在
 ok(/\+ eventWarn/.test(noteSrc), '★Lead 硬要求②：eventWarn 真的拼进两条回执')
 
 // ═══════════ 六、★Lead 硬要求③：CAS/M1 不受影响 ═══════════
-const planFnStart = IDX.indexOf('async writePlanSnapshot(')
-const planFnEnd = IDX.indexOf('async writeHandoffLedger(')
-const planFnSrc = IDX.slice(planFnStart, planFnEnd)
+const planFnStart = PLAN_PROJ_SRC.indexOf('export async function writePlanSnapshotPre(')
+const planFnSrc = planFnStart >= 0 ? PLAN_PROJ_SRC.slice(planFnStart) : ''
+ok(IDX.includes('return writePlanSnapshotPre(this, projectDir, content, opts)'), 'writePlanSnapshot 薄壳仍委托共享模块 writePlanSnapshotPre')
 ok(planFnSrc.includes('expectedRevision'), '★Lead 硬要求③：writePlanSnapshot 仍有 expectedRevision（CAS 未动）')
 ok(planFnSrc.includes('checkMutationPre'), '★Lead 硬要求③：writePlanSnapshot 仍有 checkMutationPre（M1 保护门未动）')
 ok(planFnSrc.includes('plan-user-region-protected'), '★Lead 硬要求③：writePlanSnapshot 仍有 user 区保护')

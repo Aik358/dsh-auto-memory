@@ -73,7 +73,7 @@ console.log('[audit-G-filter] E 接线守卫（定义处 + 调用点）')
   const callGate = (src.match(/userGatePre\(/g) || []).length
   ok(callFilter >= 3, 'consolidateTurn 对 log/note/user 三档各调用一次 filterPointsPre（调用点=' + callFilter + '）')
   ok(callGate >= 1, 'userGatePre 有真实调用点（调用点=' + callGate + '，非仅 import）')
-  ok(/PENDING-USER-MEMORY\.md/.test(src), '[USER] 候选落到待确认区文件名')
+  ok(/submitProposalPre/.test(src) && /PENDING-USER-MEMORY\.md/.test(src), '[USER] 候选默认提交 proposal-queue（legacy 分支保留 PENDING-USER-MEMORY.md）')
   // 负路径：**自动沉淀**里旧的 [USER] 直写全局分支必须已消失。
   //   刻意按「该分支内紧跟的 appendText(p.userFile)」这一相邻形态断言，而不是只匹配
   //   ensureBudget(...,'user',...) —— 后者在**做梦式固化**（consolidateMemory）里同样是该写法，
@@ -175,8 +175,8 @@ console.log('[audit-G-filter] D [USER] 门槛真执行（端到端）')
       header: { id: 'audit-g-agent-session', cwd: path.join(ws, 'proj') },
       surface: { nodes: [0, 1] },
       events: [
-        { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '审计批次 G：自动沉淀要把 [USER] 候选挡住，不能直接写全局用户级记忆，必须先进待确认区等人工确认，这条用户消息本身足够长以通过最小字符门槛校验。' }] } },
-        { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: '已实现解析层确定性过滤与 [USER] 写入门槛，三处裸写改为原子写；验证：过滤纯函数同输入 5 次一致，门槛端到端落待确认区。' }] } } },
+        { type: 'turn/start', data: { turn: 1 } }, { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '审计批次 G：自动沉淀要把 [USER] 候选挡住，不能直接写全局用户级记忆，必须先进待确认区等人工确认，这条用户消息本身足够长以通过最小字符门槛校验。' }] } },
+        { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: '已实现解析层确定性过滤与 [USER] 写入门槛，三处裸写改为原子写；验证：过滤纯函数同输入 5 次一致，门槛端到端落待确认区。' }] } } }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
       ],
     },
   }
@@ -194,17 +194,22 @@ console.log('[audit-G-filter] D [USER] 门槛真执行（端到端）')
   await stopping({ agent, turn: 1, signal: new AbortController().signal })
   const userMemory = path.join(ws, '.user-root', 'MEMORY.md')
   const pending = path.join(ws, '.user-root', 'PENDING-USER-MEMORY.md')
+  const queueFile = path.join(ws, '.user-root', 'proposals', 'pending-proposals.json')
   const waitUntil = async (pred, ms = 8000) => {
     const end = Date.now() + ms
     for (;;) { try { if (pred()) return true } catch (e) {} if (Date.now() >= end) return false; await new Promise((r) => setTimeout(r, 20)) }
   }
-  const gotPending = await waitUntil(() => existsSync(pending))
-  ok(gotPending, '端到端：[USER] 候选落 PENDING-USER-MEMORY.md', pending)
-  const pendingText = gotPending ? readFileSync(pending, 'utf8') : ''
-  ok(pendingText.includes(USER_POINT), '待确认区含该 [USER] 要点原文')
+  // P1 新契约：非 legacy 默认模式下 [USER] 候选提交到 proposal-queue，不再写 PENDING-USER-MEMORY.md
+  const gotQueue = await waitUntil(() => existsSync(queueFile))
+  ok(gotQueue, '端到端：[USER] 候选提交到 proposal-queue（pending-proposals.json）', queueFile)
+  let queueJson = null
+  try { queueJson = JSON.parse(readFileSync(queueFile, 'utf8')) } catch (_) {}
+  const qRows = (queueJson && Array.isArray(queueJson.proposals)) ? queueJson.proposals : []
+  const hitProp = qRows.find((r) => String(r.text || '').includes(USER_POINT))
+  ok(!!hitProp && hitProp.status === 'pending', '提案队列含该 [USER] 要点原文且状态为 pending', JSON.stringify(qRows).slice(0, 300))
+  ok(!existsSync(pending), '非 legacy 默认模式不再新写 PENDING-USER-MEMORY.md', pending)
   const userText = existsSync(userMemory) ? readFileSync(userMemory, 'utf8') : ''
   ok(!userText.includes(USER_POINT), '★全局用户级 MEMORY.md 不含该 [USER] 要点（门槛生效）', userText.slice(0, 200))
-  ok(pendingText.includes('待人工确认'), '待确认区标注为「待人工确认」')
   for (const d of disposers) { try { const t = d(); if (typeof t === 'function') t() } catch (e) {} }
   rmSync(ws, { recursive: true, force: true })
 }

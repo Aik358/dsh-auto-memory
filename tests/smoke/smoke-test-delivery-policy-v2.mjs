@@ -29,7 +29,7 @@ test('canonical validation is idempotent and never freezes the caller', () => {
   const input = minimal('human_slim'), result = validatePolicy(input);
   assert(!Object.isFrozen(input)); input.extra = true;
   assert.deepEqual(validatePolicy(result), result); assert(Object.isFrozen(result.modules.events));
-  assert.deepEqual(result.triggers.waterPct, [25]); assert.equal(result.triggers.slimEveryRounds, 15);
+  assert.deepEqual(result.triggers.waterPct, []); assert.equal(result.triggers.slimEveryRounds, 15); // 2026-12-26 default waterPct off
   assert.equal(result.triggers.fullGapRounds, 40); assert.equal(result.modules.diagnostics.enabled, false);
 });
 test('unknown fields, preset, unit, view, negative/fraction and unsafe quantities reject', () => {

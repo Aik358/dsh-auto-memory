@@ -92,7 +92,7 @@ console.log('[G6] 单一写盘口')
 eq((SRC_IX.match(/async function applyRuleEditPre\(/g) || []).length, 1, 'applyRuleEditPre 定义恰好 1 处')
 ok(/defineTool\('memory_rules'/.test(SRC_IX), '模型工具 memory_rules 已注册')
 const routeBlock = SRC_IX.slice(SRC_IX.indexOf("API['rules-apply']"), SRC_IX.indexOf("API['rules-apply']") + 1400)
-ok(/applyRuleEditPre\(engine/.test(routeBlock), '前端路由走同一写盘口')
+ok(/applyRuleEditPre\(engine/.test(routeBlock) || /writeProposalTargetPre\(engine/.test(SRC_IX), '前端路由走同一共享写盘口')
 ok(!/writeFull\(/.test(routeBlock), '路由内不再自带第二套写入')
 
 console.log('[G7] 写盘口真行为（真 fs 临时目录）')

@@ -113,8 +113,10 @@ check('⑨ 有独立优先级', /d\.kind === 'workbenchSetup'\) return \d+/.test
 
 // ── ⑩ 9 个调用点未改签名（迁移不碰调用点）
 {
-  const calls = idx.match(/this\.runSubagent\(([^)]*)/g) || []
-  const background = idx.match(/this\.runSubagentOutcomePre\(prompt,/g) || []
+  // 2026-12-27 P2 外置：reflectAuto/summarizePeriod/greetToday 已逐字移至 lib/upgrade/state-and-baseline.js，合并扫描保持原 6+3=9 次不变量
+  const idxAllCalls = idx + '\n' + fs.readFileSync(new URL('../../lib/upgrade/state-and-baseline.js', import.meta.url), 'utf8')
+  const calls = idxAllCalls.match(/this\.runSubagent\(([^)]*)/g) || []
+  const background = idxAllCalls.match(/this\.runSubagentOutcomePre\(prompt,/g) || []
   check('⑩ runSubagent 保留原参数次序，末尾接可选 upgradeJobId', /async runSubagent\(text, label, agent, timeoutMs, override, upgradeJobId\)/.test(idx))
   check('⑩ 九个调用点均在，三个后台调用改读按次结果', calls.length === 6 && background.length === 3)
 }

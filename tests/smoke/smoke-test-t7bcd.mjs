@@ -1,11 +1,13 @@
 // T7-b/c/d 断言锁（2026-09-20）
 //   T7-b 中文技能名：不得回落 untitled，必须满足 DSH SKILL_NAME 硬校验
 //   T7-c 回归运行器：默认串行不变 + --jobs 并发 + 进度行
-//   T7-d 收尾提醒：② 必须是**可判定硬映射**（改过 lib/ ⇒ 必写账本），不得退回形容词
+//   T7-d 收尾提醒：2026-12-29 用户裁定废止「改 lib ⇒ 必写 handoff 账本」旧断言；事件视图以 event append/sections 为主，legacy_files 另行兼容
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { skillDirNamePre } from '../../lib/skill-export.js'
+import { DEFAULT_PROMPT_LAYERS } from '../../lib/index.js'
+import { buildWriteRulesTextPre } from '../../lib/memory-prompt-policy.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..')
@@ -91,10 +93,13 @@ t('T7c-5 ★ 双车道：重车道串行 + 轻车道并行，且可 --lanes=off 
   assert(/lanes: true/.test(RUNNER), '分道未默认开启')
   assert(/--lanes=off/.test(RUNNER), '缺少 --lanes=off 回退开关')
 })
-console.log('\n=== T7-d 收尾提醒硬映射（本轮用户报的"行为对不上"根因）===')
-t('T7d-1 ★★ 铭文② 必须是可判定硬映射：改过 lib/ ⇒ 必写 kind=handoff', () => {
-  assert(/改过 lib\/ 下任何文件/.test(IDX), '缺少"改过 lib/ ⇒ 必写账本"的硬映射')
-  assert(/memory_note\(kind=handoff\)\*\* 四段式账本/.test(IDX), '缺少"必写 handoff 账本"的强制措辞')
+console.log('\n=== T7-d 事件视图收尾提醒（2026-12-29 用户裁定）===')
+t('T7d-1 ★★ unified/event_views 用事件检查点承载进展，不强迫旧 handoff 账本', () => {
+  const text = DEFAULT_PROMPT_LAYERS.snapshotInscription
+  assert(/memory_event\(action=append,eventId/.test(text), '铭文缺少事件检查点 append')
+  assert(/event_views\/hybrid_views[^\n]*不手写 memory_note\(kind=handoff\)/.test(text), '事件视图不得强迫旧账本')
+  assert(/白板由事件投影/.test(text), '白板以事件为源')
+  assert(!/必写.+四段式账本|事件索引，账本是原文载体/.test(text), '不得恢复旧账本硬映射')
 })
 t('T7d-2 ★★ 铭文② 必须点明 kind=note ≠ 白板/账本（反交差）', () => {
   // 最终文案形态：'⚠️ **kind=note 不等于白板/账本**——只写 note 却宣称"已更新白板与账本"是**失职**'
@@ -105,11 +110,11 @@ t('T7d-3 ★★ 铭文② 必须点明 write 直接写 docs/ 不算插件记忆'
   // 最终文案形态：'write 直接写 docs/ 的 md 也**不算**插件记忆'
   assert(/write 直接写 docs\//.test(IDX), '缺少"write 写 docs/ 不算插件记忆"的纠偏')
 })
-t('T7d-4 ★ 静态纪律同步硬映射（两处口径一致）', () => {
-  // 本批**只改铭文②**（静态纪律那条在上一版脚本里一起改过，但被还原掉了）；
-  // 断言改为：静态纪律里必须提到"交接与白板"，且铭文② 已带硬映射（口径由 ② 承担）。
-  assert(/交接与白板/.test(IDX), '静态纪律缺少"交接与白板"条目')
-  assert(/改过 lib\/ 下任何文件/.test(IDX), '铭文缺少硬映射')
+t('T7d-4 ★ unified 写入政策按投影模式分流', () => {
+  const rules = projectionMode => buildWriteRulesTextPre({ mode: 'unified', level: 'static', projectionMode })
+  assert(rules('event_views').includes('memory_event(action="append"'), '静态纪律缺少事件检查点动作')
+  assert(rules('event_views').includes('禁覆盖 memory_note(kind="plan") 正文'), '事件视图不得覆盖 PLAN')
+  assert(rules('legacy_files').includes('PLAN 带 expectedRevision 更新'), 'legacy_files 仍按 CAS 维护文件')
 })
 t('T7d-5 铭文② 仍保留 kind=note 这条正常通路（不得只剩强制性）', () => {
   // 最终文案形态：'才用 **memory_note(kind=note, action=append)**。'

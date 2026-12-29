@@ -43,6 +43,7 @@ async function makeEngine(sourceOverride) {
   const engine = new mod.MemoryEngine()
   engine.configLoaded = true
   Object.assign(engine.config, {
+    projectionMode: 'legacy_files', // 判据更新（P0）：本套件验证旧文件归档完整性，显式使用 legacy_files；V2 event_views 只读反证在 p0-consolidate-idem 覆盖
     memoryRoot: path.join(home, 'mem-' + (++engineSeq)), userMemoryDir: path.join(home, 'user-' + engineSeq),
     memoryAnchorEnabled: false, associativeMemoryEnabled: false, teamEnabled: false,
     pythonBackendEnabled: false, dayBoundaryMinutes: 450,
@@ -174,7 +175,7 @@ console.log('[P280] ① A4 变异负路径：去掉双摘要校验 ⇒ 必红（
     'process.env.DAM_AUDIT_ENGINE_SOURCE = process.argv[2]',
     "const { MemoryEngine } = await import(pathToFileURL(path.join(ROOT, 'tests/lib/audit-engine.mjs')).href)",
     'const engine = new MemoryEngine(); engine.configLoaded = true',
-    'Object.assign(engine.config, { memoryRoot: path.join(home,"mem"), userMemoryDir: path.join(home,"user"), memoryAnchorEnabled:false, associativeMemoryEnabled:false, teamEnabled:false, pythonBackendEnabled:false, dayBoundaryMinutes:450 })',
+    'Object.assign(engine.config, { projectionMode:"legacy_files", memoryRoot: path.join(home,"mem"), userMemoryDir: path.join(home,"user"), memoryAnchorEnabled:false, associativeMemoryEnabled:false, teamEnabled:false, pythonBackendEnabled:false, dayBoundaryMinutes:450 })',
     'const p = await engine.resolvePaths(null)',
     "const name = '2020-04-01.md'",
     'fs.mkdirSync(p.projectDir, { recursive: true })',

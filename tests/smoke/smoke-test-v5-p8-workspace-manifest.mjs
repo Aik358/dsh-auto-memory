@@ -24,7 +24,7 @@ function ok(cond, name, extra) {
   else { fail++; console.log('  FAIL - ' + name + (extra ? ' :: ' + extra : '')) }
 }
 
-const IX = fs.readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8')
+const IX = fs.readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8') + '\n' + fs.readFileSync(new URL('../../lib/upgrade/job.js', import.meta.url), 'utf8').replace(/export async function ([A-Za-z0-9_$]+)ExternalPre/g, 'async function $1').replace(/export function ([A-Za-z0-9_$]+)ExternalPre/g, 'function $1')
 
 // ---------- A. 静态：函数存在且已接入 ----------
 console.log('== A. 函数存在与接入 ==')

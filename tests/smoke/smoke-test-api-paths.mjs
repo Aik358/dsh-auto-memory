@@ -33,6 +33,14 @@ const HOST_ONLY_WHITELIST = [
   //   A2 的判据是「宿主独有 == 白名单」，既然前端已有键 ⇒ 它们**不再是宿主独有**，列进来反而必红。
   //   （首版列进来是对的——那时前端还没补键；补完键之后就必须移出。这是 A2 判据的正常联动。）
   '/api/dsh-auto-memory/subagent-probe',
+  // ★2026-12-23：/delivery-history 与 /upgrade-cancel 是**宿主独有**（前端 API 表尚未补键）。
+  //   · delivery-history：消费者是 Debug Center 历史 GET（lib/index.js:573 deliveryHistory），
+  //     以及 readDeliveryHistoryPage（lib/injection/delivery-history.js）—— 均为宿主侧读取，界面零直连。
+  //   · upgrade-cancel：消费者是 #606 的取消在飞整理链路（lib/index.js:649 / :30701），
+  //     由 upgrade 执行器内部调用，非面板直连。
+  //   ⇒ 按 A2 判据（宿主独有 == 白名单），两者应进白名单；若将来前端补键，须按联动移出。
+  '/api/dsh-auto-memory/delivery-history',
+  '/api/dsh-auto-memory/upgrade-cancel',
   // ★R171（2026-11-03 向导 P3）：/upgrade-workspaces 是**新增的只读清单路由**；
   //   ★P4（2026-11-03）前端已接上（client.js：API.upgradeWorkspaces + 向导第 2/3 页真实消费）
   //   ⇒ 按 A2 判据的正常联动**移出本白名单**（与上面 4 条事件路由同理：不再是「宿主独有」）。
@@ -51,11 +59,6 @@ const HOST_ONLY_WHITELIST = [
   //   「合规」区块（B12 消费；在 B12 落地前暂无界面消费者，故暂列白名单）。
   //   它**不是死端点**：客户环境要求「声明 E2E / 关闭上报」时，这是唯一可被读取的明示出口。
   '/api/dsh-auto-memory/team-compliance',
-  // ★3.4.10（2026-12-15 终审）：#606 在飞升级取消入口 upgrade-cancel。
-  //   只经 loopback HTTP 调用（POST，jobId 必填）：当前无界面按钮/前端 API 键消费它，
-  //   消费者是运维/调用方与 tests/smoke/smoke-test-issue606-cancel-http.mjs。
-  //   宿主表与 handler 同源注册（lib/index.js API['upgrade-cancel']）。
-  '/api/dsh-auto-memory/upgrade-cancel',
   // ★★2026-10-26 修正（白名单语义是「**宿主独有** == 白名单」，不是「宿主新增」）：
   //   P2b 的三条通路（upgrade-status / upgrade-snooze / memory-upgrade）**前端 API 表里也有**
   //   ⇒ 它们不属于「宿主独有」⇒ **不应列入本白名单**。

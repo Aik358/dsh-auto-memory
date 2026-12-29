@@ -10,12 +10,25 @@ const tools=[];let engine,cleanup
 const agent={session:{id:'session-a',header:{cwd:path.join(root,'workspace')}}},exec={agent}
 process.env.DSH_HOME=root;MemoryEngine.prototype.loadConfigSync=function(){engine=this;return load.call(this)}
 try {
- await writeFile(path.join(root,'dsh-auto-memory.json'),JSON.stringify({criteriaGate:false,boardMode:'graph',memoryRoot:path.join(root,'memory'),userMemoryDir:path.join(root,'user'),teamEnabled:false,globalBriefEnabled:false,externalSources:{}}))
+ await writeFile(path.join(root,'dsh-auto-memory.json'),JSON.stringify({criteriaGate:false,boardMode:'graph',memoryRoot:path.join(root,'memory'),userMemoryDir:path.join(root,'user'),teamEnabled:false,globalBriefEnabled:false,externalSources:{},projectionMode:'legacy_files',memoryWriteFallbackMode:'legacy'}))
  globalThis.setTimeout=globalThis.setInterval=()=>({unref(){}});globalThis.fetch=async()=>new Response('{}',{status:503})
  apply({get:key=>key==='agents'?{get:id=>id===agent.session.id?agent:null}:undefined,on:()=>{},systemPrompt:{context:()=>()=>{},section:()=>()=>{}},tools:{register:t=>{tools.push(t);return()=>{}}},webServer:{register:()=>()=>{}},effect:f=>{cleanup=f()}},{})
  for(const[k,prev]of listeners)for(const l of process.listeners(k))if(!prev.has(l))process.removeListener(k,l)
  globalThis.setTimeout=timeout;globalThis.setInterval=interval
  const read=tools.find(t=>t.name==='memory_read'),note=tools.find(t=>t.name==='memory_note');assert.ok(read.parameters.properties.kind.enum.includes('plan'));assert.ok(note.parameters.properties.expectedRevision);assert.ok(note.parameters.properties.cardId)
+ // 第一组（Memory V2 默认契约）：projectionMode=event_views 下，手写 PLAN 被重定向为从事件自动渲染，不覆盖事件四段。
+ {
+  engine.config.projectionMode='event_views'
+  const v2Plan=await note.execute({kind:'plan',content:'# Handwritten\n## Knowledge\nHandwritten override should be redirected in event_views mode.\n'},exec)
+  assert.match(v2Plan,/projectionMode=event_views/)
+  assert.match(v2Plan,/已为你重新从当前事件库渲染并刷新 PLAN.md/)
+  const v2Snap=JSON.parse(await read.execute({kind:'plan'},exec))
+  assert.doesNotMatch(v2Snap.content||'',/Handwritten override should be redirected/)
+  engine.config.projectionMode='legacy_files'
+  // 清理 V2 预览落盘的 PLAN.md，保持原套件「空白板起步」前置不变
+  await rm(v2Snap.path,{force:true})
+ }
+ // 第二组（显式回滚兼容验证）：legacy_files 下原样跑旧白板卡片读写/CAS/归档断言。
  const missing=JSON.parse(await read.execute({kind:'plan'},exec));assert.equal(missing.content,'')
  const first=await note.execute({kind:'plan',content:'# Shared project\r\n## Knowledge\r\nInitial facts about project architecture and operation, not a session role.\r\n'},exec);assert.match(first,/已更新/)
  const snapshot=JSON.parse(await read.execute({kind:'plan'},exec));assert.match(snapshot.guidance,/职责指派/);assert.ok(snapshot.cards[0].id);assert.equal(snapshot.content,await readFile(snapshot.path,'utf8'))

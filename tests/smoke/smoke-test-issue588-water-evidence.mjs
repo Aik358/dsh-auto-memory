@@ -34,7 +34,9 @@ function makeAgent(id, provider, width, used, compaction) {
 
 function makeEngine(config = {}) {
   const engine = new MemoryEngine()
-  Object.assign(engine.config, { boardMode: 'graph', ...config })
+  // Memory V2 双组契约：本套件测旧水位时间戳骨架账本刷新逻辑，显式启用 legacy_files（waterLevelAutoHandoff 由各用例显式给出）；
+  // V2 默认（projectionMode=event_views）不写时间戳账本的行为由 smoke-test-mv2-final-boundaries / Astra 水位双门测试覆盖。
+  Object.assign(engine.config, { boardMode: 'graph', projectionMode: 'legacy_files', ...config })
   engine.configLoaded = true
   engine.resolvePathsForSession = async () => ({ handoffDir: cwd, wsBound: false })
   engine.isUnattendedNow = () => false

@@ -38,7 +38,17 @@ test('enabled tiered delivery and compaction keep their original behavior', asyn
     assert.equal((await enabled.request([human()], { toolStep: true })).kind, 'full')
     const next = await enabled.request([human()], { newTurn: true, beforeRefresh: () => recentLogChanged(enabled) })
     assert.equal(next.kind, 'human-slim')
-    assert(next.firstPostText.includes(title))
+    // ★2026-12-22（判据更新，非缺陷）：旧断言 `firstPostText.includes('[精简快照 · 第 ')` 检的是
+    //   `slimGrantMarkPre()` 往正文里塞的递增序号。该序号是「制造字节差异以打破宿主 project()
+    //   整数组 deepEqualJson 去重」的手段（本套件第 1 个用例的对照面即为此），代价是全局去重被破坏
+    //   （`agent.ts:449` 用 surfaceOp:'append' ⇒ 旧快照累积到 compaction）。用户裁定移除该序号后，
+    //   放行帧与节流帧正文相同属**预期**结果：宿主会按内容相等跳过重复追加。
+    //   本用例要验的语义是「放行帧确实是精简档、且内容是非空精简正文」，故改为断言档位标志本身 ——
+    //   这与 `slimText` 的档位渲染同源（renderSlimSnapshotPre 的 human_slim 分支产出
+    //   「[记忆系统 · 精简注入]」等标志行），不再依赖任何计数标记。
+    // 精简档正文由 fixture 的 slim 渲染给出（'fixture-slim-snapshot'），不依赖任何计数标记。
+    assert(next.firstPostText.includes('fixture-slim-snapshot'), 'an admitted slim frame must carry the slim-tier body')
+    assert(!next.firstPostText.includes(title), 'the grant frame must no longer embed an incrementing counter')
 
     const disabled = host.session({ ...settings, snapshotTieredInject: false })
     await disabled.request([human()], { toolStep: true })

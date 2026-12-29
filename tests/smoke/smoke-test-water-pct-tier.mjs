@@ -143,7 +143,7 @@ ok(!!pSrcM, 'B-0 能抽取 parseWaterPctThresholdsPre 源码')
 if (pSrcM) {
   const parse = (await import(pathToFileURL(path.join(ROOT, "lib", "injection", "cadence.js")).href)).parseWaterThresholds
   ok(JSON.stringify(parse('25,50')) === '[25,50]', 'B-1 字符串 "25,50" ⇒ [25,50]', JSON.stringify(parse('25,50')))
-  ok(JSON.stringify(parse(undefined)) === '[25]', 'B-2 未配置 ⇒ 默认 [25]（AD1 裁定：50 档默认关闭）', JSON.stringify(parse(undefined)))
+  ok(JSON.stringify(parse(undefined)) === '[]', 'B-2 未配置 ⇒ 默认 []（2026-12-26 裁定：水位补发默认关闭）', JSON.stringify(parse(undefined)))
   // ★加强（AD1）：必须同时证明显式双档仍生效 —— 「默认关闭」不等于「50 档被删」
   ok(JSON.stringify(parse('25,50')) === '[25,50]', 'B-2b 显式 "25,50" ⇒ 仍为双档', JSON.stringify(parse('25,50')))
   ok(JSON.stringify(parse('0')) === '[]', 'B-2c "0" ⇒ 禁用', JSON.stringify(parse('0')))

@@ -26,8 +26,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
+import { pathToFileURL, fileURLToPath } from 'node:url'
 import { MemoryEngine, apply } from '../lib/audit-engine.mjs'
 const IDX_PATH = new URL('../../lib/index.js', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+const RITUAL_PATH = new URL('../../lib/legacy-compat/ritual.js', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 
 let pass = 0, fail = 0
 const ok = (c, n, extra) => {
@@ -133,13 +135,23 @@ try {
 
   // ══════════ A 组：真读 engine.config（默认值，无配置文件覆盖）══════════
   console.log('A 组：真构造 engine 后读默认配置')
-  // ★2026-10-29 判据更新（判据过期，非产品缺陷）：用户裁定「刷新仪式超时 120 → 240 秒」已落盘
-  //   （DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS = 240，DEFAULT_CONFIG 同值）。
-  //   本断言原钉 120 = **锁定了一个陈旧读数**；实测 engine.config 现值 240。
-  ok(engine.config.autoContinueRefreshTimeoutSeconds === 240,
-    'A1 总超时默认 = 240 秒（2026-10-29 用户裁定 120→240）', engine.config.autoContinueRefreshTimeoutSeconds)
-  ok(engine.config.autoContinueProbeTimeoutSeconds === 60,
-    'A2 单次 probe 默认 = 60 秒（原写死 30）', engine.config.autoContinueProbeTimeoutSeconds)
+  // ★2026-10-29 判据更新（判据过期，非产品缺陷）：用户裁定「刷新仪式超时 120 → 240 秒」已落盘。
+  // ★★2026-12-19 再次按用户裁定重钉（**判据过期**，非回归）：慢速本地模型 —— 默认 240→**600**、
+  //   probe 60→**120**，上界 900→**14400** / 300→**3600**。归因：DEFAULT_CONFIG 与模块级常量同批有意上调，
+  //   本套件的 A1/A2 钉的是「被锁的那个数」，数字变了 ⇒ 改判据；判据**意图**（默认值被真正读到配置对象上）不变。
+  //   正向反证（防「把期望值改成产品现值」式假绿）：下面 A1b/A2b 仍要求值**等于模块级常量**，
+  //   常量若被误改为别的数，这两条会立刻红。
+  ok(engine.config.autoContinueRefreshTimeoutSeconds === 600,
+    'A1 总超时默认 = 600 秒（2026-12-19 用户裁定 240→600）', engine.config.autoContinueRefreshTimeoutSeconds)
+  ok(engine.config.autoContinueProbeTimeoutSeconds === 120,
+    'A2 单次 probe 默认 = 120 秒（2026-12-19 用户裁定 60→120）', engine.config.autoContinueProbeTimeoutSeconds)
+  const IDX_SRC = await fs.readFile(IDX_PATH, 'utf8')
+  ok(engine.config.autoContinueRefreshTimeoutSeconds === Number((IDX_SRC.match(/DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS = (\d+)/) || [])[1]),
+    'A1b ★默认值 == 模块级常量（常量被误改则红）', engine.config.autoContinueRefreshTimeoutSeconds)
+  ok(engine.config.autoContinueProbeTimeoutSeconds === Number((IDX_SRC.match(/DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS = (\d+)/) || [])[1]),
+    'A2b ★probe 默认 == 模块级常量（常量被误改则红）', engine.config.autoContinueProbeTimeoutSeconds)
+  ok(/MAX_SECONDS = 14400/.test(IDX_SRC) && /_PROBE_TIMEOUT_MAX_SECONDS = 3600/.test(IDX_SRC),
+    'A2c ★两条上界常量仍是 14400 / 3600（与设置页 max 同源）')
   ok(Object.prototype.hasOwnProperty.call(engine.config, 'autoContinueProbeTimeoutSeconds'),
     'A3 新键确实进了配置对象（hasOwnProperty，不是 undefined 真值判断）')
   ok(engine.config.autoContinueRefreshRitual === true,
@@ -179,6 +191,24 @@ try {
   //   每轮 reset() 清 pending/reqs ⇒ 轮与轮之间无残留定时器串扰。
   clock = installFakeClock()
   /** 跑一轮仪式：清上一轮残留，返回 {res, 假时钟耗时, 本轮被请求的定时器毫秒数}。 */
+  // P2a：若子进程指定了变异后的 ritual.js 路径，通过 engine._legacyCompatRuntime 注入真实模块 URL（生产零测试后门）
+  if (process.env.V3314_MUT_RITUAL_URL) {
+    const { createCompatLoader } = await import('../../lib/compat-loader.js')
+    const mutRitual = createCompatLoader({
+      loaders: {
+        ritual: () => import(process.env.V3314_MUT_RITUAL_URL),
+        curate: () => import('../../lib/legacy-compat/curate.js'),
+        consolidation: () => import('../../lib/legacy-compat/consolidation.js'),
+      },
+      deps: {
+        truncateTail: (s, n) => (s && s.length > n ? s.slice(-n) : (s || '')),
+        diag: () => {},
+        DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS: 600,
+        DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS: 120,
+      },
+    })
+    engine._legacyCompatRuntime = mutRitual
+  }
   const runRitual = async (overrides, sid) => {
     clock.reset()
     const t0 = Date.now()
@@ -244,12 +274,13 @@ try {
     ok(off.reqs.length === 0, 'D6b disabled 路径连一个定时器都不装', off.reqs)
   }
   {
-    // ★新增（2026-11-07）下界负路径：probe 下界是 10 秒，配置 1 必须回落到默认 60 秒。
+    // ★新增（2026-11-07）下界负路径：probe 下界是 10 秒，配置 1 必须回落到默认（2026-12-19 起 = 120 秒）。
     //   这是「cap 判据被改成恒真」（变异 M3）的**唯一**鉴别点：恒真时 1 会被照单全收成 1000ms。
-    const low = await runRitual({ autoContinueRefreshRitual: true, autoContinueRefreshTimeoutSeconds: 900, autoContinueProbeTimeoutSeconds: 1 }, 'sid-low')
+    //   ★总超时必须**大于**回落后的默认 probe，否则 min(probe, 剩余预算) 会把总超时截成上限，判据失去鉴别力。
+    const low = await runRitual({ autoContinueRefreshRitual: true, autoContinueRefreshTimeoutSeconds: 600, autoContinueProbeTimeoutSeconds: 1 }, 'sid-low')
     ok(low.res && low.res.ok === false, 'D7 probe 低于下界(1) 不抛错，仍 fail-soft', low.res)
-    ok(low.reqs.includes(60000) && !low.reqs.includes(1000), 'D7b probe=1 回落默认 60s（cap 判据不是恒真）', low.reqs)
-    ok(low.elapsed >= 59000 && low.elapsed <= 70000, 'D7c 回落后的 60s 真生效（耗时 ≈ 60s）', low.elapsed)
+    ok(low.reqs.includes(120000) && !low.reqs.includes(1000), 'D7b probe=1 回落默认 120s（cap 判据不是恒真）', low.reqs)
+    ok(low.elapsed >= 119000 && low.elapsed <= 130000, 'D7c 回落后的 120s 真生效（耗时 ≈ 120s）', low.elapsed)
   }
   } finally { clock.restore(); clock = null }
 } catch (e) {
@@ -275,15 +306,24 @@ if (process.env.V3314_CHILD !== '1') {
   const { spawnSync } = await import('node:child_process')
   const { fileURLToPath } = await import('node:url')
   const realIdx = await fs.readFile(IDX_PATH, 'utf8')
+  const realRitual = await fs.readFile(RITUAL_PATH, 'utf8')
   const CHILD_ONLY_A = 'V3314_ONLY_A'
 
-  const runMutant = async (label, from, to, tag, mode) => {
-    const hits = realIdx.split(from).length - 1
+  const runMutant = async (label, from, to, tag, mode, target = 'ritual') => {
+    const baseText = target === 'ritual' ? realRitual : realIdx
+    const hits = baseText.split(from).length - 1
     ok(hits === 1, 'E 变异定位:' + label + ' 锚点恰命中 1 次', { hits })
     if (hits !== 1) return
-    const mp = path.join(os.tmpdir(), 'mut-v3314-' + tag + '.js')
-    await fs.writeFile(mp, realIdx.replace(from, to))
-    const env = Object.assign({}, process.env, { V3314_CHILD: '1', DAM_AUDIT_ENGINE_SOURCE: mp })
+    let env, mp
+    if (target === 'ritual') {
+      mp = path.join(os.tmpdir(), 'mut-v3314-ritual-' + tag + '.mjs')
+      await fs.writeFile(mp, realRitual.replace(from, to))
+      env = Object.assign({}, process.env, { V3314_CHILD: '1', V3314_MUT_RITUAL_URL: pathToFileURL(mp).href })
+    } else {
+      mp = path.join(os.tmpdir(), 'mut-v3314-' + tag + '.js')
+      await fs.writeFile(mp, realIdx.replace(from, to))
+      env = Object.assign({}, process.env, { V3314_CHILD: '1', DAM_AUDIT_ENGINE_SOURCE: mp })
+    }
     if (mode === 'A') env[CHILD_ONLY_A] = '1'
     if (mode === 'AB') env.V3314_ONLY_AB = '1'
     const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env, encoding: 'utf8', maxBuffer: 1 << 25, timeout: 120000 })
@@ -299,18 +339,18 @@ if (process.env.V3314_CHILD !== '1') {
 
   // M1：probe 上限退回写死 30s（复刻 v3.3.13 之前的代码）
   await runMutant('M1 probe 上限退回写死',
-    "const probeSec = Number(this.config.autoContinueProbeTimeoutSeconds)\n    const probeCapMs = (probeSec >= 10 && probeSec <= 300 ? probeSec : DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS) * 1000",
+    "    const probeCapMs = (probeSec >= 10 && probeSec <= 3600 ? probeSec : DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS) * 1000",
     "const probeCapMs = 30000", 'M1', 'AB')   // M1 的判据在 B2（耗时越界）⇒ 跑完 A+B 即可
 
   // M2：默认总超时退回 90  ⇒ 判据在 A1
   //   ★2026-11-07 修：末位实参原为 `true`，而 runMutant 只认 'A'/'AB' ⇒ 门没生效，
   //   子进程白跑了整个 B/C/D（实测 65,459ms）。改为 'A' 是**零产品改动**的 65s 提速。
   await runMutant('M2 默认总超时退回 90',
-    "autoContinueRefreshTimeoutSeconds: 240,", "autoContinueRefreshTimeoutSeconds: 90,", 'M2', 'A')
+    "autoContinueRefreshTimeoutSeconds: DEFAULT_AUTO_CONTINUE_REFRESH_TIMEOUT_SECONDS,", "autoContinueRefreshTimeoutSeconds: 90,", 'M2', 'A', 'index')
 
   // M3：cap 判据改成**恒真**（越界值不再回落默认）⇒ 下界负路径 D7 必红
   await runMutant('M3 probe cap 判据恒真',
-    "(probeSec >= 10 && probeSec <= 300 ? probeSec : DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS)",
+    "(probeSec >= 10 && probeSec <= 3600 ? probeSec : DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS)",
     "(true ? probeSec : DEFAULT_AUTO_CONTINUE_PROBE_TIMEOUT_SECONDS)", 'M3', 'ALL')
 }
 

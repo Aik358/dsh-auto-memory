@@ -2,6 +2,7 @@
 import { withMemoryAdmissionScopePre } from '../../lib/memory-mutation-transaction.js'
 import { withCalendarLock, canonicalCalendarPath } from '../../lib/calendar-lock.js'
 import { writeTextAtomicPre } from '../../lib/config-io.js'
+import { writePlanSnapshotPre } from '../../lib/projection/plan.js'
 import { readLatestLegacyLedger } from '../../lib/legacy-handoff-compat.js'
 import { readPlanPre, planRevisionPre, anchoredPlanPre, archivePlanPre, conflictPlanPre, preparePlanPre } from '../../lib/plan-store.js'
 /** smoke-test-p7-write-fix —— P7 写入侧缺陷修复回归锁定(2026-09-09)。
@@ -20,6 +21,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SRC = readFileSync(path.resolve(HERE, '..', '..', 'lib', 'index.js'), 'utf8')
+const PLAN_SRC = readFileSync(new URL('../../lib/projection/plan.js', import.meta.url), 'utf8')
 let pass = 0, fail = 0
 const ok = (c, n) => { if (c) { pass++; console.log('  ok -', n) } else { fail++; console.error('FAIL', n) } }
 
@@ -80,9 +82,10 @@ const countTitleLines = (text) => text.split('\n').filter((l) => /^#\s*交接账
 
 console.log('[p7-write-fix] G0 源码守卫')
 ok(/const clean = String\(content \|\| ''\)\.split\(\/\\r\?\\n\/\)\.filter\(\(l\) => !\/\^#\\s\*交接账本\//.test(SRC), '账本写入:写入前剔除模型自带标题行')
-ok(/historyPath: historyPath \|\| undefined/.test(SRC) && /movedHistory: movedHistory \|\| undefined/.test(SRC), 'writePlanSnapshot 返回值新增 movedHistory/historyPath/final(可选字段扩展)')
-ok(/PLAN-history-' \+ handoffStamp\(\)/.test(SRC), '历史簿命名 PLAN-history-<stamp>(同秒 -b/-c 后缀防撞)')
-ok(/\(历史\|踩坑\|流水线要点\)/.test(SRC), '老化节标题分类正则(历史/踩坑/流水线要点)')
+const PLAN_IMPL_SRC = SRC + '\n' + PLAN_SRC
+ok(/historyPath: historyPath \|\| undefined/.test(PLAN_SRC) && /movedHistory: movedHistory \|\| undefined/.test(PLAN_SRC) && SRC.includes('return writePlanSnapshotPre(this, projectDir, content, opts)'), 'writePlanSnapshot 返回值新增 movedHistory/historyPath/final(可选字段扩展；实现外置 projection/plan.js)')
+ok(/PLAN-history-' \+ handoffStamp\(\)/.test(PLAN_SRC), '历史簿命名 PLAN-history-<stamp>(同秒 -b/-c 后缀防撞)')
+ok(/\(历史\|踩坑\|流水线要点\)/.test(PLAN_SRC), '老化节标题分类正则(历史/踩坑/流水线要点)')
 ok(/engine\.state\.planText = \(r && r\.final\) \|\| writeH/.test(SRC), '注入状态改用老化后内容(r.final)')
 ok(/engine\.state\.latestHandoffText = '# 交接账本 · ' \+ engine\.memToday\(\) \+ ' ' \+ nowHm\(\) \+ '\\n\\n' \+\(\(r && r\.clean\) \|\| writeH\)/.test(SRC.replace(/\n/g, '')) || /\(r && r\.clean\) \|\| writeH/.test(SRC), '账本注入状态改用净化后内容(r.clean)')
 
@@ -120,7 +123,7 @@ const writeLedger = bindMethod('async writeHandoffLedger(projectDir, content, op
 console.log('[p7-write-fix] G2 白板老化')
 const proj2 = path.join(tmpRoot, 'ws2')
 const eng2 = makeFakeEngine()
-const writePlanBody = bindMethod('async writePlanSnapshot(projectDir, content, opts) {', eng2)
+const writePlanBody = (projectDir, content, opts) => writePlanSnapshotPre(eng2, projectDir, content, opts)
 const writePlan = async (project, content) => writePlanBody(project, content, { expectedRevision: planRevisionPre(await readPlanPre(path.join(project, 'handoff', 'PLAN.md'))) })
 
 // ① 混合内容:2 个当前节 + 3 个历史节 → PLAN.md 只留当前,历史 3 节整体移入 history 簿

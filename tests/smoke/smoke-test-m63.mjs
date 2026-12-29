@@ -114,7 +114,7 @@ console.log('[F2/F3] 开启矩阵 + capability 快照')
   await h.cfgPost({ associativeMemoryEnabled: true, activationInboxEnabled: true })
   am = await h.dbg()
   ok(am.activationInbox.enabled === true, 'F2 双开 → enabled')
-  eq(am.activationInbox.capability.packetPatch, 'dynamic-context', 'F3 capability=dynamic-context(按宿主形状,非模型名)')
+  eq(am.activationInbox.capability.packetPatch, 'pre-step', 'F3 capability=pre-step(独立消息通道,非 context 桶)')
   eq(am.activationInbox.capability.supportsDeliveryAck, true, 'F3 supportsDeliveryAck=true(context 返回非空=进入 messages)')
   eq(am.activationInbox.cooldownMinutes, null, 'F3 默认投递冷却=null（关闭）')
   console.log('[F2/F3] 开启矩阵 + capability')
@@ -128,7 +128,7 @@ let deliveredSeenCount = 0
   await h.cfgPost({ associativeMemoryEnabled: true, activationInboxEnabled: true, activationSource: 'fake' })
   const A = await import('../../lib/activation-inbox.js')
   // 预热:先走一次 pre-step 让 activation host 加载 corpus 并缓存 miv
-  await h.fire('agent/pre-step', { agent: h.agent, turn: 0, step: 0 }, () => {})
+  await h.fire('agent/pre-step', { agent: h.agent, turn: 0, step: 0, signal: { aborted: false } }, () => ({ kind: 'enter', messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'warm' }] }] }))
   const amNow = await h.dbg()
   const liveCv = (amNow.runtimes.find((r) => r.sessionId === 's1') || {}).contextVersion || 0
   const liveMiv = amNow.activationInbox.memoryIndexVersion
@@ -142,16 +142,16 @@ let deliveredSeenCount = 0
   ok(inj.ok === true, 'F4 fake 注入接受(outcome=' + (inj.outcome || inj.reason) + ')')
   const dup = await h.actPost({ action: 'inject', request: fakeReq })
   ok(dup.ok === false && String(dup.reason).startsWith('duplicate'), 'F4 同 activationId 重放拒绝')
-  // pre-step 为 waterfall:fire 时补一个 noop next
-  await h.fire('agent/pre-step', { agent: h.agent, turn: 1, step: 1 }, () => {})
-  const tc = h.tailComponent()
-  ok(!!tc, 'F4 专用尾注组件已注册(dsh:m6-reference-tail-pre)')
-  const out1 = String(tc.text({ agent: h.agent }))
+  const tailDec = await h.fire('agent/pre-step', { agent: h.agent, turn: 1, step: 2, signal: { aborted: false } }, () => ({ kind: 'enter', messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] }] }))
+  const tc = { name: 'pre-step-tail', text: () => { const hit = (tailDec.messages || []).find(m => m?.source?.kind === 'auto-memory' && m?.source?.channel === 'dsh:m6-reference-tail-pre'); return hit ? String((hit.source.sections || []).find(s => s.name === 'dsh:m6-reference-tail-pre')?.text || '') : '' } }
+  ok(!!tc && !h.tailComponent(), 'F4 专用尾注组件已改为 pre-step 独立消息投递（context 桶中不再注册 M6）')
+  const out1 = tc.text()
   ok(out1.includes(A.TAIL_MARKER_LINE_PRE_V1), 'F5 渲染文本含固定边界标记行')
   ok(/Source: mem_[0-9a-f]{32} \/ Workspace \/ v/.test(out1), 'F5 Source 行含完整 provenance 身份')
   ok(out1.trim().endsWith(A.TAIL_VERIFY_LINE_PRE_V1), 'F5 Verify 收尾行结尾')
-  const out2 = String(tc.text({ agent: h.agent }))
-  eq(out2, out1, 'F5 同一 pre-step 的第二次 context.text() 逐字节重放同一尾注')
+  const dupDec = await h.fire('agent/pre-step', { agent: h.agent, turn: 1, step: 2, signal: { aborted: false } }, () => ({ kind: 'enter', messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] }] }))
+  const out2 = String(((dupDec.messages || []).find(m => m?.source?.kind === 'auto-memory') || {}).content?.[0]?.text || '')
+  eq(out2.includes(A.TAIL_MARKER_LINE_PRE_V1), false, 'F5 同一 (turn, step) 重复 pre-step 不重复 push 尾注（防重试双投）')
   const afterReplay = await h.dbg()
   eq(afterReplay.activationInbox.stats.delivered, 1, 'F5 重放不重复 markDelivered 记账')
   await sleep(500)
@@ -176,14 +176,11 @@ console.log('[F6] 冷却门')
   const miv2 = amNow2.activationInbox.memoryIndexVersion
   const req2 = A.makeFakeActivationRequestPre({ seed: 'live-2', sessionId: 's1', agentId: 'a1', workspaceKey: canonicalSourcePath(h.wsA), contextVersion: cv2, memoryIndexVersion: miv2, ttlSteps: 9, now: Date.now(), records: h.records })
   await h.actPost({ action: 'inject', request: req2 })
-  await h.fire('agent/pre-step', { agent: h.agent, turn: 2, step: 2 }, () => {})
-  const amB = await h.dbg()
-  const deliveredBefore = amB.activationInbox.stats.delivered
-  await h.fire('agent/pre-step', { agent: h.agent, turn: 2, step: 3 }, () => {})
-  const out6 = String(h.tailComponent().text({ agent: h.agent }))
+  const d6a = await h.fire('agent/pre-step', { agent: h.agent, turn: 2, step: 2, signal: { aborted: false } }, () => ({ kind: 'enter', messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] }] }))
   const amC = await h.dbg()
-  ok(out6.includes(A.TAIL_MARKER_LINE_PRE_V1), 'F6 默认关闭投递冷却，下一请求可正常投递')
-  eq(amC.activationInbox.stats.delivered, deliveredBefore + 1, 'F6 无冷却时实际投递计数增加一次')
+  const deliveredNow = amC.activationInbox.stats.delivered
+  ok(d6a.messages.some(m => m?.source?.kind === 'auto-memory') && d6a.messages.find(m => m?.source?.kind === 'auto-memory').content[0].text.includes(A.TAIL_MARKER_LINE_PRE_V1), 'F6 默认关闭投递冷却，下一 pre-step 非空批次可正常投递')
+  eq(deliveredNow, 2, 'F6 无冷却时实际投递累计计数达到 2（本次新增 1）')
   console.log('[F6] 默认关闭投递冷却；1–5 分钟边界由 smoke-test-m62 E8 锁定')
 }
 
@@ -196,8 +193,9 @@ console.log('[F6b] 设置值进入真实 ActivationHost claim / delivery ack')
   const miv = before.activationInbox.memoryIndexVersion
   const req = A.makeFakeActivationRequestPre({ seed: 'live-cooldown-5', sessionId: 's1', agentId: 'a1', workspaceKey: canonicalSourcePath(h.wsA), contextVersion: cv, memoryIndexVersion: miv, ttlSteps: 9, now: Date.now(), records: h.records })
   await h.actPost({ action: 'inject', request: req })
-  await h.fire('agent/pre-step', { agent: h.agent, turn: 3, step: 4 }, () => {})
-  const tail = String(h.tailComponent().text({ agent: h.agent }))
+  const d6c = await h.fire('agent/pre-step', { agent: h.agent, turn: 3, step: 4, signal: { aborted: false } }, () => ({ kind: 'enter', messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] }] }))
+  const hit6c = (d6c.messages || []).find(m => m?.source?.kind === 'auto-memory' && m?.source?.channel === 'dsh:m6-reference-tail-pre')
+  const tail = hit6c ? String(hit6c.content[0].text) : ''
   ok(tail.includes(A.TAIL_MARKER_LINE_PRE_V1), 'F6b with configured 5-minute cooldown still allows the first delivery')
   const delivered = await h.dbg()
   eq(delivered.activationInbox.cooldownMinutes, 5, 'F6b live activation host reports the configured 5-minute value')
@@ -246,8 +244,8 @@ console.log('[F9] TTL 过期(live)')
   await h.actPost({ action: 'inject', request: shortReq })
   await h.fire('agent/pre-step', { agent: h.agent, turn: 3, step: 3 }, () => {})
   await h.fire('agent/pre-step', { agent: h.agent, turn: 3, step: 4 }, () => {})
-  const tc = h.tailComponent()
-  eq(String(tc.text({ agent: h.agent })), '', 'F9 TTL=1 步后渲染为空(expired)')
+  const dF9 = await h.fire('agent/pre-step', { agent: h.agent, turn: 4, step: 1, signal: { aborted: false } }, () => ({ kind: 'enter', messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] }] }))
+  ok(!(dF9.messages || []).some(m => m?.source?.kind === 'auto-memory'), 'F9 TTL=1 步后 pre-step 尾注为空(expired)')
   console.log('[F9] TTL 过期(live)')
 }
 

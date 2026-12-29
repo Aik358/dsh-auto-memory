@@ -11,7 +11,7 @@ const ROOT = path.resolve(HERE, '..', '..')
 const SRC_PATH = path.join(ROOT, 'lib', 'wb-sidecar.js')
 const IDX_PATH = path.join(ROOT, 'lib', 'index.js')
 const SRC = readFileSync(SRC_PATH, 'utf8')
-const IDX = readFileSync(IDX_PATH, 'utf8')
+const IDX = readFileSync(path.join(ROOT, 'lib', 'projection', 'whiteboard.js'), 'utf8')
 const sb = await import(pathToFileURL(SRC_PATH).href)
 let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log('  ok   - ' + m) } else { fail++; console.log('  FAIL - ' + m) } }
@@ -52,7 +52,7 @@ ok(threw === 0, '⑩ 7 种畸形入参不抛（实测 ' + threw + '）')
 ok(IDX.indexOf('const wantArchive = (opts && opts.includeArchive === true)') >= 0, '⑪ 宿主真解析 includeArchive opt-in')
 ok(IDX.indexOf('{ includeArchive: wantArchive }') >= 0, '⑫ docs 收集走 wantArchive（不再硬编码 false）')
 ok(IDX.indexOf('kb.stats.archived = { included: wantArchive, count: archDocs }') >= 0, '⑬ stats.archived 审计量在场')
-ok(IDX.indexOf("url.searchParams.get('includeArchive') === '1'") >= 0, '⑭ 路由真透传 includeArchive=1')
+ok(readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8').indexOf("url.searchParams.get('includeArchive') === '1'") >= 0, '⑭ 路由真透传 includeArchive=1（路由注册仍在 index.js）')
 ok(/boardMode:\s*'graph',\s*cardSource:\s*'section',\s*matrix\s*\}/.test(IDX), '⑮ ★载荷契约不变（守卫锁）')
 
 /* ---- ⑤ 守卫反向验证：真删 dedupeCardsPre 定义（去 export）---- */

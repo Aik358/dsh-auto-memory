@@ -98,7 +98,27 @@ try {
     ok(r.value.unarchived === 4, '★前置：4 篇全未归档（实测 ' + r.value.unarchived + '）')
   }
 
-  console.log('[H10-2] ★出草案：服务端签发 confirmToken（补丁 3）')
+  console.log('[H10-2A] ★Memory V2 默认封禁保护：未开启 allowLegacyCurateWrite 时，草案强制只读 + 写盘一律 410')
+  // Memory V2 契约更新：原断言不带开关直接出带 token 的草案并写盘，现拆为两组——默认封禁保护（本组）+ 显式 allowLegacyCurateWrite:true 后旧机制仍可用（H10-2~H10-10）
+  {
+    engine.config.allowLegacyCurateWrite = false
+    const b0 = storeStat()
+    const d0 = await call(API['event-curate'], { limit: 40 })
+    ok(d0.status === 200 && d0.value.ok === true, '默认不带 token 请求出草案仍 200（实测 ' + d0.status + '）')
+    ok(d0.value.dryRun === true, '★Memory V2：默认强制降级为 dryRun:true（只读预览）')
+    ok(d0.value.wrote === undefined || d0.value.wrote === false, '★默认预览绝不写盘')
+    ok(!d0.value.confirmToken && Array.isArray(d0.value.draftsPreview), '默认预览不签发 confirmToken、只给 draftsPreview')
+    const w0 = await call(API['event-curate'], { candidateIds: ['cand-any'], confirmToken: 'any-token' })
+    ok(w0.status === 410, '★★带 candidateIds 走写盘 ⇒ 默认 410（实测 ' + w0.status + '）')
+    ok(w0.value.code === 'event-curate-write-retired' && w0.value.retired === true, '★410 返回 code=event-curate-write-retired（实测 ' + w0.value.code + '）')
+    const a0 = storeStat()
+    ok(JSON.stringify(b0) === JSON.stringify(a0), '★★默认封禁下 event-store 字节与 mtime 均未变（防批量壳事件）')
+  }
+
+  // Memory V2：以下 H10-2~H10-10 验证「显式开启兼容开关 allowLegacyCurateWrite:true 时旧机制仍可用」（保证多预案回滚路径真能用）
+  engine.config.allowLegacyCurateWrite = true
+
+  console.log('[H10-2] ★出草案：服务端签发 confirmToken（显式 allowLegacyCurateWrite:true，补丁 3）')
   let draftResp, token, candidateIds = []
   {
     const beforeStore = storeStat()
@@ -214,6 +234,18 @@ try {
     ok(r.value.wrote === undefined || r.value.wrote === false, 'dryRun 不返回 wrote:true')
     const a0 = storeStat()
     ok(JSON.stringify(b0) === JSON.stringify(a0), '★dryRun 未改动 event-store')
+  }
+
+  console.log('[H10-10B] ★Memory V2 兼容开关可随时关闭：关回 false 后，即使持有效旧 token 也立即 410')
+  {
+    // 先重新出一份有效草案拿到有效 token
+    const d = await call(API['event-curate'], { limit: 40 })
+    ok(d.status === 200 && typeof d.value.confirmToken === 'string', '兼容开关开启时可重新签发有效 confirmToken')
+    engine.config.allowLegacyCurateWrite = false
+    const b0 = storeStat()
+    const w = await call(API['event-curate'], { candidateIds: [d.value.drafts[0].candidateId], confirmToken: d.value.confirmToken })
+    ok(w.status === 410 && w.value.code === 'event-curate-write-retired', '★开关关回 false ⇒ 持有效 token 也 410（实测 ' + w.status + '）')
+    ok(JSON.stringify(b0) === JSON.stringify(storeStat()), '★关回后 event-store 未改动')
   }
 
   console.log('[H10-11] 结构守卫：路由未新增 + 代码里无 expectToken 自证')

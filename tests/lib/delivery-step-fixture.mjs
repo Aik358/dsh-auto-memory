@@ -91,7 +91,8 @@ export async function startDeliveryHost() {
       MemoryEngine.prototype.loadConfigSync = load
       globalThis.setTimeout = timeout; globalThis.setInterval = interval
     }
-    assert(engine && contexts.has(dynamicName) && contexts.has('dsh:m6-reference-tail-pre') && hooks.has('agent/pre-step'))
+    // 2026-12-26：M6 尾注已脱离 systemPrompt.context，改由 agent/pre-step 独立消息投递（负向锁：绝不再出现在 context 桶）
+    assert(engine && contexts.has(dynamicName) && !contexts.has('dsh:m6-reference-tail-pre') && hooks.has('agent/pre-step'))
     // Keep the real registered M6 context renderer, while allowing one request-local deterministic
     // tail to appear between the pre-step proposal and the model-admitted refresh.
     if (engine._activationHost && typeof engine._activationHost.renderTailFor === 'function') {
@@ -115,11 +116,25 @@ export async function startDeliveryHost() {
       engine.config = { ...baseConfig, ...overrides }
       const events = [], id = 'fixture-session-' + ++n
       const workspace = path.join(root, 'workspace-' + n)
-      const agent = { id, session: { id, header: { id, cwd: workspace }, snapshotEvents: () => events.slice() } }
+      // ★2026-12-22（P1-2 Step 2c）：真实宿主的 Session 同时提供 `snapshotEvents()` 与 `surface.nodes`，
+      //   `partitionAutoMemoryContext` 两者都要读（它用 surface.nodes 判断某 channel 的上一份是否
+      //   仍在模型可见面上，决定要不要再投一次）。此前 fixture 只有 snapshotEvents ⇒ 生产接线的
+      //   能力检查会 fail-open 直接跳过 partition，于是这套 fixture 根本测不到新路径。
+      //   这里补齐两个能力，让 fixture 与真实宿主的 session 形态等价。
+      const surface = { nodes: [] }
+      const agent = { id, session: { id, header: { id, cwd: workspace },
+        snapshotEvents: () => events.slice(), surface } }
       const state = engine.stateFor(agent)
       Object.assign(state, { ws: workspace, loadedAt: Date.now(), userText: markers.full,
         eventCardsText: markers.card, slimEventT1: [{ line: markers.event }], slimEventTotal: 1 })
-      const emit = (type, data) => events.push({ seq: events.length + 1, type, time: Date.now(), data })
+      const emit = (type, data) => {
+        const ev = { seq: events.length + 1, type, time: Date.now(), data }
+        events.push(ev)
+        // surface.nodes 记录「仍在模型可见面上」的事件序号；宿主对 replace 型操作会 shadow 旧节点，
+        // 本 fixture 不产生 replace，故 append 即可，等价于「只增不减」。
+        try { surface.nodes.push(ev.seq) } catch (_) {}
+        return ev
+      }
       const toolDefinitions = new Map(registeredTools.map(definition => [definition.name, definition]))
       // Exact resolved ToolSet contract from dsh-tools@0.2.2-rc.5: disposable step selection
       // exposing view(scope) => Map<name, definition>. Passed only to the initial assemble;
@@ -133,7 +148,23 @@ export async function startDeliveryHost() {
       }
       const assemble = context => [...contexts.values()].sort((a, b) => a.order - b.order)
         .map(def => ({ name: def.name, text: def.text(context) })).filter(section => section.text)
-      const mainText = sections => sections.find(s => s.name === dynamicName)?.text || ''
+      // The named section is the fallback, not the truth: once this channel is delivered as its
+      // own auto-memory message, that newest snapshot carries the body. Reading the frames in the
+      // opposite order would let a retained runtime-context section overwrite an explicit clear.
+      const sectionText = sections => (Array.isArray(sections) ? sections : [])
+        .find(s => s && s.name === dynamicName)?.text || ''
+      const deliveredText = events => {
+        for (let i = events.length - 1; i >= 0; i--) {
+          const src = events[i]?.type === 'user/message' && events[i].data?.source
+          if (!src || src.kind !== 'auto-memory' || src.form !== 'snapshot' || src.channel !== dynamicName) continue
+          // A matching snapshot is authoritative even without this section: empty sections are
+          // the explicit clear, and undefined must not fall through to the retained frame.
+          const hit = (Array.isArray(src.sections) ? src.sections : []).find(s => s && s.name === dynamicName)
+          return typeof hit?.text === 'string' ? hit.text : ''
+        }
+        return undefined
+      }
+      const mainText = (sections = [], events = []) => deliveredText(events) ?? sectionText(sections)
       let turn = 0, step = 0, retained = []
       const proposal = sections => isDeepStrictEqual(retained, sections) ? undefined : {
         role: 'user', source: { kind: 'runtime-context', form: 'snapshot', sections },
@@ -153,18 +184,21 @@ export async function startDeliveryHost() {
         const context = { agent, scope: agent, signal: new AbortController().signal,
           modelSelection: { provider: 'synthetic', model: 'fixture' } }
         if (options.m6AtProposal) m6ByAgent.set(agent, options.m6AtProposal)
+        // Real lifecycle: pendingReflection is persisted/loaded by refresh() before agent/pre-step runs.
+        if (options.notificationBeforePreStep) state.pendingReflection = options.notificationBeforePreStep
         const draftSections = assemble({ ...context, toolSet })
-        const draftText = mainText(draftSections)
+        const draftText = mainText(draftSections, events)
         const draft = proposal(draftSections)
         const decision = await hooks.get('agent/pre-step')({ agent, turn, step, messages,
-          signal: context.signal, modelSelection: context.modelSelection }, async () => ({
-          kind: 'enter', messages: draft ? [...messages, draft] : messages,
-        }))
+          signal: context.signal, modelSelection: context.modelSelection }, async () => {
+          if (options.m6DuringPreStep) m6ByAgent.set(agent, options.m6DuringPreStep)
+          return { kind: 'enter', messages: draft ? [...messages, draft] : messages }
+        })
         assert.equal(decision.kind, 'enter')
         if (options.compactDuringPreStep) emit('compaction/summary', { turn })
         emit('step/start', { turn, step })
         options.beforeRefresh?.()
-        if (options.m6DuringPreStep) m6ByAgent.set(agent, options.m6DuringPreStep)
+        if (options.m6DuringRefresh) m6ByAgent.set(agent, options.m6DuringRefresh)
         if (options.notificationDuringPreStep) state.pendingReflection = options.notificationDuringPreStep
         const final = assemble(context)
         if (options.repeat) assert.deepEqual(assemble(context), final, 'a repeated render of the same request must be byte-identical')
@@ -187,13 +221,26 @@ export async function startDeliveryHost() {
         emit('step/end', { turn, step })
         toolSet.dispose()
         m6ByAgent.delete(agent)
-        const text = mainText(retained)
-        const firstPostText = mainText(final)
-        const m6Text = retained.find(s => s.name === 'dsh:m6-reference-tail-pre')?.text || ''
+        const text = mainText(retained, events)
+        const firstPostText = mainText(final, events)
+        // M6 现在作为独立 auto-memory 消息在 pre-step push 进 decision.messages，sections 保存未包裹的原文
+        let m6Text = '', noticeText = ''
+        for (const msg of (decision.messages || [])) {
+          const src = msg && msg.source
+          if (src && src.kind === 'auto-memory' && src.channel === 'dsh:m6-reference-tail-pre') {
+            const hit = (src.sections || []).find(sec => sec && sec.name === 'dsh:m6-reference-tail-pre')
+            if (hit && typeof hit.text === 'string') m6Text = hit.text
+          } else if (src && src.kind === 'auto-memory' && src.channel === 'dsh:auto-memory-notice-pre') {
+            const txt = Array.isArray(msg.content) ? msg.content.map(b => (b && b.text) || '').join('').replace(/^<system-reminder>\s*|\s*<\/system-reminder>$/g, '') : ''
+            if (txt) noticeText += (noticeText ? '\n' : '') + txt
+          }
+        }
         return { kind: kindOf(text), text, draftText, draftSections, firstPostText, sections: retained,
-          m6Text, changed: Boolean(snapshot) }
+          m6Text, noticeText, changed: Boolean(snapshot), mainText: sections => mainText(sections, events) }
       }
-      return { request, emit, state }
+      // Session-level probe over the same event log the request probes read, so a suite can drive
+      // one synthetic delivery and read the projection without opening a model request.
+      return { request, emit, state, mainText: sections => mainText(sections, events) }
     }
     async function get(routePath) {
       const route = routes.get(routePath)
