@@ -743,7 +743,8 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 // 2026-12-27 点击事件链接直达右栏：新增侧栏「进展」常驻入口、DamTimelineRightTabBody 定位详情卡、dam-event 链接拦截与悬停气泡（SettingsPage 经典段 0 改动，净增均在经典区外但计入 classicLF 范围；build-iter5-skin --check = SYNC-OK）
   // ★2026-12-27 有意演进重钉（actual 由守卫自身报出）：点击事件链接改为直达整面板事件详情视图（focusSeq 重触发+返回时间线），并新增插件 icon.svg Logo（页签标题/左下角/详情头部）。
   // ★2026-12-28 有意演进重钉（actual 由守卫自身报出）：修复 exports.inject 漏声明 'sidebarRight' 导致 ctx.sidebarRight 恒为 undefined、点击事件链接只展开侧栏不打开页签；新增 damResolveSidebarRight 统一解析（ctx.sidebarRight → ctx.reflect.get → ctx.get）并加 openTab 失败告警。
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "12f9fd069d4a34e9cb0d6cbec48356ece7720d52e8c7882a46173c3bd5d21a5f",   'Reviewed native-reference entry (LF-normalized) baseline')
+// 2026-12-29 提案审批面板（fix/root-cure-frontend，有意手写区演进）重钉：12f9fd06… → f0f6f5d3…。归因（可复算）：手写区新增 ProposalQueuePanel（约 220 行）、LogsTab 挂载 1 行、SettingsPage 新增 proposals 分区（sectionLabels + section(...) 共约 7 行），均在生成块之外；剥掉生成块后的 classicLF actual 由本守卫自报为 f0f6f5d38060f7cd07ea34b912fbdca0845edade8e6dc452e26cf247065214e8（生成器 build-iter5-skin 无 --force 运行 exit 0、--check SYNC-OK 同步派生副本仅 +5 行，重跑前后 classicLF actual 不变，证明手写区零额外混入）。判据意图不变（经典手写区不得无痕漂移）。
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "f0f6f5d38060f7cd07ea34b912fbdca0845edade8e6dc452e26cf247065214e8",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。
