@@ -110,14 +110,23 @@ git tag -f v<ver>
 git -c credential.helper= push https://x-access-token:<PAT>@github.com/Aik358/dsh-auto-memory.git main --tags --force
 ```
 
+> **★受保护分支（Protected branch / GH006）处理（2026-12-29 实证）**：远端 `main` 若开启分支保护拒绝 force push（`GH006: Protected branch update failed`），不要硬绕保护或删分支保护。先核对远端独有提交（如 squash-merge 的 PR）是否已在开发树有逐行等价的 cherry-pick 实现；确认后在 REL 树执行 `git fetch <带PAT的URL> main` → `git merge --no-ff -s ours FETCH_HEAD -m "Merge remote main into v<ver> release"`（保持 REL 文件树 100% 不变，同时把远端提交纳入祖先链）→ 普通 `push ... main:main`（不加 `--force`）。
+
 ## 9. npm publish（单向门，最后一步）
+
+> **★2026-12-29 用户裁定（终端 + 浏览器批准 + computer use 兜底）**：
+> 1. **必须用持久终端（`terminal_open` type=`shell`）跑 npm**：本地保存的旧 npm token 极易过期（401），改用 `terminal_open` 在 REL 树目录开一个用户在侧边栏可见、可接管的终端，先执行 `npm login --registry=https://registry.npmjs.org`，再执行 `npm publish . --registry=https://registry.npmjs.org --access public`。
+> 2. **登录/发布批准环节**：终端出现 `Press ENTER to open in the browser...`（`https://www.npmjs.com/login?next=/login/cli/...` 或 `https://www.npmjs.com/auth/cli/...`）时，发送回车并用 Node `spawnSync('cmd.exe', ['/c', 'start', '', url])` 在用户**系统默认浏览器**（已有 npm 登录 Cookie，可避开受管浏览器 Cloudflare 人机验证）打开；再用 `browser_*` 点击同意。
+> 3. **用户迟迟未批准 ⇒ computer use 直接接管**：若等待约 30~60 秒用户仍未操作（终端仍停在 Press ENTER / 授权页未点确认），**直接加载 `computer-use` skill 用 computer use 接管电脑**：激活该终端窗口点回车拉起浏览器，再在浏览器里帮用户点确认/同意按钮（**绝不代输密码或 OTP**；遇到密码/两步验证码输入框则交由用户输入）。
 
 ```powershell
 cd D:\dsh_debug\_publish_dsh-auto-memory
-npm publish . --registry=https://registry.npmjs.org/ --//registry.npmjs.org/:_authToken=<token> --access public
+npm publish . --registry=https://registry.npmjs.org/ --access public
 ```
 
 ## 10. 三处复核（缺一不算发完）
+
+> **★大包传播时长订正（2026-12-29 用户裁定）**：本包约 26.5 MB（400+ 文件），npm 返回 `+ @a9i5k4/dsh-auto-memory@<ver>` 与 `Your package is being processed` 后，registry `latest` 与元数据回填**可能需要十几分钟（10~20 分钟）**。发布后**不要开高频轮询空等、更不要阻塞后续 GitHub Release 等步骤**——继续做第 10 步之后的 GitHub Release、记忆与汇报即可；需要确认 `latest` 时只做低频单次查询（间隔 ≥5~10 分钟）或由用户后续确认。**绝不因 `latest` 暂时还是旧版本号而重发**（`E409` 即代表该版本已提交成功）。
 
 ```powershell
 npm view @a9i5k4/dsh-auto-memory version --registry=https://registry.npmjs.org   # 必须显式指定官方 registry
