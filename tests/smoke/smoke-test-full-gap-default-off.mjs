@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { buildToolCompletenessFooterPre } from '../../lib/memory-prompt-policy.js'
 
 const repo = fileURLToPath(new URL('../..', import.meta.url))
 const indexUrl = new URL('../../lib/index.js', import.meta.url)
@@ -113,8 +114,8 @@ function mkSessionFixture(configOverrides = {}) {
     if (compact) events.push({ seq: ++seq, type: 'compaction/summary', data: {} })
     if (logTag) curFull = FULL.replace('日志A', logTag)
     const out = String(fn({ agent, usage: {} }) || '')
-    const FOOTER_LINE = '可复用流程：若跑通值得沉淀的多步骤流程或经验，用 memory_procedure 写入技能库；先用 memory_procedure_list 查重，默认 action=write 进审批，确信稳定可复用才用 action=activate。日程记录：若有日程、deadline 或约定事项需要记入日历，用 calendar_add；查已有安排用 calendar_list，并在回复正文简短说明已记入日历。memory_rules 改删前先 op=list 取 index+expect；读日历或完整笔记全文用 memory_read。'
-    const stripFooter = (t) => t.split('\n' + FOOTER_LINE + '\n').join('')
+    const FOOTER_LINE = buildToolCompletenessFooterPre({ promptPolicyMode: 'unified' })
+    const stripFooter = (t) => t.split('\n' + FOOTER_LINE + '\n').join('').replace('\n' + FOOTER_LINE, '').replace(FOOTER_LINE + '\n', '')
     const tag = out === '' ? '-' : (stripFooter(out) === curFull ? 'F' : 'S') // 2026-12-28: 去掉固定追加 footer 后与完整版逐字节全等才计 F，关系式零放宽
     return tag
   }

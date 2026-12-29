@@ -94,7 +94,7 @@ try {
     assert.equal(fs.existsSync(path.join(childPaths.userDir, 'proposals', 'pending-proposals.json')), false, '子代理不应写提案队列')
   })
 
-  await test('主会话 bound_event 无焦点时自动沉淀进审批队列且 Inbox 0 增长', async () => {
+  await test('主会话 JSON inbox 项直接写入 Inbox 且不进入审批队列', async () => {
     const mainDir = path.join(root, 'main-workspace')
     fs.mkdirSync(mainDir, { recursive: true })
     const main = { session: { id: 'main-session', header: { cwd: mainDir, delegationDepth: 0 }, events: sessionEvents(72, '请复核自动沉淀的边界行为并保存稳定结论。'.repeat(3), '已完成源码复核、对照路由行为与真实测试，结论可复现。'.repeat(3)) }, ctx: { get() {} } }
@@ -105,12 +105,11 @@ try {
     try { await engine.consolidateTurn(72, main) }
     finally { engine.runSubagentOutcomePre = originalRunner }
     const proposalPath = path.join(mainPaths.userDir, 'proposals', 'pending-proposals.json')
-    const proposals = listProposalsPre(proposalPath, { status: 'pending', limit: 10 })
-    assert.equal(proposals.length, 1, '无焦点自动沉淀必须持久保存在提案队列')
-    assert.equal(proposals[0].target, 'project_note')
-    assert.equal(proposals[0].text, point, '提案原文必须完整保留')
-    assert.equal((await listInboxRecordsPre(inboxPathPre(mainPaths.projectDir), { status: 'unassigned' })).total, 0, 'Inbox 未认领记录数不得增长')
-    assert.equal(fs.existsSync(inboxPathPre(mainPaths.projectDir)), false, '不得创建 Inbox 文件')
+    const proposals = fs.existsSync(proposalPath) ? listProposalsPre(proposalPath, { status: 'pending', limit: 10 }) : []
+    assert.equal(proposals.some((item) => item.text === point), false, 'JSON inbox 原文不得进入提案队列')
+    const inbox = await listInboxRecordsPre(inboxPathPre(mainPaths.projectDir), { status: 'unassigned' })
+    assert.equal(inbox.total, 1, 'JSON inbox 项必须写入 1 条未认领 Inbox')
+    assert.equal(inbox.items[0].text, point, 'Inbox 原文必须完整保留')
   })
 
   await test('proposal queue 不可用时返回跳过计数且绝不改投 Inbox', async () => {

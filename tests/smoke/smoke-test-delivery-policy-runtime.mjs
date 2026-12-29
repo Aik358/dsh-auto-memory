@@ -130,7 +130,7 @@ const approvedInscription = current.DEFAULT_PROMPT_LAYERS.snapshotInscription;
 const runInscription = '\n' + approvedInscription.replaceAll('{date}', '2026-11-18') + current.DEFAULT_PROMPT_LAYERS.snapshotInscriptionArchive;
 // Run the historic cadence with the currently approved text so byte diffs isolate the run switch.
 // Keep the archived inscription identical too, so this test isolates the run-switch diff rather than unrelated releases to either static inscription layer.
-// 2026-12-26: lock exact new literals and normalize only the exact two known old->new prompt-layer strings.
+// 2026-12-26: lock exact new literals and normalize the registered prompt-layer deltas (guide/note/slim-maintain).
 const OLD_GUIDE = historical.DEFAULT_PROMPT_LAYERS.snapshotSlimGuide;
 const NEW_GUIDE = current.DEFAULT_PROMPT_LAYERS.snapshotSlimGuide;
 assert.equal(OLD_GUIDE === NEW_GUIDE, false);
@@ -147,6 +147,7 @@ const baselineInscription = { promptLayerOverrides: {
   snapshotInscriptionArchive: current.DEFAULT_PROMPT_LAYERS.snapshotInscriptionArchive,
   snapshotSlimNote: current.DEFAULT_PROMPT_LAYERS.snapshotSlimNote,
   snapshotSlimGuide: current.DEFAULT_PROMPT_LAYERS.snapshotSlimGuide,
+  snapshotSlimMaintain: current.DEFAULT_PROMPT_LAYERS.snapshotSlimMaintain,
 } };
 const runMemoryMarker = 'RUN-MEMORY-FIXTURE';
 

@@ -291,20 +291,30 @@ try {
     }
   })
 
-  await test('⑤b project_note 类型提案 approve 写入当前项目笔记而非用户规则文件', async () => {
+  await test('⑤b project_note approve 写入提案来源项目而非当前会话项目；来源未知拒绝写入', async () => {
     const { submitProposalPre } = await import('../../lib/proposal-queue.js')
     const PN_TEXT = '经审批写入项目笔记的长期约定：所有巩固候选统一走事件增量材料与提案闭环。'
-    const sub = await submitProposalPre({ queuePath, target: 'project_note', text: PN_TEXT, reason: '项目笔记提案验证' })
+    const sourceWs = path.join(runRoot, 'source-project-A')
+    fs.mkdirSync(sourceWs, { recursive: true })
+    const sourceNotes = path.join(engine.projectDirOf(sourceWs), 'MEMORY.md')
+    fs.mkdirSync(path.dirname(sourceNotes), { recursive: true })
+    fs.writeFileSync(sourceNotes, '# Source A\n', 'utf8')
+    const current = await engine.withAgent(agent, () => engine.resolvePaths(agent))
+    const currentBefore = readIfExists(current.notesPath) || ''
+    const userBefore = sha256OfFile(userFile)
+    const sub = await submitProposalPre({ queuePath, target: 'project_note', text: PN_TEXT, reason: '项目笔记提案验证', originCwd: sourceWs, originNotesPath: sourceNotes, originLabel: 'source-project-A' })
     assert.equal(sub.ok, true)
-    const p = await engine.withAgent(agent, () => engine.resolvePaths(agent))
-    const notesBefore = readIfExists(p.notesPath) || ''
-    assert.ok(!notesBefore.includes(PN_TEXT))
-    const userShaBefore = sha256OfFile(userFile)
     const ra = await callRules({ op: 'approve', proposalId: sub.proposalId })
-    assert.ok(ra.includes('已批准提案') && ra.includes('当前项目笔记'), 'project_note approve 回执正确：' + ra)
-    const notesAfter = readIfExists(p.notesPath) || ''
-    assert.ok(notesAfter.includes(PN_TEXT), '项目笔记真实写入该提案')
-    assert.equal(sha256OfFile(userFile), userShaBefore, 'project_note 批准绝不触碰用户规则 MEMORY.md')
+    assert.ok(ra.includes('已批准提案'), 'project_note approve 回执正确：' + ra)
+    assert.match(readIfExists(sourceNotes) || '', new RegExp(PN_TEXT))
+    assert.equal(readIfExists(current.notesPath) || '', currentBefore, '当前会话项目 B 保持不变')
+    assert.equal(sha256OfFile(userFile), userBefore, 'project_note 批准绝不触碰用户规则 MEMORY.md')
+    const unknownText = '来源不明的 project_note 必须拒绝且不写当前项目。'
+    const unknown = await submitProposalPre({ queuePath, target: 'project_note', text: unknownText, reason: 'unknown origin test' })
+    const unknownReceipt = await callRules({ op: 'approve', proposalId: unknown.proposalId })
+    assert.ok(unknownReceipt.includes('origin-workspace-unknown'), '来源不明必须返回 origin-workspace-unknown：' + unknownReceipt)
+    assert.equal(readIfExists(current.notesPath) || '', currentBefore)
+    assert.equal(sha256OfFile(userFile), userBefore)
   })
 
   await test('⑤c 目标写入失败时提案保持 pending（不假成功），且原 MEMORY.md 不被破坏', async () => {
