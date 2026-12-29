@@ -19,7 +19,7 @@ const settings = { rulesLayeringMode: 'self', userRulesWarnChars: 4000, projectR
 const digestRaw = text => createHash('sha256').update(text).digest('hex').slice(0, 16)
 // 2026-12-26：仅把本轮有意更新的两条提示行精确替换回 HEAD 原文用于历史基线哈希比对，其余字节零豁免
 const HEAD_GUIDE_LINE = '[记忆检索指引] 需要历史信息时：memory_recall（关键词/语义检索历史记忆；scope="events" 只搜事件库）· memory_read（按需取日志/笔记/反思/日历全文）。需要**当前在做什么**时：先看注入的事件卡片；需要项目进度/历史交接时：读 handoff/PLAN.md 与 handoff/*.md 交接账本（四段式：任务状态/目标/已试方案与失败原因/进度与下一步）。目录里看得到但正文未展开的内容，随时可用上述工具取全文。'
-const CUR_GUIDE_LINE = '[记忆检索指引] 需要完整记忆全貌/完整用户规约时：memory_read(kind="overview") 一次拉取。需要历史信息时：memory_recall（关键词/语义检索历史记忆；scope="events" 只搜事件库）· memory_read（按需取日志/笔记/反思/日历全文）。需要**当前在做什么**时：先看注入的事件卡片；需要项目进度/历史交接时：读 handoff/PLAN.md 与 handoff/*.md 交接账本（四段式：任务状态/目标/已试方案与失败原因/进度与下一步）。目录里看得到但正文未展开的内容，随时可用上述工具取全文。'
+const CUR_GUIDE_LINE = '[记忆检索指引] 需要完整记忆全貌/完整用户规约时：memory_read(kind="overview") 一次拉取。需要历史信息时：memory_recall（关键词/语义检索历史记忆；scope="events" 只搜事件库）· memory_read（按需取日志/笔记/反思/日历全文）。当前进度与接续先看事件卡，按 eventId 展开；需要白板用 memory_read(kind="plan")。legacy_files 时再按需读 handoff/PLAN.md 与 handoff/*.md 四段账本（任务状态/目标/已试方案与失败原因/进度与下一步）。'
 const normGuideOnly = (s) => s.replace(CUR_GUIDE_LINE, HEAD_GUIDE_LINE)
 const digest = text => digestRaw(normGuideOnly(text))
 const originalRuleRows = text => text.replaceAll('- [用户规约] ', '- ').replaceAll('- [项目规约] ', '- ')
@@ -49,7 +49,7 @@ test('rules budget tracks admitted delivery and labels actual sources', async t 
       assert(text.includes(userRow + '\n' + projectRow), 'user then legacy unmarked project rule, with original bodies intact')
       assert.doesNotMatch(text, /规约超预算线/)
       // Before #583/#576, this fixture rendered the same full frame without the two source labels.
-      assert.equal(digest(originalRuleRows(text)), '490b29e115b5e1d8')
+      assert.equal(digest(originalRuleRows(text)), 'a87d58879f5ded41') // 2026-12-29 root-cure: snapshotInscription event_views/legacy_files split + memory_log kind guidance
       const view = await panels()
       assert.equal(view.available, true)
       assert.equal(view.truncation, false)
@@ -61,7 +61,8 @@ test('rules budget tracks admitted delivery and labels actual sources', async t 
       assert(!Object.hasOwn((await host.get('/api/dsh-auto-memory/config')).config, '_rulesBudget'))
 
       const reminder = await on.request([], { repeat: true })
-      assert.equal(digest(reminder.text), 'd517a7ce8a00d751')
+      // 2026-12-29 root-cure: reminder includes intentional snapshotSlimMaintain updates (lib/index.js e8d9ff06).
+      assert.equal(digest(reminder.text), '0748273d57145e24')
       assert.equal((await panels()).available, false)
 
       const exact = await session({ userRulesWarnChars: userRow.length, projectRulesWarnChars: projectRow.length })
@@ -115,11 +116,12 @@ test('rules budget tracks admitted delivery and labels actual sources', async t 
       const userUnit = '\n[用户规约] ' + userText
       const projectUnit = '\n[项目规约] ' + notesText
       assert(frame.text.includes(userUnit + projectUnit))
-      assert.equal(digest(originalRuleUnits(frame.text)), '610617f159641f7d')
+      assert.equal(digest(originalRuleUnits(frame.text)), 'a84199aa2468455c') // 2026-12-29 root-cure: snapshotInscription event_views/legacy_files split + memory_log kind guidance
       const view = await panels()
       assert.deepEqual([view.user.chars, view.project.chars], [userUnit.length, projectUnit.length])
       assert.equal(view.totalChars, userUnit.length + projectUnit.length)
-      assert.equal(digest((await on.request([], { repeat: true })).text), '5ba77b12d2ce48a9')
+      // 2026-12-29 root-cure: same intentional snapshotSlimMaintain reminder update in units mode (lib/index.js e8d9ff06).
+      assert.equal(digest((await on.request([], { repeat: true })).text), '72929ba524ce26dc')
       assert.equal((await panels()).available, false)
 
       const result = composeUnitDeliveryPre({

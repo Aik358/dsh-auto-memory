@@ -69,7 +69,7 @@ const mustFull = [
   ['supersede/retract/restore 三态', /supersedes=.*retract=.*retractReason=.*restore=/s],
   ['四个看板 tag 全字面量', /type:goal[^]*type:state[^]*type:dead-end[^]*type:progress/],
   ['宁建勿挂', /宁建勿挂/],
-  ['事件=索引、账本=原文载体', /索引[^]*原文载体/],
+  ['事件为真相源、按模式分流账本', /以事件为源[^]*不手写[^]*账本/],
   ['scope=events 检索入口', /scope=events/],
   // ★2026-10-24 修正：铭文**不得**写死段标题 —— C-3 有一条负路径「无存量时渲染里不含「待审理账本」」，
   //   若铭文里写了这个标题，它每轮都在渲染里 ⇒ 那条负路径必红（实测抓出）。
