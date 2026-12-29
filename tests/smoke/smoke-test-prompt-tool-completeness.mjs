@@ -19,6 +19,7 @@ let passed = 0
 const ok = (condition, label, detail = '') => { assert.ok(condition, label); passed++; console.log('PASS ' + label + (detail ? ' => ' + detail : '')) }
 const sha256 = value => createHash('sha256').update(String(value), 'utf8').digest('hex')
 const noop = () => {}
+const FOOTER_TOKENS = ['memory_procedure', 'memory_procedure_list', 'calendar_add', 'calendar_list', 'memory_event', 'memory_recall', 'memory_rules', 'memory_note', 'memory_read']
 
 async function createHost(name, mutateFooter = false) {
   const root = path.join(ROOT, name)
@@ -34,9 +35,9 @@ async function createHost(name, mutateFooter = false) {
     const end = source.indexOf('\n}', begin)
     if (begin < 0 || end < 0) throw new Error('footer function not found in isolated mutation copy')
     const fn = source.slice(begin, end + 2)
-    const at = fn.indexOf('calendar_add')
-    if (at < 0) throw new Error('calendar_add not found in isolated footer mutation copy')
-    const changed = fn.slice(0, at) + 'calendar_removed' + fn.slice(at + 'calendar_add'.length)
+    const at = fn.indexOf('memory_event')
+    if (at < 0) throw new Error('memory_event not found in isolated footer mutation copy')
+    const changed = fn.slice(0, at) + 'event_tool' + fn.slice(at + 'memory_event'.length)
     fs.writeFileSync(policyPath, source.slice(0, begin) + changed + source.slice(end + 2), 'utf8')
   }
   fs.appendFileSync(path.join(lib, 'index.js'), '\nexport { MemoryEngine as __TestMemoryEngine }\n', 'utf8')
@@ -105,22 +106,24 @@ try {
   const footer = buildToolCompletenessFooterPre()
   ok(typeof footer === 'string' && footer.length <= 320, 'CR10-01 静态 footer 长度不超过 320 字符', 'chars=' + footer.length)
   ok(footer === buildToolCompletenessFooterPre(), 'CR10-02 footer 同输入字节稳定')
+  ok(FOOTER_TOKENS.every(token => footer.includes(token)), 'CR10-02b footer 覆盖流程、日历、事件、归属、审批、笔记读取 L1/L2 工具', FOOTER_TOKENS.join(', '))
+  ok(buildToolCompletenessFooterPre({ promptPolicyMode: 'legacy' }) === '', 'CR10-02c legacy 模式 footer 保持空串')
   const host = await createHost('positive')
   const outputs = await renderChannels(host)
-  ok(outputs.staticText.includes('memory_procedure') && outputs.staticText.includes('calendar_add') && outputs.staticText.includes('calendar_list'), 'CR10-03 真渲染 renderMemoryStatic 含 procedure/calendar 指引')
+  ok(FOOTER_TOKENS.every(token => outputs.staticText.includes(token)), 'CR10-03 真渲染 renderMemoryStatic 含全部 footer L1/L2 工具')
   ok(outputs.staticText.slice(-600).includes('memory_procedure') && outputs.staticText.slice(-600).includes('calendar_add'), 'CR10-04a 静态段 renderMemoryStatic 末尾 600 字符含双工具')
-  ok(outputs.reminder.slice(-700).includes('memory_procedure') && outputs.reminder.slice(-700).includes('calendar_add'), 'CR10-04b 真实 systemPrompt.context 回调输出末尾含双工具（finalizePre 统一出口生效）', 'chars=' + outputs.reminder.length)
+  ok(FOOTER_TOKENS.every(token => outputs.reminder.slice(-700).includes(token)), 'CR10-04b 真实 systemPrompt.context 回调输出末尾含全部 footer L1/L2 工具（finalizePre 统一出口生效）', 'chars=' + outputs.reminder.length)
   ok(outputs.reminder.includes('memory_procedure') && outputs.reminder.includes('calendar_add'), 'CR10-05 真渲染运行提醒含 procedure/calendar 指引')
   ok(sha256(outputs.staticText) === sha256(outputs.staticAgain), 'CR10-06 renderMemoryStatic 连续渲染 SHA-256 相同', sha256(outputs.staticText).slice(0, 16))
   ok(sha256(outputs.slim) === sha256(outputs.slimAgain), 'CR10-07 renderMemoryDynamic(slim) 连续渲染 SHA-256 相同', sha256(outputs.slim).slice(0, 16))
-  console.log('CR10-MATRIX ' + JSON.stringify(Object.fromEntries(Object.entries({ static: outputs.staticText, dynamic_slim: outputs.slim, dynamic_full: outputs.full, run_reminder: outputs.reminder }).map(([name, text]) => [name, { length: text.length, coverage: Object.fromEntries(['memory_procedure', 'memory_procedure_list', 'calendar_add', 'calendar_list', 'memory_rules', 'memory_read'].map(token => [token, text.includes(token)])) }]))) )
+  console.log('CR10-MATRIX ' + JSON.stringify(Object.fromEntries(Object.entries({ static: outputs.staticText, dynamic_slim: outputs.slim, dynamic_full: outputs.full, run_reminder: outputs.reminder }).map(([name, text]) => [name, { length: text.length, coverage: Object.fromEntries(FOOTER_TOKENS.map(token => [token, text.includes(token)])) }]))) )
 
   const mutantHost = await createHost('mutant', true)
   const mutant = await renderChannels(mutantHost)
   let mutantWasRed = false
-  try { assert.ok(mutant.staticText.includes('calendar_add'), 'mutated renderer must fail the calendar_add assertion') }
+  try { assert.ok(mutant.staticText.includes('memory_event(action=create/append,eventId)'), 'mutated renderer must fail the event binding footer assertion') }
   catch (error) { mutantWasRed = error && error.code === 'ERR_ASSERTION' }
-  ok(mutantWasRed, 'CR10-08 真执行变异副本：抹掉 footer calendar_add 后渲染断言变红')
+  ok(mutantWasRed, 'CR10-08 真执行变异副本：抹掉 footer memory_event 后渲染断言变红')
   console.log('[prompt-tool-completeness] ALL ' + passed + ' PASSED')
 } finally {
   fs.rmSync(ROOT, { recursive: true, force: true })
