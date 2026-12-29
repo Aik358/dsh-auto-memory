@@ -121,7 +121,7 @@
             h('dt', null, L('上下文用量', 'Context use')), h('dd', null, (confirmation.tokens || 0).toLocaleString() + ' / ' + (confirmation.window || 0).toLocaleString() + ' token'),
             confirmation.wall > 0 ? [h('dt', { key: 'wall-label' }, L('距硬上限', 'To hard limit')), h('dd', { key: 'wall' }, Math.max(0, confirmation.wall - confirmation.tokens).toLocaleString() + ' token')] : null,
             confirmation.ring > 0 ? [h('dt', { key: 'ring-label' }, L('官方小圈读数', 'Host ring reading')), h('dd', { key: 'ring' }, Math.round(confirmation.ring * 100) + '%')] : null),
-          h('p', { className: 'i5-continuation-info' }, L('接续由宿主执行：刷新白板与账本、创建新会话，再注入交接材料。', 'The host refreshes the PLAN and ledger, creates a new session, and injects the handoff material.')),
+          h('p', { className: 'i5-continuation-info' }, L('接续由宿主执行：默认按配置提取事件或接续材料，创建新会话并预载切换（仅显式 legacy_ritual 刷新旧账本）。', 'The host prepares the configured continuation materials, creates a new session and switches to it (old ledger refresh only for explicit legacy_ritual).')),
           h('footer', null, props.countdown > 0 ? h('span', { role: 'timer' }, t('autoContTimeout').replace('{s}', String(props.countdown))) : null,
             h('button', { 'data-dam-btn': '', onClick: props.onReject }, t('autoContReject')),
             // ★#522 用户裁定（2026-11-07）：「终止进程」——**整个接续终止**，不是「跳过重试」。

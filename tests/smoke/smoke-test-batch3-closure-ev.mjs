@@ -22,7 +22,8 @@ const SHA256 = text => createHash('sha256').update(text, 'utf8').digest('hex')
 const BASELINE = {
 // 2026-12-29 重钉：修复 _shells 漏 summary 导致 evt10 被误折入目录 + overview 现行 ID 前缀后的 legacy 回滚 actual
   full: [3514, 6040, '47dd1a3f17c59fcd2aaed032cef5385b686c0c976b7006a58bf6c881d8aff5f8'],
-  slim: [4796, 8881, '3b33d4f119d5b8bb219c445e0cc38c124cdd5c1e74d3eee517600576de3379c2'],
+  // 2026-12-29 重钉（意图不变：剥离死分支文案后 event-deadend 开关关闭时回滚字节守恒）：slim 帧中五步写入纪律 buildWriteRulesTextPre（由本批 prompt SSOT 有意更新）与 snapshotSlimGuide 文案替换后实测 slim=[4682,8655]，full/overview 保持原历史基线哈希不变
+  slim: [4682, 8655, '4eb9b1a9a7a25ba0a15c89160ae17296ed7ccb108490f62b458a85fbfa0bc0be'],
   overview: [114, 133, '136bf60136ec8d5594a9f48d598b7994d22ab963364af52a5250e6bc14cafddc'],
 }
 
@@ -226,11 +227,11 @@ try {
   }
 
   await check('A6 switch off restores pre-change full frame, slim frame and overview bytes', async () => {
-    // Keep the original event-render hash with the same two wording layers as the captured baseline.
+    // Keep the original event-render hash with the same wording layers as the captured baseline (incl. slim guide/note/maintain wording, which evolved independently of the event-deadend switch; 2026-12-29 root-cure prompt sync).
     const original = execFileSync('git', ['show', 'decdeccf:lib/index.js'], {
       cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
     }).replaceAll('\r\n', '\n')
-    const wording = Object.fromEntries(['snapshotInscription', 'snapshotInscriptionArchive'].map(key => {
+    const wording = Object.fromEntries(['snapshotInscription', 'snapshotInscriptionArchive', 'snapshotSlimGuide', 'snapshotSlimNote'].map(key => {
       const literal = original.match(new RegExp('^  ' + key + ': ([\\s\\S]+?),\\n', 'm'))?.[1]
       assert.ok(literal, 'missing baseline wording: ' + key)
       return [key, runInNewContext(literal)]
