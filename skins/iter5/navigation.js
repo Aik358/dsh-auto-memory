@@ -1,5 +1,6 @@
     // Frozen F V1.1 (541e6daf), workbench/app.js. Keep SVG geometry local to the client.
     var iter5NavPaths = {
+      tuning: 'M7 6l-5 6 5 6m10-12 5 6-5 6M14 3l-4 18',
       menu: 'M3 4h18v16H3zM9 4v16',
       library: 'M4 5q4-3 8 0 4-3 8 0v15q-4-3-8 0-4-3-8 0zM12 5v15',
       home: 'M2 11l10-9 10 9M5 9v12h5v-7h4v7h5V9',
@@ -172,9 +173,11 @@
           iconButton(null,L('更多操作','More'),function(e){open(e,'more')},{'data-am-more':'','aria-expanded':popup[0]==='more'})))
       var more = popup[0]==='more' && h('div',{className:'am-more','data-am-popup':''},
         current==='home' && homeOptions(),
-        action('appearance','theme',pages.appearance),action('settings','settings',title('settings')))
+        action('appearance','theme',pages.appearance),action('settings','settings',title('settings')),
+        iter5Available('tuning') && action('tuning','tuning',title('tuning')))
       function directory() {
         var filter = query[0].trim().toLowerCase()
+        var tasks = filter && iter5Available('settings') ? iter5Preferences.search(filter) : []
         var matches = iter5Routes.entries.filter(function(p){
           return [label(p),hint(p),p.en,p.description].join(' ').toLowerCase().includes(filter)
         })
@@ -188,7 +191,10 @@
             return h('div',{key:p.id,'data-unavailable':!available || undefined},h('button',{'data-destination':p.id,disabled:!available,onClick:function(){go(p.id)}},
               iter5NavIcon(p.id),h('span',null,label(p),h('small',null,available ? hint(p) : L('当前数据源未提供','Unavailable from this provider')))),
               available && !p.required && iconButton(shown(p)?'close':'add',(shown(p)?L('从侧栏移除','Remove from sidebar'):L('加入侧栏','Add to sidebar'))+' · '+label(p),function(){toggle(p)}))
-          })), !matches.length && h('p',null,L('没有匹配的页面','No matching pages')))
+          }),tasks.map(function(hit){
+            return h('div',{key:hit.field||hit.key},h('button',{'data-pref-hit':hit.key,onClick:function(){go(hit.page,null,{task:hit.key,field:hit.field})}},
+              iter5NavIcon(hit.page),h('span',null,hit.label,h('small',null,title(hit.page)+' · '+hit.detail))))
+          })), !matches.length && !tasks.length && h('p',null,L('没有匹配的页面','No matching pages')))
       }
       function editor() {
         return h('section',{className:'am-editor','data-i5-dirty':String(config!==prefs[0])},
@@ -246,5 +252,10 @@
       return {actionHost:actionHost[0],homeView:homeView[0], mode:mode, width:width, floating:floating, editing:editing, title:title(current), id:current,
         bar:bar, rail:rail, more:more, shade:popup[0] && h('div',{className:'am-shade',onClick:dismiss}),
         body:current==='edit'?editor():current==='appearance'?appearance():current==='directory'?directory():null,
-        onKey:onKey, reset:reset, visit:function(id,options){ if(iter5Routes.byId[id]) go(id,[id],options) }}
+        onKey:onKey, reset:reset,
+        // Move within one editor session, retaining its draft and the original directory search.
+        switchTask:function(id,options){
+          if (editing || !iter5Available(id) || !['settings','tuning'].includes(id)) return
+          ctx.visit(id,options); trail[1](screens.slice(0,-1).concat(id)); popup[1]('')
+        }, visit:function(id,options){ if(iter5Routes.byId[id]) go(id,[id],options) }}
     }

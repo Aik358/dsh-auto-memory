@@ -847,9 +847,17 @@ const test = exposed._i5test
   const directory = test.Iter5Page({nonce:0})
   const destinations = nodes(directory,n=>n.props?.['data-destination'])
   assert.deepEqual(destinations.map(n=>n.props['data-destination']).sort(),Array.from(entries,p=>p.id).sort())
-  destinations.find(n=>n.props['data-destination']==='settings').props.onClick()
+  // The compatibility provider has no F preference adapter. Never fall back to its settings form.
+  for (const id of ['settings','tuning']) {
+    const button=destinations.find(n=>n.props['data-destination']===id)
+    assert.equal(button.props.disabled,true)
+    button.props.onClick()
+    cursor = 0
+    assert.equal(test.Iter5Page({nonce:0}).props['data-page'], 'directory')
+  }
+  destinations.find(n=>n.props['data-destination']==='library').props.onClick()
   cursor = 0
-  assert.equal(test.Iter5Page({nonce:0}).props['data-page'], 'settings')
+  assert.equal(test.Iter5Page({nonce:0}).props['data-page'], 'library')
   states=[]; effects=[]; cursor=0
   console.log('PASS route registration preserves host aliases, grouping and local settings')
 }
@@ -1264,7 +1272,7 @@ const teamSource = readFileSync(new URL('../../skins/iter5/native-team.js', impo
 assert.equal((teamSource.match(/h\(iter5Services\.view\('team'\), props\)/g) || []).length, 1, 'The host team view remains the single team data and action surface')
 assert.doesNotMatch(teamSource, /i5-native-team-table|i5-secondary-details/, 'Team page cannot duplicate the host attribution table or hide the full panel in another shell')
 console.log('PASS teamwork uses one direct host panel without a duplicate nested view')
-for (const name of ['alternate-home.js','home.js','native-search.js','native-storage.js','native-team.js','views.js']) {
+for (const name of ['alternate-home.js','home.js','native-search.js','maintenance.js','native-storage.js','native-team.js','views.js']) {
   const text = readFileSync(new URL('../../skins/iter5/' + name, import.meta.url), 'utf8')
   assert.doesNotMatch(text, /\b(?:apiGet|apiPost|fetch)\s*\(|\bAPI\./, name + ' must use the scoped provider instead of a transport bypass')
 }

@@ -104,7 +104,7 @@ const EFF_BODY = extractMarkEffectBody(SURF)
 const SYNC_UI = extractFnByLine(UI, 'iter5SyncIdentityIfChanged')
 const SYNC_SURF = extractFnByLine(SURF, 'iter5SyncIdentityIfChanged')
 const IDENTITY_FN = extractFnByLine(UI, 'iter5Identity')
-const IDENTITY_SERVICES = read('skins/iter5/host-reads.js') + NL + read('skins/iter5/memory-reads.js')
+const IDENTITY_SERVICES = read('skins/iter5/host-reads.js') + NL + read('skins/iter5/memory-reads.js') + NL + read('skins/iter5/host-services.js')
 ok(!!MOD_SEG && MOD_SEG.length > 400, '★★切出 EV4_VISIBLE_PAGES + ev4SyncFullpageAttr（surfaces.js 真源码）', 'len=' + (MOD_SEG ? MOD_SEG.length : 0))
 ok(!!EFF_BODY && EFF_BODY.length > 2000, '★★切出「全屏标记」useEffect 的函数体（surfaces.js 真源码）', 'len=' + (EFF_BODY ? EFF_BODY.length : 0))
 ok(!!SYNC_UI && !!SYNC_SURF, '★切出两份 iter5SyncIdentityIfChanged（ui.js / surfaces.js 真源码）', 'len=' + (SYNC_UI ? SYNC_UI.length : 0) + '/' + (SYNC_SURF ? SYNC_SURF.length : 0))
@@ -465,7 +465,7 @@ function runCallSite (argsText, syncSrc) {
   return seen
 }
 {
-  const uiArgs = callArgsOf(UI, 'ui.js')
+  const uiArgs = callArgsOf(read('skins/iter5/host-services.js'), 'host-services.js')
   const surfArgs = callArgsOf(SURF, 'surfaces.js')
   console.log('     ui.js 调用实参：' + uiArgs + '    surfaces.js 调用实参：' + surfArgs)
   for (const [label, argsText, syncSrc] of [['ui.js', uiArgs, SYNC_UI], ['surfaces.js', surfArgs, SYNC_SURF]]) {

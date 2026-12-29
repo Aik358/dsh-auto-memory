@@ -538,7 +538,10 @@ async function main() {
     assert.equal(await root.locator('[data-i5-nav=team]').count(),0)
     assert.equal(await root.locator('[data-i5-nav]').first().getAttribute('data-i5-nav'),'library')
     await root.locator('[data-am-open=directory]').click()
-    const routes=await root.locator('[data-destination]').evaluateAll(els=>els.map(el=>el.dataset.destination))
+    // The host has not supplied the F preferences contract. Only the offline fixture enables these two routes.
+    const unavailable=await root.locator('[data-destination]:disabled').evaluateAll(els=>els.map(el=>el.dataset.destination).sort())
+    assert.deepEqual(unavailable,['settings','tuning'],'no fallback to the old workbench form')
+    const routes=await root.locator('[data-destination]:enabled').evaluateAll(els=>els.map(el=>el.dataset.destination))
     for(const id of routes) {
       await root.locator('[data-destination='+id+']').click()
       await p.locator('[data-native-workbench][data-page='+id+']').waitFor()
@@ -588,7 +591,7 @@ async function main() {
     assert.deepEqual({time:savedCalendar.time,quadrant:savedCalendar.quadrant,title:savedCalendar.title,note:savedCalendar.note},
       {time:'09:00',quadrant:'重要不紧急',title:'隔离写入回归',note:''})
     console.log('PASS calendar draft cancel, failed write retention, duplicate guard and success receipt (mock API)')
-    await require('./check-iter5-assistant.cjs')(p,root,assert)
+    await require('./check-iter5-assistant.cjs')(p,root,assert,routes)
     assert.deepEqual(errors,[])
     console.log('PASS generated client layout, navigation, portal, theme, skin and graph')
   } finally { await browser.close() }

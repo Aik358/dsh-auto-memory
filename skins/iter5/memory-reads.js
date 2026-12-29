@@ -216,7 +216,7 @@
       var operations = Object.create(null)
       var names = ['continueSession','conflicts','search','sourceFile','calendar','calendarChange','feedback',
         'sources','sourceDetails','brief','importSource','removeSource','reflect','relationships',
-        'skinCenter','skinLibrary','semantic','config','diagnostics','deliveryPreview','skillChange','models','browseDir',
+        'readPreferences','savePreferences','skinCenter','skinLibrary','semantic','config','diagnostics','deliveryPreview','skillChange','models','browseDir',
         'pickDir','pickPack','version','update','handoff','pythonStatus','pythonConfig','detect','emit',
         'download','exportPack','inspectPack','importPack','indexChange','statistics']
       function supports(name) { return typeof source[name] === 'function' }
@@ -243,10 +243,6 @@
       function view(name) {
         return source.views && typeof source.views[name] === 'function' ? source.views[name] : null
       }
-      return { scope:function () { return source.scope() }, reads:createIter5Reads(source,policy),
+      return { preferenceAccess:source.preferenceAccess || {}, scope:function () { return source.scope() }, reads:createIter5Reads(source,policy),
         operations:operations, drafts:drafts, view:view }
     }
-    // Composition root. Replace this provider at assembly time, never via a UI setting.
-    var iter5Services = createIter5Services(iter5HostReads())
-    var iter5Reads = iter5Services.reads
-    var iter5Ops = iter5Services.operations

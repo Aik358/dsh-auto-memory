@@ -190,7 +190,7 @@
       }
       var visible=filter[0]==='all'?rows:rows.filter(function(row){return row.decision===filter[0]})
       return h('div',{className:'am-flow am-recall'},
-        iter5FlowAction(props.actionHost,L('唤回设置','Recall settings'),function(){props.onNav('settings',{group:'engine'})},'recall-settings'),
+        iter5Available('settings') && iter5FlowAction(props.actionHost,L('唤回设置','Recall settings'),function(){props.onNav('settings',{group:'engine'})},'recall-settings'),
         h('div',{className:'am-recall-bar',role:'group','aria-label':L('按判定筛选','Filter decisions')},
           Object.keys(labels).map(function(key){return h('button',{key:key,'aria-pressed':key===filter[0],'data-filter':key,
             onClick:function(){filter[1](key)}},labels[key],response.data?' '+count(key):'')})),

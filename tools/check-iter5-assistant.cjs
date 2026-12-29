@@ -1,5 +1,5 @@
 // Uses only the existing isolated React fixture. No host, account or network.
-module.exports = async function checkAssistant(p,root,assert) {
+module.exports = async function checkAssistant(p,root,assert,routes) {
   await p.evaluate(()=>{
     const h=React.createElement
     const {MemoryPanel,SidebarButton,Iter5Surface,controller,prepare}=amCheck
@@ -38,7 +38,8 @@ module.exports = async function checkAssistant(p,root,assert) {
   await p.locator('[data-page=handoff]').waitFor()
   await p.evaluate(()=>amCheck.controller.open())
   await assistant.getByText('展开分区').click()
-  assert.equal(await assistant.locator('[data-assistant-section]').count(),11)
+  assert.deepEqual(await assistant.locator('[data-assistant-section]').evaluateAll(nodes=>nodes.map(el=>el.dataset.assistantSection)),routes,
+    'assistant exposes exactly the available memory routes')
   assert.equal(await panel.locator('[data-dam-tab]').count(),0)
   await assistant.getByRole('button',{name:'‹ 记忆助手'}).click()
   await go('board').getByText('核对日程').waitFor()

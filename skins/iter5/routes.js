@@ -35,13 +35,15 @@
         zh: '日程管理', hint: '日期 · 待办', hintEn: 'Dates · Tasks', en: 'Calendar', hue: 'orange', description: '把待办与重要时刻放在一起，让每一天更从容。' },
       { id: 'team', requires: 'view:team', tab: 'team', group: 'tools', component: Iter5Team, zh: '团队协作', hint: '成员 · 分组', hintEn: 'Members · Groups', en: 'Teamwork' },
       { id: 'stats', requires: 'statistics', tab: 'stats', group: 'tools', unlisted: true, component: Iter5Stats, zh: '用量统计', hint: '记录 · 用量', hintEn: 'Records · Usage', en: 'Statistics' },
-      { id: 'settings', requires: 'config', tab: 'settings', local: true, group: 'tools', unlisted: true, component: Iter5Settings,
+      { id: 'tuning', requires: 'readPreferences', tab: 'tuning', local: true, group: 'tools', unlisted: true, component: Iter5Preferences,
+        zh: '开发者参数', hint: '判定 · 预算 · 后台任务', hintEn: 'Recall · Budget · Jobs', en: 'Developer parameters', hue: 'purple' },
+      { id: 'settings', requires: 'readPreferences', tab: 'settings', local: true, group: 'tools', unlisted: true, component: Iter5Preferences,
         zh: '记忆设置', hint: '记录 · 唤回 · 接续', hintEn: 'Memory · Recall', en: 'Settings', hue: 'slate', description: '决定记忆如何记录、唤回与接续，让它更适合你。' }
     ])
 
     function iter5Available(route) {
       if (typeof route === 'string') route = iter5Routes.byId[route]
-      if (!route) return false
+      if (!route || (route.id === 'tuning' && !iter5Services.preferenceAccess.developer)) return false
       var capability = route.requires
       if (!capability) return true
       if (capability.indexOf('view:') === 0) return !!iter5Services.view(capability.slice(5))

@@ -173,32 +173,7 @@
         if (observer) observer.observe(el)
         return function () { if (observer) observer.disconnect() }
       }, [])
-      // The host conversation surface scrolls above a floating composer. Use its
-      // measured padding so our own scroller and save bar remain above that composer.
-      useEffect(function () {
-        var el = root.current, area = el && el.closest('[data-conversation-scroll]')
-        if (!el || !area) return
-        function fit() {
-          var style = getComputedStyle(area)
-          var height = area.clientHeight - (parseFloat(style.paddingBottom) || 0) - (parseFloat(style.paddingTop) || 0)
-          var composer = document.querySelector('[data-composer-card]')
-          if (composer) {
-            var boundary = composer.getBoundingClientRect().top - area.getBoundingClientRect().top
-            if (boundary > 0) height = Math.min(height, boundary)
-          }
-          el.style.height = Math.max(240, height) + 'px'
-          el.style.maxHeight = Math.max(240, height) + 'px'
-        }
-        fit()
-        var ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null
-        var mo = typeof MutationObserver === 'function' ? new MutationObserver(fit) : null
-        if (ro) ro.observe(area)
-        var composer = document.querySelector('[data-composer-card]')
-        if (ro && composer) ro.observe(composer)
-        if (mo) mo.observe(area, { attributes: true, attributeFilter: ['style', 'class'] })
-        window.addEventListener('resize', fit)
-        return function () { if (ro) ro.disconnect(); if (mo) mo.disconnect(); window.removeEventListener('resize', fit) }
-      }, [])
+      useIter5SurfaceLifecycle(root,identityState)
       useEffect(function () { return controller.subscribe(function () {
         var next = controller.panelTab()
         if (next !== lastTab.current) {
@@ -210,18 +185,18 @@
           intent[1](null); page[1](iter5Routes.fromTab(next))
         }
       }) }, [])
-      // ★#532：只传 setter —— 身份值由函数式更新里的 prev 提供（旧第二实参 identityState[0] 是字符串，被当函数调用 ⇒ 静默 0 次）。
-      useEffect(function () { var timer = setInterval(function () { iter5SyncIdentityIfChanged(identityState[1]) }, 500); return function () { clearInterval(timer) } }, [])
       function canLeave() {
+        if (root.current && root.current.querySelector('[data-pref-busy=true]')) return false
         return !root.current || !root.current.querySelector('[data-i5-dirty="true"]') ||
           window.confirm(L('有未保存的修改，确定离开？','Discard unsaved changes and leave?'))
       }
       function clearDraft() {
-        if (page[0] === 'settings') delete iter5SettingsDrafts[iter5Identity() + '|workbench']
+        if (root.current && root.current.querySelector('[data-pref-editor]')) preferenceEpoch[1](function(n){return n+1})
       }
+      var preferenceEpoch = useState(0)
       function visit(id,options) {
         var target = iter5Routes.byId[id]
-        clearDraft()
+        if (!options || !options.inEditor) clearDraft()
         intent[1](options || null); page[1](id)
         if (!target.local) {
           lastTab.current = target.tab
@@ -260,5 +235,5 @@
       }, style: { '--am-nav-width':frame.width+'px', '--dam-user-scale': FONT_SCALE_VALUES[fontScale] || '1', '--i5-blue': accentTheme !== 'deepseek' && ACCENT_VALUES[accentTheme] ? 'color-mix(in srgb, ' + ACCENT_VALUES[accentTheme] + ' 70%, var(--i5-text))' : undefined, '--i5-fill': accentTheme !== 'deepseek' ? ACCENT_VALUES[accentTheme] : undefined } },
         frame.bar, frame.shade, frame.rail, frame.more,
         h('main', { ref:content, className:'i5-main', key:identity, 'aria-label':frame.title },
-          frame.body || (!iter5Available(page[0]) ? h('p',{role:'status'},L('当前数据源未提供此功能。','Unavailable from this provider.')) : h(Component, { key:page[0]+':'+nonce+':'+JSON.stringify(intent[0]), nonce:nonce, actionHost:frame.actionHost, homeView:frame.homeView, onNav:frame.visit, intent:intent[0] }))))
+          frame.body || (!iter5Available(page[0]) ? h('p',{role:'status'},L('当前数据源未提供此功能。','Unavailable from this provider.')) : h(Component, { key:Component===Iter5Preferences?'prefs:'+nonce+':'+preferenceEpoch[0]:page[0]+':'+nonce+':'+JSON.stringify(intent[0]), nonce:nonce, actionHost:frame.actionHost, homeView:frame.homeView, onNav:frame.visit, page:page[0], switchTask:frame.switchTask, intent:intent[0] }))))
     }

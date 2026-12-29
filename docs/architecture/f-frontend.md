@@ -1,8 +1,50 @@
 # F 线前端接入边界
 
-基线为 developer-preview 的 58b0e887。公共布局沿用冻结版 F V1.1（541e6daf）的图标、导航样式与交互。运行时继续使用宿主 React 工厂、控制器、apiGet 和现有生成器。以下接口仅供前端内部使用，尚未约定新的服务端协议。
+公共布局沿用冻结版 F V1.1（541e6daf）的图标、导航样式与交互。独立工作台和宿主兼容包分别构建，复用页面、路由和数据服务。以下为前端暂定约定，尚未与后端确认。
 
-## 入口与兼容期
+## 独立工作台
+
+在项目根目录执行以下命令。构建和隔离检查只依赖 Node 内置模块。
+
+```sh
+node tools/build-f-frontend.mjs
+node tools/check-f-frontend.mjs
+```
+
+默认目录为 `artifacts/f-frontend/`，也可在构建命令后指定输出目录。产物为 `auto-memory-f.js`、`auto-memory-f.css` 和 `auto-memory-f.d.ts`。构建输入清单在 [build-f-frontend.mjs](../../tools/build-f-frontend.mjs)。隔离检查仅复制清单中的文件到临时目录，重新构建并逐字比较全部产物。独立构建不读写 `lib/client.js`，不需要旧皮肤、React 安装包或模拟数据。
+
+### 最小接入
+
+宿主提供有明确高度的空容器、React 18 和同版本 ReactDOM。加载 CSS 和脚本各一次，CSS 使用 `@scope` 限定在独立工作台内。使用打包器时将 ReactDOM 的 `createRoot` 和 `createPortal` 一起传入。类型声明供有 React 类型依赖的集成项目参考。
+
+```js
+const workbench = AutoMemoryF.mount(container, {
+  React,
+  ReactDOM: {createRoot, createPortal},
+  source: adapter,
+  tab: 'overview'
+})
+// 宿主关闭该页签时调用
+workbench.unmount()
+```
+
+- [适配器类型草案](../../frontend/f/adapter.d.ts) 定义 UI 所需的数据和操作。只提供可用能力。单工作区固定实例至少要实现同步的 `scope()` 和 `current(scope)`。作用域为不可变快照，`identity` 非空，切换工作区或会话时必须改变。工作区标识和会话标识分别由 `ws`、`sessionId` 提供。
+- 动态宿主必须实现 `subscribeScope(notify)` 并返回解除订阅的函数。切换时先更新快照，再通知前端重读。旧请求返回时 `current` 必须能拒绝过期快照。没有订阅能力时，切换前先卸载，使用新适配器重新挂载。独立版不轮询宿主，也不读取宿主输入框位置。前端丢弃过期响应无法撤回后端已执行的操作，写入前的目标校验由适配器负责。
+- 一个容器同时只能挂载一个实例。关闭前由宿主确认未保存内容。`unmount()` 可重复调用，清理视图、监听和订阅。默认外观、导航与草稿只在当前实例内保存。传入 `storage` 后仅持久化显示偏好，键带 `auto-memory.f.<storageId>.` 前缀，默认分区为 `default`。同一存储内需要独立偏好的实例请分配不同 `storageId`。
+- 记忆库提供 `catalog` 和 `file`。设置读取和写入分开，缺少读取时入口置灰，缺少保存时只读。写入请按后文约定返回回执。开发者参数还要求 `preferenceAccess.developer`。可查看[纯模拟数据源](../../tools/f-workbench-fixture.cjs)和[设置样例](../../tools/iter5-preference-fixture.cjs)，两者均不进入模块。
+- 工作台包含 12 个页面注册项。偏好冲突暂提供只读列表，用量统计展示各通道事件数。备份维护默认展示索引。导入预览、备份导出和诊断分别留给 `views.importPack`、`views.exportPack`、`views.diagnostics`。宿主可以注入可信 React 组件，缺少组件时相关按钮禁用。团队、日志和接续白板扩展位分别为 `views.team`、`views.logs`、`views.plan`。宿主侧栏助手、独立白板页和 DSH 设置面板不在本模块内。
+
+### 本地验证
+
+以下命令使用[离线测试环境](f-frontend-test-environment.md)。HTML 只供本地验收，刷新重置。浏览器用例检查 12 个目的地、导航保护、图节点切换、笔记和日程模拟写入、缺能力、过期请求、存储隔离和重复卸载。字段用例覆盖日常和开发者目录及 122 个搜索定位目标。
+
+```sh
+node tools/check-f-browser.mjs
+node tools/preview-f-frontend.mjs
+node tools/check-iter5-preferences.cjs artifacts/f-frontend/preview.html
+```
+
+## 宿主兼容包的入口与兼容期
 
 客户端工厂启动时只读取一次本地键 `dsh-auto-memory.frontend.v1`。默认值和未识别值进入 F。仅显式指定 `classic` 或 `legacy` 并重新加载客户端，才进入经典或冻结兼容页。移除该键并重新加载恢复 F。此开关用于维护回滚，外观设置不提供切换版本的操作。
 
@@ -10,11 +52,28 @@
 - `dsh-auto-memory.presentation.v1` 控制仪器、编辑、活水三种呈现。仅当新偏好为空时读取旧样式偏好。旧的 classic、legacy 和 original 偏好不能把 F 切回兼容页。日常首页与开发者工作台互斥。
 - 左下角记忆助手从路由表展开目的地，复用编辑离开保护。助手挂载仍受宿主入口注册和面板位置限制。白板为单独的宿主视图，不在这套入口验收中。
 
+## F V1.2 本地预览的设置边界
+
+记忆页的 `settings` 和 `tuning` 共用任务目录、控件和一份编辑草稿。目录对应冻结原型的 14 个日常任务和 10 个专业任务。专业工作台仅保留参数入口。DSH 的宿主设置继续使用原来的兼容表单。
+
+以下为前端暂定接口，尚未与后端约定。由 `createIter5Services(source)` 在装配时接收，浏览器不直接调用旧版配置 API。
+
+| 来源 | 前端约定 |
+| --- | --- |
+| `source.preferenceAccess` | `developer`、`team`、`skills` 按可用能力提供布尔值。缺少读取能力时，「全部功能」将两个入口置灰。缺少写入能力时只读。 |
+| `readPreferences(scope)` | 返回 `{revision,values,defaults,policy}`。只传当前范围的可展示值，不传密钥。场景预览由 `policy.scenarios`、`links` 和 `needsHandoff` 提供。模拟实例另带 `simulated: true`。 |
+| `savePreferences(scope,{revision,patch})` | 只提交变动项。成功时返回 `{ok:true,revision,values}`，含新版本号和完整展示值。版本冲突、回执缺失、写入值不符均保留待保存项。查找方式和提供时机单独即时保存，可撤销。 |
+| 字段映射 | `preference-catalog.js` 保存页面语义、搜索别名、字段标识和范围。候选预设与自定义值分离，冷却开关和时长共用一个可空值。场景额外选项使用本地键 `module:<场景>:<模块>`，不代表服务端字段。 |
+
+`tools/iter5-preference-fixture.cjs` 只注入离线预览和测试。按作用域隔离，刷新后重置。演示数据源不会写入宿主。未接入适配层时，F 不回退到旧表单。
+
+本地可用 `node tools/build-iter5-skin.mjs --frontend-only --check` 核对工作台。此模式保留兼容页与宿主表单的现有产物，不能代替发布前的全量校验。用已有 React 18 和浏览器测试环境运行 `node tools/check-iter5-preferences.cjs`，也可以追加离线 HTML 路径验证打包结果和字段搜索。
+
 ## 如何增加页面
 
 在 skins/iter5/routes.js 为页面登记一次 id、宿主页签 tab、组件、名称、分组和说明。旧页签名放 aliases，数组顺序决定默认侧栏顺序。hint 和 hintEn 提供用途说明，required 标记常驻入口，unlisted 标记默认仅在全部功能中显示的入口。local 表示从页内打开时无需调用宿主 setPanelTab。保持 home 作为未知宿主页签的回退。入口不得与既有 id 或 tab 别名冲突。
 
-新增独立组件文件需要列入 tools/build-iter5-skin.mjs 的 ui 源文件清单，使用函数声明供工厂初始化时绑定。侧栏、编辑预览和全部功能读取同一份页面清单。默认显示 9 项，另外 2 项为用量统计和记忆设置。将来要调整五类任务和全部功能入口，优先复用同一组页面标识，展示分组与后端模块可以独立调整。
+新增页面文件先列入 `tools/build-f-frontend.mjs`，宿主兼容包也需要时再加入 `tools/build-iter5-skin.mjs` 的 ui 清单。使用函数声明供工厂初始化时绑定。侧栏、编辑预览和全部功能读取同一份页面清单。能力齐备时默认显示 9 项，用量统计、记忆设置和开发者参数默认不固定。展示分组与后端模块可以独立调整。
 
 ## 记忆库
 
@@ -72,7 +131,7 @@ tools/check-iter5-layout.cjs 使用隔离样例验证首次文件读取次数、
 | 设置保存 | saveConfig 保留原 Promise 和成功、失败回调，避免重复提交和未捕获拒绝 |
 | 部分数据缺失 | 首页区分空列表、零值和不可用。未约定统一错误码前不根据错误文本推测能力 |
 
-构建器检查 F 页面源码及从旧组件生成的视图，拒绝直接使用宿主请求、会话读取和草稿提交函数。此检查只覆盖直接调用。团队组件、宿主控制器、草稿回执和部分设置、维护工具仍共享旧代码。独立打包、正式适配层退役及真实写入验收均待后续完成。
+独立装配点位于 `frontend/f/services.js`。宿主兼容包使用 `skins/iter5/host-services.js` 和 `host-reads.js`，保留既有控制器与旧版迁移组件。两条构建路径均检查页面对宿主传输的直接调用。独立构建通过不能证明宿主整包同步。正式适配协议、真实写入验收、兼容包退役仍待维护者确认。
 
 | 来源方法 | 当前职责 |
 | --- | --- |

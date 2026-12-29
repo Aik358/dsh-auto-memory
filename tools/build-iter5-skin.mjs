@@ -536,14 +536,14 @@ stats = replaceOnce(stats, "      h('div', { style: { opacity: .72, fontSize: '1
 stats = replaceOnce(stats, "        : h('div', { style: { opacity: .5, fontSize: '12px' } }, t('statsNoInject'))))", "        : ch.events ? h('div', { className: 'i5-native-stat-empty' }, t('statsNoInject')) : null))")
 const readSkin = name => readFileSync(path.join(root, 'skins/iter5', name), 'utf8').replace(/\r\n/g, '\n')
 const appearance = compileAppearance(JSON.parse(readSkin('appearance.json')))
-const cssRaw = (readSkin('skin.css') + '\n' + readSkin('layout.css') + '\n' + readSkin('native-tour.css') + '\n' + readSkin('native-panel.css') + '\n' + readSkin('native-settings.css') + '\n' + readSkin('native-workbench.css') + '\n' + readSkin('home.css') + '\n' + readSkin('native-library.css') + '\n' + readSkin('native-operations.css') + '\n' + readSkin('native-secondary.css') + '\n' + readSkin('style-variants.css') + '\n' + policySettingsCss + '\n' + settingsSearchCss + '\n' + sharedSkinTokens + '\n' + readSkin('flows.css') + '\n' + readSkin('library.css') + '\n' + readSkin('navigation.css') + '\n' + readSkin('explorer.css') + '\n' + appearance.css).trim()
+const cssRaw = (readSkin('skin.css') + '\n' + readSkin('layout.css') + '\n' + readSkin('native-tour.css') + '\n' + readSkin('native-panel.css') + '\n' + readSkin('native-settings.css') + '\n' + readSkin('native-workbench.css') + '\n' + readSkin('home.css') + '\n' + readSkin('native-library.css') + '\n' + readSkin('native-operations.css') + '\n' + readSkin('native-secondary.css') + '\n' + readSkin('style-variants.css') + '\n' + policySettingsCss + '\n' + settingsSearchCss + '\n' + sharedSkinTokens + '\n' + readSkin('flows.css') + '\n' + readSkin('library.css') + '\n' + readSkin('navigation.css') + '\n' + readSkin('explorer.css') + '\n' + readSkin('preferences.css') + '\n' + appearance.css).trim()
 let css = replaceT(cssRaw, '[data-iter5]{--i5-blue:', '[data-iter5],[data-dam-theme]{--i5-blue:', 'G0-2/css:370 变体表浅色主题选择器前缀')
 css = replaceT(css, '[data-iter5][data-deep=true]{--i5-blue:', '[data-iter5][data-deep=true],[data-dam-theme][data-deep=true],[data-dam-theme][data-deep=true] [data-iter5]{--i5-blue:', 'G0-2/css:371 变体表深色主题选择器前缀')
 const ui = '    var ITER5_APPEARANCE_ID = ' + JSON.stringify(appearance.id) + '\n' + [
-  'style-choice.js', 'alternate-home.js', 'host-reads.js', 'memory-reads.js',
-  'routes.js', 'navigation.js', 'library.js', 'flows.js', 'ui.js', 'views.js', 'surfaces.js', 'policy-settings.js',
+  'style-choice.js', 'alternate-home.js', 'host-reads.js', 'memory-reads.js', 'host-services.js',
+  'preference-catalog.js', 'preferences.js', 'routes.js', 'navigation.js', 'library.js', 'flows.js', 'ui.js', 'views.js', 'surfaces.js', 'policy-settings.js',
   'settings-search.js', 'native-panel.js', 'assistant.js', 'home.js', 'native-workbench.js',
-  'native-search.js', 'native-storage.js', 'native-team.js',
+  'native-search.js', 'maintenance.js', 'native-storage.js', 'native-team.js',
   'native-map.js', 'native-messages.js'
 ].map(name => readSkin(name).trimEnd()).join('\n')
 settings = replaceT(settings, "L('引擎', 'Engine')", "L('查找与回忆', 'Find & recall')", 'G0-2/settings:372 分组标题「引擎」')
@@ -942,7 +942,25 @@ if (!client.includes('F6 · 共享样式按皮肤分派') && !client.includes('H
   if (/if \(style\.textContent !== damSharedCss\)/.test(client)) throw new Error('H3-1: H1 leftover sync line survived')
   console.log('H3-1: ' + h31Rewritten + ' shared-style effect(s) collapsed onto one source of truth')
 }
-const output = client.replace(/\n/g, newline)
+// When previewing just the F workbench, leave legacy and shared host forms
+// byte-for-byte intact. Full builds and --check still validate the entire bundle.
+function frontendOnly(previous, next) {
+  const bounds = text => {
+    const from = text.lastIndexOf(begin)
+    const stop = text.indexOf('var ITER5_DELIVERY_MODES =',from)
+    const resume = text.indexOf('    // Build results from the actual form,',stop)
+    const to = text.indexOf('    // Plain-language presentation only.',resume)
+    if (!(from >= 0 && from < stop && stop < resume && resume < to && to < text.indexOf(end,from))) {
+      throw Error('Cannot isolate F workbench from compatibility sources')
+    }
+    return {from,stop,resume,to}
+  }
+  const a = bounds(previous), b = bounds(next)
+  return previous.slice(0,a.from) + next.slice(b.from,b.stop) + previous.slice(a.stop,a.resume) +
+    next.slice(b.resume,b.to) + previous.slice(a.to)
+}
+const output = (process.argv.includes('--frontend-only')
+  ? frontendOnly(readFileSync(file,'utf8').replace(/\r\n/g,'\n'),client) : client).replace(/\n/g, newline)
 
 // ==== 覆盖前停机（2026-10-01 加告警；2026-10-02 用户改裁为默认停机）====================
 // 背景：有人把修复只写进 client.js 的生成区、没落进源文件 => 本脚本一跑就静默还原，
@@ -1001,8 +1019,11 @@ if (isCheckOnly) {
   // ★2026-10-01 G0-1（R1「同步即通过」）：--check 是唯一 PASS 判据，绿时显式打出 SYNC-OK。
   if (onDisk !== output) throw new Error('Embedded iter5 skin is stale; run node tools/build-iter5-skin.mjs'
     + '（若源刚改过，这属正常，请重建；若没改过源，说明产物被人手改，见本文件头 R2。）')
-  console.log('SYNC-OK: sources × generator == lib/client.js')
-  console.log('iter5 bundle source is up to date')
+  if (process.argv.includes('--frontend-only')) console.log('SYNC-OK: F workbench only (legacy and host forms excluded)')
+  else {
+    console.log('SYNC-OK: sources × generator == lib/client.js')
+    console.log('iter5 bundle source is up to date')
+  }
 } else {
   writeFileSync(file, output)
   console.log('Embedded iter5 skin (' + Buffer.byteLength(generated) + ' bytes)')

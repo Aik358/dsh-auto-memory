@@ -90,7 +90,8 @@
               metric(L('记忆文件','Memory files'),memory && memory.rows.length),
               metric(L('自动沉淀','Auto captures'),stats && stats.count),
               metric(L('今日日程','Today’s events'),events && events.length)),
-            link('storage',L('存储与维护','Storage and maintenance'))))
+            link('storage',L('存储与维护','Storage and maintenance')),
+            iter5Available('tuning') && link('tuning',L('开发者参数','Developer parameters'))))
       } else {
         content = h('div',{className:'am-home-columns'},
           h('section',null,h('header',null,h('h3',null,L('最近记录','Recent records')),link('mindmap',L('工作区关系','Connections'))),
