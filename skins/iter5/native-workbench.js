@@ -2,26 +2,12 @@
     // 表盘几何:270° 扫掠,0% 在左下 135°,100% 在右下 45°,viewBox 560,圆心 (280,280)。
     function i5Polar(v, r) { var a = (135 + v * 2.7) * Math.PI / 180; return [280 + Math.cos(a) * r, 280 + Math.sin(a) * r] }
     function i5ArcPath(v1, v2, r) { var p1 = i5Polar(v1, r), p2 = i5Polar(v2, r); return 'M ' + p1[0].toFixed(1) + ' ' + p1[1].toFixed(1) + ' A ' + r + ' ' + r + ' 0 0 1 ' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1) }
-    function Iter5Home(props) {
+    function Iter5OriginalHome(props) {
       var skinStyle = useIter5Style()
-      var result = useIter5Data(async function () {
-        var settled = await Promise.allSettled([iter5MemorySnapshot(), apiGet(API.handoffState, { sessionId: currentSessionIdClient() }), apiGet(API.calendar), apiGet(API.semanticStatus)])
-        // C10: 最近记录需要真实正文首行摘要——与轻面板相同的受控读取,仅前 8 条
-        var previews = {}
-        var mem = settled[0] && settled[0].status === 'fulfilled' ? settled[0].value : null
-        if (mem) {
-          var topRows = iter5MemoryRows(mem[0], mem[1]).sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')) }).slice(0, 8)
-          var got = await Promise.allSettled(topRows.map(function (r) { return apiGet(API.file, { path: r.path, ws: currentWs() }) }))
-          got.forEach(function (g, i) { if (g.status === 'fulfilled') previews[topRows[i].path] = String(g.value.content || '').split('\n').filter(function (line) { return line.trim() && !/^\s*#/.test(line) }).map(function (line) { return line.replace(/^\s*[-*]\s+/, '') }).join(' ').slice(0, 120) })
-        }
-        settled.push({ status: 'fulfilled', value: previews })
-        return settled
-      }, [props.nonce])
-      var values = result.data || []
-      function data(i) { return values[i] && values[i].status === 'fulfilled' ? values[i].value : null }
-      var memory = data(0), state = memory && memory[1], list = memory && memory[0], handoff = data(1), calendar = data(2), previews = data(4) || {}
-      var files = memory ? iter5MemoryRows(list, state) : null
-      var recent = files && files.slice().sort(function (a,b) { return String(b.date || '').localeCompare(String(a.date || '')) })
+      var result = props.result
+      var overview = result.data || {}, memory = overview.memory
+      var handoff = overview.handoff, calendar = overview.calendar, previews = memory ? memory.previews : {}
+      var files = memory ? memory.rows : null, recent = memory ? memory.recent : null
       function shortKind(k) { return k === 'logs' ? L('项目日志', 'Log') : k === 'reflections' ? L('反思', 'Reflection') : k === 'user' ? L('偏好', 'Preference') : L('笔记', 'Note') }
       var water = handoff && handoff.waterLevel
       var known = water && water.window > 0 && Number.isFinite(water.ratio) && water.modelKnown !== false
@@ -31,7 +17,7 @@
       // 琥珀警戒带从宿主真实 threshold 动态计算;没有 threshold 就不画带(诚实)。
       var band = null
       if (water && Number.isFinite(water.threshold)) { var center = Math.max(4, Math.min(96, Math.round(water.threshold * 100))); band = { lo: center - 3, hi: center + 3 } }
-      var hot = !!(known && band && pctRaw >= band.lo)
+      var hot = !!(known && band && water.ratio >= water.threshold)
       var WD = L('周日|周一|周二|周三|周四|周五|周六', 'Sun|Mon|Tue|Wed|Thu|Fri|Sat').split('|')
       var days = []
       for (var di = 6; di >= 0; di--) { var dd = new Date(); dd.setDate(dd.getDate() - di); var dk = iter5Date(dd); days.push({ date: dk, label: WD[dd.getDay()], count: 0, today: dk === today }) }
@@ -112,7 +98,7 @@
         h('circle', { cx: 280, cy: 280, r: 4.5, strokeWidth: 1.2, style: { fill: 'var(--i5-blue)', stroke: 'var(--i5-chan-deep)' } }))
       var readout = h('div', { className: 'i5-readout' },
         h('div', { className: 'i5-readout-big i5-num' }, pctRaw == null ? '0' : String(pctRaw), h('small', null, '%')),
-        h('div', { className: 'i5-readout-tokens i5-num' }, known ? water.tokens.toLocaleString() + ' / ' + water.window.toLocaleString() + ' TOKENS' : '—'),
+        h('div', { className: 'i5-readout-tokens i5-num' }, known && Number.isFinite(water.tokens) ? water.tokens.toLocaleString() + ' / ' + water.window.toLocaleString() + ' TOKENS' : '—'),
         h('div', { className: 'i5-readout-state' }, !known ? L('会话未接入 · 仪表待机', 'No session · gauge idle') : hot ? L('已达接续阈值，可接续', 'Handoff threshold reached') : L('监测中 · 未达阈值', 'Monitoring · below threshold')))
       var gaugePanel = h('section', { className: 'i5-panel i5-gauge-panel' },
         screws,
@@ -177,9 +163,9 @@
               h('span', { className: 'i5-rec-txt' }, previews[r.path] || r.label),
               h('span', { className: 'i5-rec-sz i5-num' }, fmtSize(r.size)))
           }) : h(Iter5Empty, { title: files ? L('还没有记录', 'No records yet') : L('记忆暂不可用', 'Memory unavailable'), text: L('记忆文件会按当前工作区显示。', 'Memory files appear for the current workspace.') })))
-      if (skinStyle !== 'instrument') return h(Iter5AlternateHome, { variant: skinStyle, result: result, values: values, files: files, recent: recent, previews: previews, water: water, known: known, pct: pctRaw, band: band, hot: hot, days: days, weekTotal: weekTotal, comp: comp, compTotal: compTotal, events: events, today: today, calText: calText, state: state, semantic: data(3), onNav: props.onNav, nonce: props.nonce })
+      if (skinStyle !== 'instrument') return h(Iter5AlternateHome, { variant: skinStyle, result: result, partial: overview.partial, files: files, recent: recent, previews: previews, water: water, known: known, pct: pctRaw, band: band, hot: hot, days: days, weekTotal: weekTotal, comp: comp, compTotal: compTotal, events: events, today: today, calText: calText, state: memory, semantic: overview.semantic, onNav: props.onNav, nonce: props.nonce })
       return h('div', { className: 'i5-home i5-native-home' },
-        result.error || values.some(function (r) { return r.status === 'rejected' }) ? h(Iter5Error, { error: result.error || L('部分数据暂不可用', 'Some data is unavailable'), retry: result.retry }) : null,
+        result.error || overview.partial ? h(Iter5Error, { error: result.error || L('部分数据暂不可用', 'Some data is unavailable'), retry: result.retry }) : null,
         h('div', { className: 'i5-home-grid', 'aria-busy': result.loading },
           gaugePanel,
           h('div', { className: 'i5-col' }, mixPanel, sedPanel),

@@ -205,14 +205,14 @@ function Iter5PolicySettings(props) {
   }
 
   function readConfig() {
-    if (typeof apiGet !== 'function' || typeof API === 'undefined' || !API.config) {
+    if (!iter5Ops.supports('config')) {
       setLoading(false)
       setError(L('配置接口不可用。', 'Configuration endpoint is unavailable.'))
       return Promise.resolve(null)
     }
     var request = ++sequence.current
     setLoading(true)
-    return Promise.resolve(apiGet(API.config)).then(function (data) {
+    return Promise.resolve(iter5Ops.config()).then(function (data) {
       if (!alive.current || request !== sequence.current) return null
       acceptSnapshot(data)
       setError('')
@@ -249,9 +249,9 @@ function Iter5PolicySettings(props) {
   }, [props.snapshot])
 
   useEffect(function () {
-    if (!open || page !== 'diagnostics' || typeof apiGet !== 'function' || typeof API === 'undefined' || !API.debug) return
+    if (!open || page !== 'diagnostics' || !iter5Ops.supports('diagnostics')) return
     var active = true
-    Promise.resolve(apiGet(API.debug)).then(function (data) {
+    Promise.resolve(iter5Ops.diagnostics()).then(function (data) {
       if (!active) return
       var logs = data && data.logs
       setDebugMeta(logs && typeof logs === 'object' ? {
@@ -657,7 +657,7 @@ function Iter5PolicySettings(props) {
     runSavingRef.current = true
     setRunSaving(true)
     setRunError('')
-    return saveConfigPatch({ runTierInjectEnabled: enabled }).then(function (result) {
+    return iter5Ops.saveConfig({ runTierInjectEnabled: enabled }).then(function (result) {
       var confirmed = result && result.config && result.config.runTierInjectEnabled
       if (confirmed !== enabled) throw new Error('Run tier setting was not confirmed')
       if (alive.current) {
@@ -1073,7 +1073,7 @@ function createDeliveryPolicySettingsPre() {
     search: typeof Iter5SettingsSearch === 'function' ? Iter5SettingsSearch : null,
     searchPages: iter5DeliveryPolicyPagesPre,
     onSave: function (policy) {
-      return saveConfigPatch({ deliveryPolicy: policy }, {
+      return iter5Ops.saveConfig({ deliveryPolicy: policy }, {
         onSaved: function (result) {
           if (!result || !result.config) return
           // Relay confirmed ownership before the shared settings refresh starts its GETs.
@@ -1084,14 +1084,14 @@ function createDeliveryPolicySettingsPre() {
       })
     },
     onPreview: function (input) {
-      if (!input || !input.policy || typeof API === 'undefined' || !API.deliveryPreview) {
+      if (!input || !input.policy || !iter5Ops.supports('deliveryPreview')) {
         return Promise.reject(new Error('Delivery preview is unavailable.'))
       }
       var payload = { policy: input.policy }
       if (input.tier !== undefined) payload.tier = input.tier
       if (input.isHuman !== undefined) payload.isHuman = input.isHuman
       if (input.isFull !== undefined) payload.isFull = input.isFull
-      return apiPost(API.deliveryPreview, payload)
+      return iter5Ops.deliveryPreview(payload)
     },
   }
 }

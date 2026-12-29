@@ -104,6 +104,7 @@ const EFF_BODY = extractMarkEffectBody(SURF)
 const SYNC_UI = extractFnByLine(UI, 'iter5SyncIdentityIfChanged')
 const SYNC_SURF = extractFnByLine(SURF, 'iter5SyncIdentityIfChanged')
 const IDENTITY_FN = extractFnByLine(UI, 'iter5Identity')
+const IDENTITY_SERVICES = read('skins/iter5/host-reads.js') + NL + read('skins/iter5/memory-reads.js')
 ok(!!MOD_SEG && MOD_SEG.length > 400, '★★切出 EV4_VISIBLE_PAGES + ev4SyncFullpageAttr（surfaces.js 真源码）', 'len=' + (MOD_SEG ? MOD_SEG.length : 0))
 ok(!!EFF_BODY && EFF_BODY.length > 2000, '★★切出「全屏标记」useEffect 的函数体（surfaces.js 真源码）', 'len=' + (EFF_BODY ? EFF_BODY.length : 0))
 ok(!!SYNC_UI && !!SYNC_SURF, '★切出两份 iter5SyncIdentityIfChanged（ui.js / surfaces.js 真源码）', 'len=' + (SYNC_UI ? SYNC_UI.length : 0) + '/' + (SYNC_SURF ? SYNC_SURF.length : 0))
@@ -405,13 +406,14 @@ function makeStore (initial) {
 
 function makeSyncWorld (syncSrc, sid, ws) {
   const sandbox = {
+    TeamTab () {}, LogsTab () {}, PlanTab () {}, memoryNoteDrafts:{}, calendarDrafts:{},
     currentSessionIdClient () { return sandbox.__sid },
     currentWs () { return sandbox.__ws }
   }
   sandbox.__sid = sid
   sandbox.__ws = ws
   const ctx = vm.createContext(sandbox)
-  vm.runInContext(IDENTITY_FN + NL + syncSrc + NL + 'globalThis.__sync = iter5SyncIdentityIfChanged;', ctx)
+  vm.runInContext(IDENTITY_SERVICES + NL + IDENTITY_FN + NL + syncSrc + NL + 'globalThis.__sync = iter5SyncIdentityIfChanged;', ctx)
   return { ctx, sandbox, sync: ctx.__sync }
 }
 

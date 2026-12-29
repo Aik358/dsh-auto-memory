@@ -38,10 +38,10 @@
         e.preventDefault()
         if (!query[0].trim() || busy[0]) return
         sourceGeneration.current++; original[1](null); sourceBusy[1](false); sourceError[1]('')
-        var submitted = query[0].trim(), started = Date.now(), payload = { query: submitted, sessionId: currentSessionIdClient(), scope: scope[0] }
+        var submitted = query[0].trim(), started = Date.now(), payload = { query: submitted, sessionId: iter5Services.scope().sessionId, scope: scope[0] }
         if (mode[0] === 'recall') payload.limit = limit[0]
         busy[1](true); error[1](''); copied[1](''); result[1](null); selected[1](0)
-        apiPost(mode[0] === 'recall' ? API.recall : API.smartRecall, payload).then(function (r) {
+        iter5Ops.search(mode[0], payload).then(function (r) {
           if (!valid()) return
           if (r && (r.ok === false || r.error)) throw Error(r.error || r.reason || L('检索失败', 'Search failed'))
           result[1]({ response: r || {}, query: submitted, elapsed: (Date.now() - started) / 1000, mode: mode[0] })
@@ -69,7 +69,7 @@
         if (!chosen || !chosen.sourcePath || sourceBusy[0]) return
         var generation = ++sourceGeneration.current
         sourceBusy[1](true); sourceError[1]('')
-        apiGet(API.file, { path: chosen.sourcePath, sessionId: currentSessionIdClient() }).then(function (file) {
+        iter5Ops.sourceFile(chosen.sourcePath).then(function (file) {
           if (!valid() || generation !== sourceGeneration.current) return
           original[1](file); sourceBusy[1](false)
         }).catch(function (e) { if (valid() && generation === sourceGeneration.current) { sourceError[1](String(e && e.message || e)); sourceBusy[1](false) } })

@@ -292,7 +292,7 @@
       //
       // 【修法】在这里统一加：kind === 'page' 才带（overlay/panel 保持原样，不误伤浮层）。
       //   ★不加在 EventView 内部，因为记忆页/白板页/画布页三个整页面都要这份基座样式。
-      var node = h('div', { ref: boundary, 'data-dam-theme': props.kind || 'overlay', 'data-i5-style': skinStyle, 'data-deep': String(deep),
+      var node = h('div', { ref: boundary, 'data-dam-theme': props.kind || 'overlay', 'data-am-skin': props.kind === 'panel' ? ITER5_APPEARANCE_ID : undefined, 'data-i5-style': skinStyle, 'data-deep': String(deep),
         'data-dam-page': props.kind === 'page' ? '' : undefined,
         style: { '--dam-user-scale': FONT_SCALE_VALUES[fontScale] || '1' } }, props.children)
       // shell.overlay lives in a z-index:20 host stacking context, below settings.
@@ -404,7 +404,7 @@
         return function () { clearInterval(timer) }
       }, [])
       var form = h(Iter5Surface, { kind: 'settings' },
-        h('div', { ref: root, 'data-iter5': '', 'data-i5-embedded': '', 'data-i5-style': skinStyle, 'data-expanded': String(expanded[0]),
+        h('div', { ref: root, 'data-iter5': '', 'data-am-skin': ITER5_APPEARANCE_ID, 'data-i5-embedded': '', 'data-i5-style': skinStyle, 'data-expanded': String(expanded[0]),
           style: expanded[0] ? { top: settingsTop[0] + 'px', left: '12px', right: '12px', bottom: '12px', height: 'auto' } : undefined,
           role: expanded[0] ? 'dialog' : undefined, 'aria-modal': expanded[0] ? true : undefined,
           'aria-label': L('记忆设置', 'Memory settings'),

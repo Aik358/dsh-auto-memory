@@ -6,10 +6,25 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { loadPrivateEngine } from '../lib/load-private-engine.mjs'
 import { migrateSettingsTree, validateSettingsPatch, validateSettingsPaths } from '../../lib/settings-safety.js'
-const home = await fs.mkdtemp(path.join(tmpdir(), 'dsh-settings-safe-'))
+const fixtureTempRoot = path.resolve(process.env.DSH_SETTINGS_TEST_TEMP_ROOT || tmpdir())
+await fs.mkdir(fixtureTempRoot, {recursive:true})
+const home = await fs.mkdtemp(path.join(fixtureTempRoot, 'dsh-settings-safe-'))
 const previousHome = process.env.DSH_HOME
 process.env.DSH_HOME = home
 try {
+  // Preflight the primitive the migration journal depends on. Report an OS or
+  // sandbox restriction as an environment prerequisite, before product checks.
+  const linkSource = path.join(home, '.hardlink-probe-source')
+  const linkTarget = path.join(home, '.hardlink-probe-target')
+  try {
+    await fs.writeFile(linkSource, 'hard-link capability probe')
+    await fs.link(linkSource, linkTarget)
+  } catch (error) {
+    throw new Error('Test environment prerequisite failed: hard links are unavailable under ' + fixtureTempRoot + '. Set DSH_SETTINGS_TEST_TEMP_ROOT to a local directory that permits hard links.', {cause:error})
+  } finally {
+    await fs.rm(linkSource, {force:true})
+    await fs.rm(linkTarget, {force:true})
+  }
   const {MemoryEngine, DEFAULT_CONFIG} = await loadPrivateEngine()
   const engine = new MemoryEngine()
   const old = path.join(home,'old'), target=path.join(home,'new'), user=path.join(home,'user'), nextUser=path.join(home,'next-user')
@@ -116,11 +131,11 @@ try {
   assert((await validateSettingsPaths({userMemoryDir:home},home,expand)).userMemoryDir, 'userMemoryDir cannot collapse onto DSH_HOME')
   assert.deepEqual(await validateSettingsPaths({workbenchRoot:home},home,expand),{}, 'only workbenchRoot may use DSH_HOME as its sandbox root')
   assert.deepEqual(await validateSettingsPaths({workbenchRoot:''},home,expand),{})
-  const homeAlias=path.join(tmpdir(), 'dsh-settings-safe-home-alias-' + path.basename(home))
+  const homeAlias=path.join(fixtureTempRoot, 'dsh-settings-safe-home-alias-' + path.basename(home))
   await fs.symlink(home,homeAlias,process.platform==='win32'?'junction':'dir')
   assert.deepEqual(await validateSettingsPaths({workbenchRoot:homeAlias},home,expand),{}, 'physical DSH_HOME alias is accepted only for workbench root')
   assert((await validateSettingsPaths({memoryRoot:homeAlias},home,expand)).memoryRoot, 'physical DSH_HOME alias remains rejected for memoryRoot')
-  await fs.symlink(tmpdir(),path.join(home,'escape'),process.platform==='win32'?'junction':'dir')
+  await fs.symlink(fixtureTempRoot,path.join(home,'escape'),process.platform==='win32'?'junction':'dir')
   assert((await validateSettingsPaths({memoryRoot:path.join(home,'escape','external')},home,expand)).memoryRoot)
   await fs.writeFile(path.join(home,'plain-file'),'file')
   assert((await validateSettingsPaths({workbenchRoot:path.join(home,'plain-file','child')},home,expand)).workbenchRoot)
@@ -184,5 +199,6 @@ try {
 
 } finally {
   if(previousHome===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=previousHome
+  await fs.rm(path.join(fixtureTempRoot, 'dsh-settings-safe-home-alias-' + path.basename(home)), {recursive:true,force:true})
   await fs.rm(home,{recursive:true,force:true})
 }

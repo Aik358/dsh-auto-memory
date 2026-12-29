@@ -21,11 +21,11 @@
         p.comp.map(function (c) { return h('div', { className: 'i5-alt-mix-row', key:c.kind, 'data-kind': c.kind }, h('span', null,c.label), h('i', null,h('b',{style:{width:p.compTotal ? c.count/p.compTotal*100+'%' : '0'}})), h('strong',null,p.files?c.count:'—'), h('small',null,p.compTotal?(c.count/p.compTotal*100).toFixed(1)+'%':'—')) }))
       var schedule = h('section', { className: 'i5-alt-schedule' }, h('h2', null, L('今日日程', "Today's schedule")), h('time', null,p.today),
         h('button', { className: 'i5-alt-calendar-link', onClick:function(){p.onNav('calendar')} }, p.calText),
-        h('dl', { className: 'i5-alt-session' }, h('dt',null,L('工作区','Workspace')),h('dd',null,currentWs()?pathName(currentWs()):'—'),h('dt',null,L('检索','Retrieval')),h('dd',null,p.semantic?(p.semantic.resolvedTier||'c1').toUpperCase():'—'),h('dt',null,L('自动沉淀','Auto memory')),h('dd',null,p.state&&p.state.autoStats&&typeof p.state.autoStats.count==='number'?p.state.autoStats.count:'—')))
+        h('dl', { className: 'i5-alt-session' }, h('dt',null,L('工作区','Workspace')),h('dd',null,iter5Services.scope().ws?pathName(iter5Services.scope().ws):'—'),h('dt',null,L('检索','Retrieval')),h('dd',null,p.semantic?(p.semantic.resolvedTier||'c1').toUpperCase():'—'),h('dt',null,L('自动沉淀','Auto memory')),h('dd',null,p.state&&p.state.autoStats&&typeof p.state.autoStats.count==='number'?p.state.autoStats.count:'—')))
       function record(r) { return h('button',{className:'i5-alt-record',key:r.path,onClick:function(){p.onNav('library',{path:r.path})}},h('time',null,r.date?r.date.slice(5):'—'),h('span',null,p.previews[r.path]||r.label),h('small',null,fmtSize(r.size))) }
       var records = h('section', { className: 'i5-alt-records' }, h('div', { className: 'i5-alt-records-head' }, h('h2', null, L('最近记录', 'Recent records')), h('small', null, L('按写入时间', 'By write time'))),
         p.result.loading ? h(Loading) : p.files === null ? h(Iter5Empty, { title: L('记忆暂不可用', 'Memory unavailable') }) : !p.files.length ? h(Iter5Empty, { title: L('还没有记录', 'No records yet') }) : h('div', { className: 'i5-editor-records' }, (p.recent || []).slice(0, 9).map(record)))
-      var error = p.result.error || p.values.some(function(r){return r.status==='rejected'}) ? h(Iter5Error,{error:p.result.error||L('部分数据暂不可用','Some data is unavailable'),retry:p.result.retry}) : null
+      var error = p.result.error || p.partial ? h(Iter5Error,{error:p.result.error||L('部分数据暂不可用','Some data is unavailable'),retry:p.result.retry}) : null
       return h('div',{className:'i5-alt-home i5-alt-'+p.variant,'aria-busy':p.result.loading},error,
         h('div',{className:'i5-alt-hero'},reading,h('div',{className:'i5-alt-story'},h('h2',null,L('项目记忆','Project memory')),h('div',{className:'i5-alt-story-count'},count===null?'—':count,h('small',null,L(' 条记忆 · 4 通道',' memories · 4 channels'))),h('p',null,L('记忆文件会按当前工作区显示。','Memory files appear for the current workspace.')),loop)),
         ruler, h('div', { className: 'i5-editor-columns' }, trace, mix, schedule), records,
@@ -37,7 +37,7 @@
       var order = ['logs', 'reflections', 'notes', 'user']
       var groups = p.comp.slice().sort(function (a, b) { return order.indexOf(a.kind) - order.indexOf(b.kind) })
       var phase = !p.known ? L('会话未接入 · 仪表待机', 'No session · gauge idle') : p.hot ? L('已达接续阈值，可接续', 'Handoff threshold reached') : L('监测中 · 未达阈值', 'Monitoring · below threshold')
-      var error = p.result.error || p.values.some(function (r) { return r.status === 'rejected' })
+      var error = p.result.error || p.partial
       return h('div', { className: 'i5-water-tank', 'aria-busy': p.result.loading },
         h('div', { className: 'i5-water-light', 'aria-hidden': true },
           h('i', { className: 'i5-water-ray' }), h('i', { className: 'i5-water-ray second' }),
@@ -51,7 +51,7 @@
           h('div', { className: 'i5-water-context' }, h('strong', null, L('项目记忆', 'Project memory')), h('p', null, L('记忆文件会按当前工作区显示。', 'Memory files appear for the current workspace.')))),
         h('div', { className: 'i5-water-stations' },
           h('section', null, h('h2', null, L('当前会话', 'Current session')), h('dl', { className: 'i5-water-instruments' },
-            [[L('工作区', 'Workspace'), currentWs() ? pathName(currentWs()) : '—'], [L('检索', 'Retrieval'), p.semantic ? (p.semantic.resolvedTier || 'c1').toUpperCase() : '—'], [L('自动沉淀', 'Auto memory'), p.state && p.state.autoStats && typeof p.state.autoStats.count === 'number' ? p.state.autoStats.count : '—']].map(function (r) { return h('div', { key: r[0] }, h('dt', null, r[0]), h('dd', null, r[1])) }))),
+            [[L('工作区', 'Workspace'), iter5Services.scope().ws ? pathName(iter5Services.scope().ws) : '—'], [L('检索', 'Retrieval'), p.semantic ? (p.semantic.resolvedTier || 'c1').toUpperCase() : '—'], [L('自动沉淀', 'Auto memory'), p.state && p.state.autoStats && typeof p.state.autoStats.count === 'number' ? p.state.autoStats.count : '—']].map(function (r) { return h('div', { key: r[0] }, h('dt', null, r[0]), h('dd', null, r[1])) }))),
           h('section', { className: 'i5-water-calendar' }, h('h2', null, L('今日日程', "Today's schedule")), h('time', null, p.today), h('button', { onClick: function () { p.onNav('calendar') } }, p.calText))),
         h('div', { className: 'i5-water-cut' },
           h('span', null, L('接续阈值', 'Threshold'), ' ', p.band ? p.band.lo + '–' + p.band.hi + '%' : '—'),

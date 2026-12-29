@@ -1,16 +1,14 @@
     var ITER5_STYLE_KEY = 'dsh-auto-memory.presentation.v1'
-    // ★2026-09-30（用户裁定）：下拉框同管**四款**——旧款（3.2.5 的「新款」，默认）
-    //   + 仪器 / 编辑 / 活水三套变体。旧款不属于本块的样式系统，
-    //   故它改变的是**挂载点分派**（damSkinStyleSet）而非样式变量；
-    //   三套变体则走本块的 ITER5_STYLE_KEY（两者互斥，切换时互相写对方）。
+    // New appearance writes never affect frontend selection or rollback settings.
     var ITER5_STYLE_IDS = ['instrument', 'editorial', 'water']
-    var ITER5_ALL_SKINS = ['legacy', 'instrument', 'editorial', 'water']
     var iter5StyleListeners = new Set()
     var iter5StyleValue
-    function iter5NormalizeStyle(value) { return ITER5_ALL_SKINS.indexOf(value) >= 0 ? value : 'legacy' }
+    function iter5NormalizeStyle(value) { return ITER5_STYLE_IDS.indexOf(value) >= 0 ? value : ITER5_STYLE_IDS[0] }
     function iter5ReadStyle() {
       if (iter5StyleValue === undefined) {
-        try { var rawStyle = localStorage.getItem(ITER5_STYLE_KEY); iter5StyleValue = rawStyle ? iter5NormalizeStyle(rawStyle) : 'legacy' } catch (e) { iter5StyleValue = 'legacy' }
+        var raw
+        try { raw = localStorage.getItem(ITER5_STYLE_KEY) || localStorage.getItem('dam-skin-style') } catch (_) {}
+        iter5StyleValue = iter5NormalizeStyle(raw)
       }
       return iter5StyleValue
     }
@@ -18,21 +16,19 @@
       var next = iter5NormalizeStyle(value)
       iter5StyleValue = next
       if (persist !== false) {
-        try { localStorage.setItem(ITER5_STYLE_KEY, next) } catch (e) {}
-        // 两个开关互斥保持同步：选 legacy 则挂载点走旧块，否则走本块。
-        try { if (typeof damSkinStyleSet === 'function') damSkinStyleSet(next) } catch (e2) {}
+        try { localStorage.setItem(ITER5_STYLE_KEY, next) } catch (_) {}
       }
       iter5StyleListeners.forEach(function (listener) { listener(next) })
-      // ★2026-10-03（G1-4/#196）：家族切换权威状态在 localStorage，但已挂载组件树无人通知 ——
-      //   旧实现要等无关 tick 或重载才切换（SkinPicker 高亮停留旧值）。此处广播无害事件，
-      //   由挂载根订阅后自身 bump nonce；try 包住，事件 API 缺失时静默降级，不影响持久化语义。
-      try { window.dispatchEvent(new Event('dam-skin-changed')) } catch (eSkin) {}
     }
     function useIter5Style() {
       var pair = useState(iter5ReadStyle)
       useEffect(function () {
         iter5StyleListeners.add(pair[1]); pair[1](iter5ReadStyle())
-        function sync(e) { if (e.key === ITER5_STYLE_KEY || e.key === null) { if (e.key === null) { iter5StyleValue = undefined; iter5SetStyle(iter5ReadStyle(), false) } else iter5SetStyle(e.newValue, false) } }
+        function sync(e) {
+          if (e.key !== ITER5_STYLE_KEY && e.key !== null) return
+          iter5StyleValue = undefined
+          pair[1](iter5ReadStyle())
+        }
         window.addEventListener('storage', sync)
         return function () { iter5StyleListeners.delete(pair[1]); window.removeEventListener('storage', sync) }
       }, [])
@@ -43,9 +39,11 @@
     }
     function Iter5StylePicker() {
       var value = useIter5Style(), labels = iter5StyleLabels()
-      return h('select', { className: 'i5-style-picker', 'aria-label': labels[0], title: labels[0], value: value, onChange: function (e) { iter5SetStyle(e.target.value) } }, ITER5_ALL_SKINS.map(function (id, i) { return h('option', { key: id, value: id }, labels[i + 1]) }))
+      return h('div', {className:'am-options',role:'group','aria-label':labels[0]},
+        ITER5_STYLE_IDS.map(function (id,i) {
+          return h('button',{type:'button',key:id,'aria-pressed':value===id,onClick:function(){iter5SetStyle(id)}},labels[i+2])
+        }))
     }
-
     var ITER5_MODE_KEY = 'dsh-auto-memory.appearance.v1'
     // ★H36（2026-10-01）：3.2.5 冻结页与本块原本各读各的主题键 ⇒ 同一「深/浅」两处不一致
     //   （用户实报「明暗不同、亮暗没有正常转化」）。此键是冻结页的存储键，本块**双向镜像**它：

@@ -40,51 +40,132 @@
       ;(graph && graph.links || []).forEach(function (link) { var from = find(link.from), to = find(link.to); if (from && to && from !== to) edges.push({ from: from, to: to, shared: true, label: link.label || '' }) })
       return { nodes: nodes, edges: edges, width: width, height: Math.max(248, top - 48) }
     }
+    // One hop per click. Only include relationships supplied by the workspace index.
+    function iter5Neighborhood(model, focus, growth, width) {
+      var links = [], peers = new Map()
+      model.edges.forEach(function (edge) {
+        var other = edge.from === focus ? edge.to : edge.to === focus ? edge.from : null
+        if (focus.kind === 'topic' && edge.shared && edge.label &&
+            String(edge.label).trim() === focus.label) {
+          if (edge.from.workspace === focus.workspace) other = edge.to
+          if (edge.to.workspace === focus.workspace) other = edge.from
+        }
+        if (!other) return
+        if (peers.has(other)) {
+          if (edge.label) peers.get(other).labels.push(String(edge.label))
+          return
+        }
+        var item = { node:other, shared:edge.shared, labels:edge.label?[String(edge.label)]:[] }
+        links.push(item); peers.set(other,item)
+      })
+      var w = Math.max(560,width), card = Math.min(182,Math.floor(w/3)-20)
+      var rows = Math.max(1,growth?links.length:Math.ceil(links.length/2))
+      var height = Math.max(304,rows*74+12)
+      focus.x = growth && links.length ? w*.21 : w/2
+      focus.y = height/2
+      links.forEach(function (edge,i) {
+        var right = growth || i%2===0
+        var total = growth?rows:right?rows:Math.floor(links.length/2)
+        var index = growth?i:Math.floor(i/2)
+        var mid = (index+.5)/total
+        edge.node.x = growth ? w*(.76+.05*Math.sin(mid*Math.PI)) : right?w*.82:w*.18
+        edge.node.y = total===1 ? height*.44 : 38+index*(height-76)/(total-1)
+        edge.node.subtitle = edge.labels.join(' · ')
+      })
+      return {nodes:[focus].concat(Array.from(peers.keys())),edges:links,width:w,height:height,card:card}
+    }
     function Iter5WorkspaceGraph(props) {
-      var root = useRef(null), width = useState(1000), drag = useRef(null), overview = useState(!!props.allWorkspaces), selected = useState(null)
-      var current = props.current || (props.workspaces || []).find(function (ws) { return selected[0] && ws.path === selected[0].path }) || (props.workspaces || [])[0]
-      function choose(ws, reveal) { selected[1](ws); if (props.onSelect) props.onSelect(ws, !!reveal) }
-      var shown = overview[0] ? props.workspaces || [] : current ? [current] : []
-      var layout = iter5WorkspaceLayout(shown, props.graph, Math.max(248, width[0] - 32))
-      var fit = Math.min(1, (width[0] - 32) / layout.width), factor = Math.max(.01, fit) * Math.max(.25, Number(props.scale) || 1)
+      var root = useRef(null), width = useState(1000), drag = useRef(null)
+      var all = props.workspaces || [], first = props.current || all[0]
+      var origin = all.find(function (w) { return w.path === iter5Services.scope().ws }) || all[0]
+      var scope = useState(!!props.allWorkspaces), trail = useState([]), growing = useState(false)
+      var state = trail[0][trail[0].length-1]
+      var current = state && all.find(function (ws) { return ws.path === state.path }) || first
+      var shown = scope[0] ? all : current ? [current] : []
+      var model = iter5WorkspaceLayout(shown,props.graph,width[0])
+      var center = model.nodes.find(function (n) {
+        return n.workspace === current && (state && state.topic ? n.kind==='topic' && n.label===state.topic : n.kind==='workspace')
+      }) || model.nodes.find(function (n) { return n.workspace===current })
+      var layout = center && iter5Neighborhood(model,center,growing[0],width[0]-32)
+      var fit = layout ? Math.min(1, Math.max(.65,(width[0]-32)/layout.width)) : 1
+      var factor = fit * Math.max(.25,Number(props.scale)||1)
+      function select(node) {
+        if (node === center) return
+        var steps = trail[0].length ? trail[0] : [{path:current.path}]
+        trail[1](steps.slice(-31).concat({path:node.workspace.path,topic:node.kind==='topic'?node.label:null}))
+        if (node.kind === 'workspace' && props.onSelect) props.onSelect(node.workspace,true)
+      }
+      function reset(ws) {
+        trail[1]([])
+        if (ws && props.onSelect) props.onSelect(ws,false)
+      }
+      function back() {
+        var steps = trail[0].slice(0,-1), last = steps[steps.length-1]
+        var ws = last && all.find(function (w) { return w.path === last.path })
+        trail[1](steps)
+        if (ws && current !== ws && props.onSelect) props.onSelect(ws,false)
+      }
       useEffect(function () {
         var el = root.current
         if (!el) return
-        function measure() { width[1](Math.max(1, el.clientWidth)) }
+        function measure() { width[1](Math.max(1,el.clientWidth)) }
         measure()
         var observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
         if (observer) observer.observe(el)
         return function () { if (observer) observer.disconnect() }
       }, [])
-      useEffect(function () { if (root.current) { root.current.scrollLeft = 0; root.current.scrollTop = 0 } }, [props.fitKey, overview[0], overview[0] ? '' : current && current.path])
+      useEffect(function () {
+        var el = root.current
+        if (!el || !layout) return
+        el.scrollLeft = Math.max(0,center.x*factor-el.clientWidth/2+16)
+        el.scrollTop = Math.max(0,center.y*factor-el.clientHeight/2+16)
+      }, [props.fitKey,scope[0],state,growing[0],width[0],factor])
       function release(e) { if (!drag.current || e.pointerId !== drag.current.id) return; drag.current = null; if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }
-      var colors = ['var(--i5-pink, var(--dam-accent-purple))', 'var(--i5-cyan, var(--dam-accent-ai2))', 'var(--i5-green, var(--dam-lane-state))', 'var(--i5-purple, var(--dam-accent-purple))', 'var(--i5-orange, var(--dam-lane-progress))', 'var(--i5-blue, var(--dam-accent))']
-      return h('div', { className: 'i5-native-map-root', 'data-dam-network': '' },
-        h('div', { 'data-dam-network-head': '' },
-          h('label', { className: 'i5-native-map-scope' }, L('查看范围 ', 'View '), h('select', { 'aria-label': L('关系图范围', 'Graph scope'), value: overview[0] ? '__all' : current && current.path || '', onChange: function (e) { overview[1](e.target.value === '__all'); var target = (props.workspaces || []).find(function (ws) { return ws.path === e.target.value }); if (target) choose(target) } }, (props.workspaces || []).map(function (ws) { return h('option', { key: ws.path, value: ws.path }, ws.name || pathName(ws.path)) }), h('option', { value: '__all' }, L('全部工作区', 'All workspaces')))),
-          h('div', { 'data-dam-network-counts': '' }, h('span', null, shown.length + L(' 个工作区', ' workspaces')), h('span', null, layout.nodes.length - shown.length + L(' 个主题', ' topics')))),
+      if (!layout) return null
+      function button(text,handler,attrs) {return h('button',Object.assign({type:'button',onClick:handler},attrs),text)}
+      return h('div', { className:'i5-native-map-root am-explore', 'data-dam-network':'','data-layout':growing[0]?'growth':'network' },
+        h('div',{className:'am-graph-tools'},
+          h('label',{className:'i5-native-map-scope'},h('select',{'aria-label':L('关系图范围','Graph scope'),value:scope[0]?'__all':current.path,onChange:function(e){
+            var value=e.target.value
+            scope[1](value==='__all')
+            reset(all.find(function (ws) {return ws.path===value}) || current)
+          }},all.map(function (ws){return h('option',{key:ws.path,value:ws.path},ws.name||pathName(ws.path))}),h('option',{value:'__all'},L('全部工作区','All workspaces')))),
+          h('div',{role:'group','aria-label':L('关系图布局','Layout')},
+            button(L('神经网络','Network'),function(){growing[1](false)},{'aria-pressed':!growing[0]}),
+            button(L('语义生长','Growth'),function(){growing[1](true)},{'aria-pressed':growing[0]})),
+          button(L('上一步','Back'),back,{disabled:trail[0].length<2}),
+          button(L('回到项目','Project'),function(){reset(origin)})),
+        h('div',{className:'am-graph-caption','aria-live':'polite'},
+          h('strong',null,center.label),h('small',null,layout.edges.length+L(' 条关系',' connections')),
+          h('span',null,center.detail || L('选择节点切换中心','Select a node to refocus'))),
+
         h('div', { className: 'i5-native-map', 'data-dam-graph': '', ref: root, 'data-fit-scale': fit,
         onPointerDown: function (e) { if (e.button !== 0 || e.target.closest('[data-native-map-node]')) return; drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop }; e.currentTarget.setPointerCapture(e.pointerId) },
         onPointerMove: function (e) { var start = drag.current; if (!start || start.id !== e.pointerId) return; e.currentTarget.scrollLeft = start.left + start.x - e.clientX; e.currentTarget.scrollTop = start.top + start.y - e.clientY },
         onPointerUp: release, onPointerCancel: release, onLostPointerCapture: function () { drag.current = null } },
-        h('svg', { viewBox: '0 0 ' + layout.width + ' ' + layout.height, width: layout.width * factor, height: layout.height * factor, role: 'group', 'aria-label': L('工作区与记忆主题关系图', 'Workspace and memory topic graph') },
-          layout.edges.map(function (edge, i) {
-            var x1 = edge.from.x, y1 = edge.from.y + edge.from.height / 2, x2 = edge.to.x, y2 = edge.to.y - edge.to.height / 2
-            var bend = Math.min(96, Math.max(24, (y2 - y1) / 2)), color = edge.shared ? 'var(--i5-secondary, var(--dsw-alias-label-secondary))' : colors[edge.hue]
-            // Shared links use the left gutter so they do not cut through topic cards.
-            var d = edge.shared ? 'M ' + (x1 - edge.from.width / 2) + ' ' + edge.from.y + ' C 0 ' + edge.from.y + ', 0 ' + edge.to.y + ', ' + (x2 - edge.to.width / 2) + ' ' + edge.to.y : 'M ' + x1 + ' ' + y1 + ' C ' + x1 + ' ' + (y1 + bend) + ', ' + x2 + ' ' + (y2 - bend) + ', ' + x2 + ' ' + y2
-            return h('g', { key: 'e' + i, 'data-dam-network-link': edge.shared ? 'shared' : 'topic' }, h('title', null, edge.label || ''), h('path', { d: d, stroke: color, strokeOpacity: .55, strokeWidth: 1.5, fill: 'none', strokeDasharray: edge.shared ? '5 5' : undefined }), edge.shared ? h('text', { x: 12, y: (edge.from.y + edge.to.y) / 2, fill: 'var(--i5-secondary, var(--dsw-alias-label-secondary))', fontSize: 11 }, String(edge.label || '').slice(0, 18)) : h('circle', { cx: x2, cy: y2, r: 3, fill: color }))
+        h('svg', { viewBox: '0 0 ' + layout.width + ' ' + layout.height, style:{width:layout.width*factor,height:layout.height*factor}, role: 'group', 'aria-label': L('工作区与记忆主题关系图', 'Workspace and memory topic graph') },
+          layout.edges.map(function (edge,i) {
+            var dest=edge.node, dir=dest.x>center.x?1:-1
+            var x=center.x+dir*layout.card/2, y=center.y, end=dest.x-dir*layout.card/2
+            var branch=(end-x)*(growing[0] ? .35 : .56)
+            var d='M '+x+' '+y+' C '+(x+branch)+' '+y+', '+(end-branch*.65)+' '+dest.y+', '+end+' '+dest.y
+            return h('g',{key:dest.id,'data-dam-network-link':edge.shared?'shared':'topic'},
+              h('title',null,edge.labels.join(' · ') || dest.label),
+              h('path',{d:d,fill:'none',stroke:'var(--am-graph-edge, var(--i5-blue))',strokeOpacity:.66,
+                strokeWidth:'var(--am-edge-width, 1.7)',strokeDasharray:edge.shared?'5 5':undefined}),
+              h('circle',{cx:end,cy:dest.y,r:3.5,fill:'var(--am-graph-node, var(--i5-blue))'}))
           }),
           layout.nodes.map(function (node) {
-            var active = node.kind === 'workspace', picked = active && current && node.workspace.path === current.path
-            function select() { choose(node.workspace, true) }
-            return h('g', { key: node.id, 'data-native-map-node': node.kind, 'data-dam-graph-node': active ? '' : undefined, 'data-dam-network-selected': picked ? 'true' : undefined, role: active ? 'button' : 'img', tabIndex: active ? 0 : undefined, 'aria-label': node.label + (node.detail ? ': ' + node.detail : ''), 'aria-pressed': active ? !!picked : undefined, onClick: active ? select : undefined, onKeyDown: active ? function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select() } } : undefined },
-              h('title', null, node.label + (node.detail ? '\n' + node.detail : '') + (active ? '\n' + node.workspace.path : '')),
-              h('foreignObject', { x: node.x - node.width / 2, y: node.y - node.height / 2, width: node.width, height: node.height },
-                h('div', { xmlns: 'http://www.w3.org/1999/xhtml', 'data-dam-network-card': '' },
-                  h('div', { 'data-dam-network-title': '' }, h('i', { style: { background: active ? 'var(--i5-blue, var(--dam-accent))' : colors[node.hue] } }), h('span', null, node.label)),
-                  active ? h('strong', null, typeof node.workspace.logCount === 'number' ? node.workspace.logCount + L(' 份日志', ' logs') : L('工作区', 'Workspace')) : h('p', null, node.detail),
-                  h('div', { 'data-dam-network-meta': '' }, h('span', null, active ? node.topicCount + L(' 个记忆主题', ' memory topics') : L('记忆主题', 'Memory topic')), picked ? h('span', { 'data-dam-network-badge': '' }, L('已选', 'Selected')) : null))))
-          }))),
-        h('div', { className: 'i5-native-map-topics' }, layout.nodes.filter(function (node) { return node.kind === 'topic' }).map(function (node) { return h('span', { key: node.id, title: node.detail }, node.label) })))
+            var picked=node===center
+            var sub=node.subtitle || (node.kind==='topic'? L('记忆主题','Topic') : node.topicCount+L(' 个主题',' topics'))
+            var text=node.label+' · '+(node.detail||sub)
+            return h('g',{key:node.id,'data-native-map-node':node.kind,'data-dam-graph-node':'',role:'button',
+              tabIndex:0,'aria-label':text,'aria-pressed':picked,onClick:function(){select(node)},
+              onKeyDown:function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();select(node)}}},
+              h('title',null,text),
+              h('foreignObject',{x:node.x-layout.card/2,y:node.y-32,width:layout.card,height:64},
+                h('div',{xmlns:'http://www.w3.org/1999/xhtml',className:'am-graph-point'},
+                  h(Iter5Icon,{name:node.kind==='workspace'?'folder':'note'}),
+                  h('strong',null,node.label),h('small',null,sub))))
+          }))))
     }
