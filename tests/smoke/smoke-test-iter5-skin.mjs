@@ -723,8 +723,19 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
 //   ① refresh 15–900/240 → 15–14400/600；② subagent 30–900/240 → 30–7200/600；
 //   ③ probe 10–300/60 → 10–3600/120；④ 三处 zh/en 提示文案同步改写（含慢模型建议与「可适当调大」措辞）。
 //   全部落在**生成源** `skins/legacy/iter5-325.js.frozen` 与手写区文案，生成区由 build-iter5-skin 重生成；
+// ★★R197 重钉（2026-12-23 · PR #615 移植 · 工作台空摘要不再反复拉起子代理）：
+//   classicLF 1,589,969 → **1,591,168**（Δ **+1,199**），sha256 49ca8ca1… → **dc12bc9c…**。
+//   归因（可复算，值取本套件自身那条 9-replace 管道 actual，非手算）：
+//   ① build-iter5-skin --check --strict = SYNC-OK ⇒ 生成区与源一致，手写区未被触碰；
+//   ② 把 lib/client.js 换回 ddf441ff 后同管道复算 = 1,589,969 / 49ca8ca1… ⇒ 本批净增 1,199 字符，
+//      与 PR 的 52 插入 / 25 删除一致 ⇒ 有意演进，非意外污染。
+//   判据意图不变（经典区不得无痕漂移）。
 //   `--check` = SYNC-OK 证明生成区与源一致 ⇒ 有意演进，非意外污染。判据意图不变（经典区不得无痕漂移）。
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "49ca8ca19b497515e0d68e636c5dd6cf5744a8247d87c22372780ac9eaabd896",   'Reviewed native-reference entry (LF-normalized) baseline')
+// 2026-12-25 可移植路径设置卡（Python 引擎与模型路径：自动检测/手动绝对路径）落经典手写区 SettingsPage，
+// frozen 与 v4 生成区同步，build-iter5-skin --check = SYNC-OK；按本套件自身 9-replace 管道 actual 重钉。
+// 2026-12-25 评审修复重钉：路径卡色值改 CSS 变量（r15 零裸色值）+ mergePyPathResultIntoForm 保留未保存草稿，--check --strict = SYNC-OK；值取本套件管道 actual。
+// F: reviewed SidebarButton and MemoryPanel dispatch. Classic and legacy keep the tabbed panel.
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "058c260009e4503d60c4449f7d55f1e78f41409cf668931796fdb61678bd39e5",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。
@@ -794,7 +805,7 @@ const localStorage = { getItem: (k) => (k === 'dsh-auto-memory.presentation.v1' 
 const document = { documentElement: { getAttribute: () => '', style: { setProperty() {} }, classList: { contains: () => false } }, querySelector: () => null, getElementById: () => null }
 const window = { localStorage, addEventListener() {}, removeEventListener() {}, confirm() { confirmCount++; return accept }, __ModuleLoader__: { load(def) { exposed = def.factory(name => { if (name === 'react') return React; throw Error('Test module unavailable: ' + name) }) } } }
 const context = vm.createContext({ window, document, localStorage, console: { log() {}, warn() {}, info() {}, error() {} }, navigator: { language: 'zh-CN' }, URL, URLSearchParams, requestAnimationFrame: fn=>fn(), setTimeout, clearTimeout, setInterval: () => 1, clearInterval() {}, fetch: () => { throw Error('Unexpected raw fetch') } })
-vm.runInContext(source.replace('    return module.exports', `    exports._i5test = { Iter5Notice: Iter5Notice, Iter5Summary: Iter5Summary, Iter5AutoContinue: Iter5AutoContinue, Iter5Storage: Iter5Storage, Iter5Migration: Iter5Migration, Iter5DeleteConfirmation: Iter5DeleteConfirmation, iter5WorkspaceLayout: iter5WorkspaceLayout, iter5MapLabel: iter5MapLabel, Iter5WorkspaceGraph: Iter5WorkspaceGraph, iter5SkillContent: iter5SkillContent, Iter5SkillBrowser: Iter5SkillBrowser, iter5SearchEntries: iter5SearchEntries, Iter5Note: Iter5Note, Iter5Search: Iter5Search, useIter5Data: useIter5Data, Iter5Home: Iter5Home, Iter5Settings: Iter5Settings, Iter5Tabs: Iter5Tabs, iter5MemoryRows: iter5MemoryRows, iter5MemorySnapshot: iter5MemorySnapshot, iter5LedgerTitle: iter5LedgerTitle, DialogHost: DialogHost, setDialog: function (d) { dialogState = d }, t: t,
+vm.runInContext(source.replace('    return module.exports', `    exports._i5test = { iter5Routes, createIter5Routes, Iter5Page, iter5Reads, createIter5Reads, iter5HostReads, Iter5Notice: Iter5Notice, Iter5Summary: Iter5Summary, Iter5AutoContinue: Iter5AutoContinue, Iter5Storage: Iter5Storage, Iter5Migration: Iter5Migration, Iter5DeleteConfirmation: Iter5DeleteConfirmation, iter5WorkspaceLayout: iter5WorkspaceLayout, iter5MapLabel: iter5MapLabel, Iter5WorkspaceGraph: Iter5WorkspaceGraph, iter5SkillActions, iter5CanImport, Iter5SkillBrowser: Iter5SkillBrowser, iter5SearchEntries: iter5SearchEntries, Iter5Note: Iter5Note, Iter5Search: Iter5Search, useIter5Data: useIter5Data, Iter5Home: Iter5Home, Iter5Settings: Iter5Settings, Iter5Tabs: Iter5Tabs, iter5MemoryRows: iter5MemoryRows, iter5LedgerTitle: iter5LedgerTitle, DialogHost: DialogHost, setDialog: function (d) { dialogState = d }, t: t,
       transport: function (get, post) { apiGet = get; apiPost = post }, identity: function (value) { iter5Identity = function () { return value } },
       // ★批次 Y：草稿身份改由 memoryDraftIdentity()（会话|工作区）派生 ⇒ 守卫用 identity(value) 同步
       //   注入 host sessions 快照（value 形如 'sid|ws'），与 iter5Identity 同源同值，跨会话隔离判据不变。
@@ -805,6 +816,43 @@ vm.runInContext(source.replace('    return module.exports', `    exports._i5test
       } }
     return module.exports`), context, { filename: fileURLToPath(new URL('../../lib/client.js', import.meta.url)) })
 const test = exposed._i5test
+{
+  const routes = test.iter5Routes
+  const expected = {
+    overview:'home', logs:'library', notes:'library', reflections:'library', search:'library',
+    plan:'handoff', connect:'handoff', calendar:'calendar', hub:'skills', refine:'recall',
+    workspaces:'mindmap', storage:'storage', settings:'settings', team:'team', stats:'stats'
+  }
+  for (const [tab, page] of Object.entries(expected)) assert.equal(routes.fromTab(tab), page)
+  assert.equal(routes.fromTab('unknown'), 'home')
+  assert.equal(routes.byId.settings.local, true)
+  const entries = routes.entries
+  for (const id of new Set(Object.values(expected))) assert.ok(entries.some(p => p.id === id))
+  const extra = {id:'future',tab:'future-view',component:()=>null,group:'more'}
+  const expanded = test.createIter5Routes([extra, ...entries])
+  assert.equal(expanded.fromTab('future-view'), 'future')
+  assert.equal(expanded.groups.find(g => g.includes(extra)).some(p => p.id==='skills'), true)
+  assert.equal(expanded.groups.find(g => g.includes(extra)).some(p => p.id==='calendar'), false)
+  assert.throws(() => test.createIter5Routes([...entries, extra, extra]), /Invalid memory page/)
+  assert.throws(() => test.createIter5Routes([...entries, {...extra, aliases:['notes']}]), /Duplicate memory tab/)
+  const tree = test.Iter5Page({nonce:0})
+  const buttons = nodes(tree, n => n.props?.['data-i5-nav'])
+  for (const entry of entries) {
+    const matches = buttons.filter(n => n.props['data-i5-nav'] === entry.id)
+    assert.equal(matches.length, entry.unlisted ? 0 : 1, entry.id + ' must follow sidebar visibility')
+  }
+  assert.equal(nodes(tree,n=>n.props?.className==='i5-rail').length,0)
+  nodes(tree,n=>n.props?.['data-am-open']==='directory')[0].props.onClick()
+  cursor = 0
+  const directory = test.Iter5Page({nonce:0})
+  const destinations = nodes(directory,n=>n.props?.['data-destination'])
+  assert.deepEqual(destinations.map(n=>n.props['data-destination']).sort(),Array.from(entries,p=>p.id).sort())
+  destinations.find(n=>n.props['data-destination']==='settings').props.onClick()
+  cursor = 0
+  assert.equal(test.Iter5Page({nonce:0}).props['data-page'], 'settings')
+  states=[]; effects=[]; cursor=0
+  console.log('PASS route registration preserves host aliases, grouping and local settings')
+}
 // Execute the host theme reader against both current DSH and older host markers.
 const themeReader = vm.runInContext('(' + source.slice(source.indexOf('    function readHostDeep()'), source.indexOf('    function useDeepTheme()')) + ')', context)
 assert.equal(themeReader(), false)
@@ -933,10 +981,137 @@ console.log('PASS memory-file rows preserve source scope and file route paths')
 const boundRows=test.iter5MemoryRows({projectDir:'C:/isolated/project-a',logs:[{name:'2026-09-28.md',date:'2026-09-28',size:20}],reflections:[]},{})
 assert.equal(boundRows[0].path,'C:/isolated/project-a/2026-09-28.md','File reads bind to the returned absolute project root')
 assert.equal(test.iter5LedgerTitle('handoff-20260928-090000.md'),'2026-09-28 09:00')
+{
+  // Inject a replacement read source, without the HTTP client or UI.
+  let identity = 'a'
+  const calls = []
+  const rows = Array.from({ length: 10 }, (_, i) => ({ path: i + '.md', date: '2026-12-0' + i }))
+  const source = {
+    scope: () => ({ identity }),
+    current: scope => scope.identity === identity,
+    state: async () => ({autoStats: {count: 0}}),
+    catalog: async () => ({rows}),
+    file: async (scope, path) => {
+      calls.push(path)
+      if (path === '8.md') throw Error('read failed')
+      if (path === '7.md') return null
+      return {content: '# heading\n- ' + 'x'.repeat(150)}
+    },
+    handoff: async () => ({waterLevel: {ratio: 0}}),
+    calendar: async () => { throw Error('calendar unavailable') },
+    semantic: async () => ({resolvedTier: 'c3'})
+  }
+  const reads = test.createIter5Reads(source)
+  const scoped = test.createIter5Reads({...source, current: () => false,
+    skills: async () => [], storage: async () => ({}), recall: async () => [], review: async () => []})
+  for (const key of ['handoff','skills','storage','recall','review']) {
+    await assert.rejects(scoped[key](), /工作区数据正在切换/)
+  }
+  await assert.rejects(reads.skills(), /此功能暂不可用/)
+  const rail = await reads.rail()
+  assert.equal(rail.autoStats.count, 0)
+  assert.equal(rail.semantic.resolvedTier, 'c3')
+  assert.equal(rail.partial, false)
+  const catalog = await reads.library()
+  assert.equal(calls.length, 0)
+  const panel = await reads.quickPanel()
+  assert.deepEqual(calls, ['9.md','8.md','7.md'])
+  assert.deepEqual(Object.keys(panel.previews), ['9.md'])
+  assert.equal(panel.previews['9.md'], '- ' + 'x'.repeat(138))
+  const diagnostics = await reads.overview('diagnostics')
+  assert.equal(diagnostics.memory.rows.length, 10)
+  assert.equal(calls.length, 3, 'Diagnostics must not fetch any preview bodies')
+  const summary = await reads.overview('summary')
+  assert.equal(summary.memory.rows.length, 10)
+  assert.equal(calls.length, 3, 'Summary mode must keep preview bodies lazy')
+  const home = await reads.overview()
+  assert.equal(calls.length, 8)
+  assert.equal(home.memory.previews['9.md'], 'x'.repeat(120))
+  assert.equal(home.partial, true)
+  assert.equal(home.calendar, null)
+  assert.equal(home.semantic.resolvedTier, 'c3')
+  assert.equal(home.handoff.waterLevel.ratio, 0)
+  assert.equal(rows[0].path, '0.md')
+  assert.equal(await reads.file(catalog, 'unknown'), null)
+  assert.equal(calls.length, 8)
+  await assert.rejects(reads.file(catalog, '8.md'), /read failed/)
+  assert.throws(() => test.createIter5Reads(source, {overview:{limit:-1}}), /Invalid preview budget/)
+  const noPreview = test.createIter5Reads(source, {overview:{limit:0}})
+  assert.equal((await noPreview.overview()).memory.rows.length, rows.length)
+  assert.equal(calls.length, 9)
+  const small = test.createIter5Reads(source, {quickPanel:{limit:1,length:4,stripBullets:true}})
+  assert.equal((await small.quickPanel()).previews['9.md'], 'xxxx')
+  assert.equal(calls.pop(), '9.md')
+  const pending = reads.file(catalog, '1.md')
+  identity = 'b'
+  await assert.rejects(pending, /工作区数据正在切换/)
+  await assert.rejects(reads.file(catalog, '1.md'), /工作区数据正在切换/)
+  assert.equal(calls.length, 10)
+  source.file = async () => { identity = 'c'; return {content:'stale'} }
+  await assert.rejects(reads.quickPanel(), /工作区数据正在切换/)
+  source.catalog = async () => { throw Error('unavailable') }
+  assert.equal((await reads.overview()).memory, null)
+  console.log('PASS replaceable read source, preview budgets, partial failures and stale reads')
+}
+{
+  test.session('scope-1|C:/project')
+  const trace = []
+  test.transport(async (url, params) => {
+    trace.push([url, params])
+    if (url.endsWith('/state')) return {notesPath:'C:/project/notes.md',autoStats:{count:0}}
+    if (url.endsWith('/list')) return {projectDir:'C:/project',notesSize:42}
+    return {content:'body'}
+  }, () => assert.fail('reads must not write'))
+  const catalog = await test.iter5Reads.library()
+  assert.equal(catalog.notesPath, 'C:/project/notes.md')
+  assert.equal(catalog.noteSessionId, 'scope-1')
+  assert.equal(trace[0][1].ws, 'C:/project')
+  assert.equal(catalog.autoStats.count, 0)
+  assert.equal((await test.iter5Reads.file(catalog, catalog.rows[0].path)).content, 'body')
+  assert.equal(trace.length, 3)
+  for (const [, params] of trace) {
+    assert.equal(params.sessionId, catalog.noteSessionId)
+    assert.equal(params.ws, trace[0][1].ws)
+  }
+  const hostReads = test.iter5HostReads()
+  await hostReads.sourceFile({sessionId:'scope-1',ws:'C:/project'}, 'C:/project/notes.md')
+  assert.equal(trace.at(-1)[1].sessionId, 'scope-1')
+  assert.equal(trace.at(-1)[1].ws, 'C:/project')
+  let calls = 0
+  test.transport(async () => {
+    calls++
+    test.session('scope-2|C:/other')
+    return {notesPath:'C:/project/notes.md'}
+  }, () => assert.fail('unexpected write'))
+  await assert.rejects(test.iter5Reads.library(), /工作区数据正在切换/)
+  assert.equal(calls, 1, 'Switching workspace during state must prevent the list request')
+  await assert.rejects(test.iter5Reads.file(catalog, catalog.rows[0].path), /工作区数据正在切换/)
+  assert.equal(calls, 1)
+  test.session('|')
+  console.log('PASS host binds note target and detail to the original session and workspace')
+}
 let reads=[]
 test.transport(async url=>{reads.push(url);return url.endsWith('/state')?{notesPath:'C:/isolated/project-a/MEMORY.md'}:{projectDir:'C:/isolated/project-b',logs:[],reflections:[]}},async()=>{})
-await assert.rejects(test.iter5MemorySnapshot(),/工作区数据正在切换/)
+await assert.rejects(test.iter5Reads.library(),/工作区数据正在切换/)
 assert(reads[0].endsWith('/state')&&reads[1].endsWith('/list'),'State is read before workspace-global list')
+{
+  test.session('bound|C:/A')
+  for (const [dir,bound] of [['C:/B',true],['C:/A',false]]) {
+    const trace=[]
+    test.transport(async url=>{
+      trace.push(url)
+      if(url.endsWith('/state'))return {ws:dir,notesPath:dir+'/notes.md'}
+      return {projectDir:dir,ws:dir,wsBound:bound,notesSize:1}
+    },()=>assert.fail('unexpected write'))
+    await assert.rejects(test.iter5Reads.library(), /工作区数据正在切换/)
+    assert.equal((await test.iter5Reads.overview()).memory,null)
+    assert.ok(!trace.some(url=>url.endsWith('/file')))
+  }
+  test.transport(async url=>url.endsWith('/state') ? {ws:'c:/a/',notesPath:'C:/A/notes.md'} :
+    {projectDir:'c:/a',ws:'C:/A',wsBound:true,notesSize:2},()=>assert.fail('unexpected write'))
+  assert.equal((await test.iter5Reads.library()).rows.length,1)
+  test.session('|')
+}
 console.log('PASS handoff naming and cross-workspace read mismatch rejection')
 states=[];effects=[];cursor=0
 window['dsh-auto-memory.wizStatus']={loaded:true,ready:false,download:{phase:'idle'},cfgLoaded:true,tourCfg:{...config}}
@@ -1068,16 +1243,36 @@ console.log('PASS search renders real source passages as selectable results')
 
 
 resetNative()
-const actionNode={key:'skill-1',props:{'data-dam-content':'',children:[{type:'button',props:{children:['Approve'],onClick(){}}}]}}
-const skillRows=[{props:{title:'Skill group',children:[actionNode]}}]
-assert.equal(test.iter5SkillContent(skillRows,'skill-1'),actionNode,'Original gated action node is reused without reimplementing its handlers')
-let skillTree=renderNative(test.Iter5SkillBrowser,{active:[],pipeline:[{procedureId:'skill-1',title:'Reviewed process',stage:'candidate',steps:['Actual step'],successCriteria:['Actual criterion']}],rows:skillRows})
-assert.equal(nodes(skillTree,n=>n.props?.className==='i5-native-skill-row').length,1)
+const skill={procedureId:'skill-1',title:'Reviewed process',stage:'validated',steps:['Actual step'],successCriteria:['Actual criterion'],requiresApproval:true,promotion:{decision:'ask'}}
+const skillProps={data:{procedures:{active:[],pipeline:[skill]}},change(...args){skillCall=args}}
+let skillCall,skillTree=renderNative(test.Iter5SkillBrowser,skillProps)
+assert.equal(nodes(skillTree,n=>n.props?.['data-skill']==='skill-1').length,1)
 assert.equal(nodes(skillTree,n=>n.type==='li')[0].props.children[0],'Actual step')
+nodes(skillTree,n=>n.props?.['data-skill-action']==='approve')[0].props.onClick()
+assert.equal(skillCall[0],skill)
+assert.equal(skillCall[2],'approve')
+assert.ok(!test.iter5SkillActions(skill,false).includes('activate'))
+assert.ok(!test.iter5SkillActions(skill,false).includes('force-promote'))
+assert.ok(test.iter5SkillActions({...skill,approved:true,promotion:{decision:'promote'}},false).includes('activate'))
+assert.ok(test.iter5SkillActions({...skill,promotion:{decision:'keep',overridable:true}},false).includes('force-promote'))
+assert.ok(!test.iter5SkillActions({...skill,approved:true,observationOnly:true},false).includes('activate'))
 nodes(skillTree,n=>n.type==='input')[0].props.onChange({target:{value:'absent'}})
-skillTree=renderNative(test.Iter5SkillBrowser,{active:[],pipeline:[{procedureId:'skill-1',title:'Reviewed process'}],rows:skillRows})
-assert.equal(nodes(skillTree,n=>n.props?.className==='i5-native-skill-row').length,0)
-console.log('PASS native skills preserve gated action content and title filtering')
+skillTree=renderNative(test.Iter5SkillBrowser,skillProps)
+assert.equal(nodes(skillTree,n=>n.props?.['data-skill']==='skill-1').length,0)
+console.log('PASS native skills preserve action gates and title filtering')
+const teamSource = readFileSync(new URL('../../skins/iter5/native-team.js', import.meta.url), 'utf8')
+assert.equal((teamSource.match(/h\(iter5Services\.view\('team'\), props\)/g) || []).length, 1, 'The host team view remains the single team data and action surface')
+assert.doesNotMatch(teamSource, /i5-native-team-table|i5-secondary-details/, 'Team page cannot duplicate the host attribution table or hide the full panel in another shell')
+console.log('PASS teamwork uses one direct host panel without a duplicate nested view')
+for (const name of ['alternate-home.js','home.js','native-search.js','native-storage.js','native-team.js','views.js']) {
+  const text = readFileSync(new URL('../../skins/iter5/' + name, import.meta.url), 'utf8')
+  assert.doesNotMatch(text, /\b(?:apiGet|apiPost|fetch)\s*\(|\bAPI\./, name + ' must use the scoped provider instead of a transport bypass')
+}
+console.log('PASS new iter5 surfaces keep transport access inside host-reads provider')
+assert.equal(test.iter5CanImport({ok:true}),false)
+assert.equal(test.iter5CanImport({ok:false,previewToken:'t'}),false)
+assert.equal(test.iter5CanImport({ok:true,previewToken:'t',blockedByAncestor:[{}]}),false)
+assert.equal(test.iter5CanImport({ok:true,previewToken:'t'}),true)
 
 
 for (const count of [1,2,5]) {
@@ -1094,9 +1289,11 @@ console.log('PASS native graph retains all topics and bounds every node inside i
 resetNative()
 const storageCalls=[],migrationCalls=[]
 context.fetch=async(url,opts)=>{if(opts?.body)storageCalls.push(JSON.parse(opts.body));return {ok:true,json:async()=>({ok:true,sources:[{file:'fixture/MEMORY.md',sourceRef:'notes:MEMORY.md',status:'ok'}],counts:{total:1,ok:1,stale:0,unrepairable:0}})}}
-test.transport(async()=>({}),async(url,body)=>{migrationCalls.push({url,body});return {ok:true,plan:{onConflict:body.onConflict,additions:[],overwrites:[],stats:{willWrite:0}}}})
+test.transport(async()=>({sources:[{file:"fixture/MEMORY.md",sourceRef:"notes:MEMORY.md",status:"ok"}]}),async(url,body)=>{migrationCalls.push({url,body});return {ok:true,plan:{onConflict:body.onConflict,additions:[],overwrites:[],stats:{willWrite:0}}}})
 let storageTree=renderNative(test.Iter5Storage,{nonce:0})
 await new Promise(resolve=>setTimeout(resolve,0))
+storageTree=renderNative(test.Iter5Storage,{nonce:0})
+button(storageTree,'导入预览').props.onClick()
 storageTree=renderNative(test.Iter5Storage,{nonce:0})
 const migrationProps=()=>nodes(storageTree,n=>n.type===test.Iter5Migration)[0].props
 migrationProps().setPack('fixture/backup.dam-pack')
@@ -1109,8 +1306,12 @@ assert.equal(migrationCalls.at(-1).body.onConflict,'overwrite','Changing policy 
 assert.equal(migrationProps().plan.onConflict,'overwrite')
 migrationProps().setPack('fixture/another.dam-pack');storageTree=renderNative(test.Iter5Storage,{nonce:0})
 assert.equal(migrationProps().plan,null,'A new pack cannot reuse the previous pack preview')
-const selects=nodes(storageTree,n=>n.type==='select')
-selects[0].props.onChange({target:{value:'fixture/MEMORY.md'}})
+button(storageTree,'索引检查').props.onClick()
+storageTree=renderNative(test.Iter5Storage,{nonce:0})
+await new Promise(resolve=>setTimeout(resolve,0))
+storageTree=renderNative(test.Iter5Storage,{nonce:0})
+button(storageTree,'notes:MEMORY.md').props.onClick()
+storageTree=renderNative(test.Iter5Storage,{nonce:0})
 nodes(storageTree,n=>n.type==='input'&&String(n.props.placeholder).startsWith('mem_'))[0].props.onChange({target:{value:'memory-fixture'}})
 storageTree=renderNative(test.Iter5Storage,{nonce:0});button(storageTree,'删除').props.onClick()
 storageTree=renderNative(test.Iter5Storage,{nonce:0})
@@ -1171,7 +1372,7 @@ console.log('PASS instrument topic deduplication and word-boundary labels')
 resetNative()
 const topicTree=renderNative(test.Iter5WorkspaceGraph,{workspaces:[{path:'/fixture',name:'Fixture',items:['Topic']}],onSelect(){throw Error('Topic must not switch workspace')},scale:1})
 const topicNode=nodes(topicTree,n=>n.props?.['data-native-map-node']==='topic')[0]
-assert.equal(topicNode.props.onClick,undefined)
-assert.equal(topicNode.props.tabIndex,undefined)
-assert.equal(topicNode.props.role,'img')
-console.log('PASS topic nodes expose content without a misleading workspace action')
+assert.equal(topicNode.props.tabIndex,0)
+assert.equal(topicNode.props.role,'button')
+topicNode.props.onClick()
+console.log('PASS topic focus stays in the current host workspace')

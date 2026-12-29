@@ -1,0 +1,14 @@
+{
+  "id": "native",
+  "pattern": "none",
+  "metrics": {
+    "controlHeight": 34,
+    "controlRadius": 8,
+    "cardRadius": 12,
+    "gutter": 20,
+    "gap": 16,
+    "edgeWidth": 1.5
+  },
+  "light": { "button": "#2159D7", "buttonText": "#FFFFFF" },
+  "dark": { "button": "#9ABEFF", "buttonText": "#102044" }
+}

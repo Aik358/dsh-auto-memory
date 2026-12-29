@@ -125,6 +125,14 @@ function componentFrom(source, overrides = {}) {
     clearTimeout: () => {},
     ...overrides,
   }
+  // The isolated policy component receives the same operations as the F root.
+  env.iter5Ops = {
+    supports: key => !!env.API[key === 'diagnostics' ? 'debug' : key],
+    config: () => env.apiGet(env.API.config),
+    diagnostics: () => env.apiGet(env.API.debug),
+    deliveryPreview: body => env.apiPost(env.API.deliveryPreview, body),
+    saveConfig: env.saveConfigPatch,
+  }
   const names = Object.keys(env)
   const values = Object.values(env)
   assert(nativePolicyControlSource, 'native settings tabs and icons must be extractable')
@@ -593,7 +601,7 @@ function replaceOnce(source, from, to) {
 }
 
 // Render the shipped factory under a minimal host and record its actual config POST.
-function legacyHost(client, frozen, initialConfig) {
+function legacyHost(client, frozen, initialConfig, frontend) {
   const h = renderHarness().h
   const parentHooks = new Map()
   const editorHooks = new Map()
@@ -614,6 +622,7 @@ function legacyHost(client, frozen, initialConfig) {
     },
   }
   const values = new Map()
+  if (frontend) values.set('dsh-auto-memory.frontend.v1', frontend)
   const localStorage = {
     getItem: key => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, String(value)),
@@ -1134,10 +1143,11 @@ function editableControl(tree, key) {
 {
   const policySheet = read('skins/iter5/policy-settings.css').trim()
   assert(policySheet.includes('.i5-policy-settings') && policySheet.includes('.i5-policy-entry'), 'shared policy sheet contains component layout')
-  function verifySettingsSheet(host) {
-    for (const [name, skin, variant] of [
-      ['default Frozen'], ['classic', 'classic'], ['variant', 'v4', 'instrument'],
+  function verifySettingsSheet(client) {
+    for (const [name, mode, skin, variant] of [
+      ['default F'], ['Frozen', 'legacy'], ['classic', 'classic', 'classic'], ['variant', 'f', 'v4', 'instrument'],
     ]) {
+      const host = legacyHost(client, frozenSource, undefined, mode)
       assert.equal(count(host.settingsSheet(skin, variant), policySheet), 1, name + ' must load the shared policy layout exactly once')
     }
   }
@@ -1146,9 +1156,9 @@ function editableControl(tree, key) {
   const overlayCss = JSON.parse(overlay[1])
   const omitLegacyOverlay = replaceOnce(clientSource, overlay[0], '    var LEGACY_OVERLAY_EXTRA = '
     + JSON.stringify(replaceOnce(overlayCss, policySheet, '')))
-  assert.throws(() => verifySettingsSheet(legacyHost(omitLegacyOverlay, frozenSource)), /default Frozen must load the shared policy layout/)
-  verifySettingsSheet(legacyHost(clientSource, frozenSource))
-  check(true, '17 the selected default Frozen, classic and variant stylesheets all include the shared policy layout; omitting it from Frozen is detected')
+  assert.throws(() => verifySettingsSheet(omitLegacyOverlay), /Frozen must load the shared policy layout/)
+  verifySettingsSheet(clientSource)
+  check(true, '17 the default F, explicit Frozen, classic and variant stylesheets all include the shared policy layout; omitting it from Frozen is detected')
 }
 
 // Extract the old-key fallbacks paired with saved policy reads in the actual dynamic callback.
@@ -1398,7 +1408,7 @@ async function exerciseFreeze(face, host) {
   await assert.rejects(exerciseFreeze('classic', legacyHost(alwaysFrozen, frozenSource, a1bConfig)),
     /all seven legacy keys are editable without saved policy/)
 
-  const readGate = 'return Promise.resolve(apiGet(API.config)).then(function (data) {\n      if (!alive.current || request !== sequence.current) return null'
+  const readGate = 'return Promise.resolve(iter5Ops.config()).then(function (data) {\n      if (!alive.current || request !== sequence.current) return null'
   const allowObsolete = replaceOnce(clientSource, readGate, readGate.replace(' || request !== sequence.current', ''))
   await assert.rejects(exerciseFreeze('classic', legacyHost(allowObsolete, frozenSource, a1bConfig)),
     /the saved policy freezes exactly seven legacy rows/)
@@ -1552,7 +1562,7 @@ async function exerciseOtherEntryRollback(host) {
   const adapterSave = extractBetween(policySource, '    onSave: function (policy) {', '\n    onPreview: function (input) {')
   assert(adapterSave, 'production strategy save is extractable for mutation')
   const suppressConfirmation = replaceOnce(clientSource, adapterSave,
-    "    onSave: function (policy) { return saveConfigPatch({ deliveryPolicy: policy }) },")
+    "    onSave: function (policy) { return iter5Ops.saveConfig({ deliveryPolicy: policy }) },")
   await assert.rejects(exerciseOtherEntrySave('v4', legacyHost(suppressConfirmation, frozenSource, a1bConfig)),
     /confirmed sibling save must freeze before the new GET returns/)
   for (const face of Object.keys(legacyFaces)) {
@@ -1782,8 +1792,8 @@ async function exerciseRunTierSetting(client, face) {
 
 {
   for (const face of Object.keys(legacyFaces)) await exerciseRunTierSetting(clientSource, face)
-  const mutant = replaceOnce(clientSource, 'saveConfigPatch({ runTierInjectEnabled: enabled })',
-    'saveConfigPatch({ deliveryPolicy: { runTierInjectEnabled: enabled } })')
+  const mutant = replaceOnce(clientSource, 'iter5Ops.saveConfig({ runTierInjectEnabled: enabled })',
+    'iter5Ops.saveConfig({ deliveryPolicy: { runTierInjectEnabled: enabled } })')
   await assert.rejects(exerciseRunTierSetting(mutant, 'v4'), /save sends only the top-level switch/)
   check(true, '26 unattended delivery is independently saved, reloaded and retried from every settings face; a nested-policy write is rejected')
 }

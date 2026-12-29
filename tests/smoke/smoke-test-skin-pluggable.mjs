@@ -35,6 +35,7 @@ function boot(store) {
     'var DAM_SKIN_KEY = ' + JSON.stringify(KEY),
     'var DAM_SKIN_STYLE_KEY = ' + JSON.stringify(STYLE_KEY),
     'var DAM_SKIN_VARIANT_IDS = ["legacy","instrument","editorial","water"]',
+    source.slice(source.indexOf('    var damFrontendMode = (function () {'),source.indexOf('    function damSkinActive() {')),
     fn('    function damSkinActive() {'),
     fn('    function damSkinStyleGet() {'),
     '    function damSkinLegacy() { return damSkinStyleGet() === \'legacy\' }',
@@ -48,15 +49,21 @@ function boot(store) {
 // ---- 1) 三值状态模型（真执行）----
 let s1 = boot(new Map())
 assert.equal(s1.damSkinActive(), 'iter5', 'unset must default to iter5 (new-skin family, not classic)')
-assert.equal(s1.damSkinCssFlavor(), 'legacy', 'unset + default style must resolve to baseline flavor')
+assert.equal(s1.damSkinCssFlavor(), 'iter5', 'appearance cannot switch the active frontend')
 let s2 = boot(new Map([[KEY, 'classic']]))
 assert.equal(s2.damSkinActive(), 'classic')
-assert.equal(s2.damSkinCssFlavor(), 'classic', 'classic flavor must be classic')
+assert.equal(s2.damSkinCssFlavor(), 'iter5', 'appearance cannot switch the active frontend')
 let s3 = boot(new Map([[KEY, 'v4'], [STYLE_KEY, 'instrument']]))
 assert.equal(s3.damSkinActive(), 'v4')
 assert.equal(s3.damSkinCssFlavor(), 'iter5', 'explicit v4 + variant style resolves to iter5 flavor')
 let s4 = boot(new Map([[KEY, 'v4'], [STYLE_KEY, 'legacy']]))
-assert.equal(s4.damSkinCssFlavor(), 'legacy', 'explicit v4 + legacy style must NOT fall back to classic')
+assert.equal(s4.damSkinCssFlavor(), 'iter5', 'appearance cannot switch the active frontend')
+for(const mode of ['legacy','classic','unknown']){
+  const store=new Map([['dsh-auto-memory.frontend.v1',mode]])
+  const app=boot(store)
+  store.clear()
+  assert.equal(app.damSkinCssFlavor(),mode==='unknown'?'iter5':mode)
+}
 let s5 = boot(new Map([[KEY, 'garbage']]))
 assert.equal(s5.damSkinActive(), 'iter5', 'unknown value must be treated as unset (iter5)')
 console.log('PASS three-value state model: unset/v4/classic/garbage all resolve correctly')
@@ -104,7 +111,8 @@ assert.ok(ensureBlock.includes('if (!want) return'), 'ensure must not inject emp
 console.log('PASS ensure rebuild: marker compare + stale removal + empty guard')
 
 // ---- 4) 挂载门（三值模型下必须放宽）----
-assert.ok(source.includes("if (damSkinActive() !== 'classic') {"), 'mount gate must admit iter5 (default) — otherwise skins vanish')
+assert.ok(source.includes("if (damFrontendMode !== 'f') return h(CompatibilityMemoryPage, props)"))
+assert.doesNotMatch(fn('    function MemoryPageView(props) {'), /MemoryTabBody|damSkinLegacy|damSkinActive|classicNode/)
 // ★H35b 判据更正（2026-10-01）：原断言要求 apply 期门禁保留 `!== 'classic'`，方向反了。
 //   真语义：**classic 档也必须注入**——classic 的 damSkinCssText() 只返回浮层玻璃覆盖段
 //   （不注入任何页面样式表），若被门禁挡住，经典档浮层就永久停在扁平 i5 面色
@@ -112,7 +120,7 @@ assert.ok(source.includes("if (damSkinActive() !== 'classic') {"), 'mount gate m
 assert.ok(source.includes('try { ensureStyle(); damSkinEnsureCss() }'), 'apply-time injection must NOT be gated on flavor (classic needs the overlay compat segment)')
 assert.ok(!source.includes("!== 'classic') damSkinEnsureCss()"), 'the old classic-excluding apply gate must be gone')
 assert.ok(!source.includes("if (damSkinActive() === 'v4') {\n        try { damSkinEnsureCss() }"), 'old narrow mount gate must be gone')
-console.log('PASS mount gates widened to !== classic (default state renders the skin shell)')
+console.log('PASS frontend selection is independent of skin preferences')
 
 // ---- 5) SkinPicker 四款直选（真执行 pick 语义）----
 const itemsBlock = block('      .concat([', ']).concat(layers.filter(')
@@ -132,6 +140,7 @@ function pickExpression() {
 const pickSrc = pickExpression()
 assert.ok(pickSrc.trimEnd().endsWith('}'), 'pick source must include its closing brace')
 const makeCtx = (store, onSwitch) => ({
+  modern: false,
   localStorage: {
     getItem: (k) => (store.has(k) ? store.get(k) : null),
     setItem: (k, v) => { store.set(k, String(v)) },

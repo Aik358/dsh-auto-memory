@@ -46,6 +46,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { compileAppearance } from './iter5-appearance.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const file = path.join(root, 'lib/client.js')
@@ -460,57 +461,69 @@ settings = replaceT(settings, "var gateOk = cfg.associativeMemoryEnabled === tru
 }
 let storage = client.slice(client.indexOf('    function StorageTab(props) {'), client.indexOf('    function NotesTab() {'))
 storage = replaceOnce(storage, 'function StorageTab(props)', 'function Iter5Storage(props)')
-storage = replaceAllT(storage, ".then(function (r) { return r.json() })", ".then(function (r) { return r.json().then(function (j) { if (!r.ok || (j && j.error)) throw Error(j && (j.error || j.reason) || 'Request failed'); return j }) })", 'G0-2/storage:311 请求失败判定（r.json 包装）', 2)
+// Keep host pack, receipt and write logic. Index health is read only on demand.
+const scanStart=storage.indexOf('      useEffect(function () {\n        var alive = true\n        fetch(API.storageManage)')
+const receiptStart=storage.indexOf('      function repairReceiptTextPre(',scanStart)
+const storageEnd=storage.indexOf("      if (err) return h('div'",receiptStart)
+if(scanStart<0 || receiptStart<0 || storageEnd<0) throw Error('Storage controller boundary not found')
+storage=storage.slice(0,scanStart)+storage.slice(receiptStart,storageEnd)
+const scanStateStart=storage.indexOf('      var dataPair'), scanStateEnd=storage.indexOf('      var msgPair')
+if(scanStateStart<0 || scanStateEnd<=scanStateStart) throw Error('Storage scan state boundary not found')
+storage=replaceOnce(storage,storage.slice(scanStateStart,scanStateEnd),`      var tab=useState('backup'), working=useState(false), writing=useRef(false)
+      var identity=iter5Identity()
+      var scan=useIter5Data(function(){return tab[0]==='index'?iter5Reads.storage():null},[nonce,tab[0]])
+`)
+storage = replaceAllT(storage, ".then(function (r) { return r.json() })", ".then(function (r) { return r.json().then(function (j) { if (!r.ok || !j || j.error) throw Error(j && (j.error || j.reason) || 'Request failed'); return j }) })", 'Storage write response', 1)
+storage=replaceOnce(storage, "        if (migBusy) return\n        if (!migPack) { setMigErr(t('migPickPack')); return }\n        setMigBusy('apply')",
+  "        if (migBusy || !iter5CanImport(migPlan) || iter5Identity()!==identity || migPlan.onConflict!==migConflict) return\n        if (!migPack) { setMigErr(t('migPickPack')); return }\n        setMigPlan(null); setMigBusy('apply')")
+storage=replaceOnce(storage, "            var again = fetch(API.storageManage).then(function (r2) { return r2.json() })\n            again.then(function (j2) { setData(j2 || null) })", "            scan.retry()")
+storage=replaceOnce(storage,"          .catch(function (e) { setMsg(action + ' failed: ' + String(e && e.message)) })",`          .catch(function (e) { setMsg(action + ' failed: ' + String(e && e.message)) })
+          .finally(function(){writing.current=false;working[1](false)})`)
 storage = replaceOnce(storage, "      var delPair = useState('')", "      var deleteRequest = useState(null)\n      var delPair = useState('')")
 storage = replaceOnce(storage, "      function act(action, payload, onDone) {\n        setMsg('')", `      function act(action, payload, onDone, confirmed) {
+        if (writing.current || identity!==iter5Identity()) return
         if (action === 'delete' && !confirmed) { deleteRequest[1]({ payload: payload, onDone: onDone }); return }
         if (action === 'repair' && !window.confirm(L('确认仅重建以下文件的索引副本（正文不变）？', 'Rebuild index copies for these files? Source text is unchanged.') + '\\n' + (payload.items || []).map(function (s) { return s.file || s.sourceRef }).join('\\n'))) return
-        setMsg('')`)
+        writing.current=true;working[1](true);setMsg('')`)
 storage = replaceOnce(storage, "            setMsg(action + ': ' + reason)\n            if (onDone) onDone(j)", `            setMsg(action + ': ' + reason + (j && j.cascade ? ' · cascade: ' + JSON.stringify(j.cascade) : ''))
             if (j && j.ok !== false && onDone) onDone(j)`)
-const sourcesStart = storage.indexOf("          (data.sources || []).map(function (s) {")
-const sourcesEnd = storage.indexOf("          h('div', { style: { display: 'flex', gap: '6px', marginTop: '8px' } },", sourcesStart)
-if (sourcesStart < 0 || sourcesEnd < 0) throw Error('Storage source-list boundary not found')
-storage = storage.slice(0, sourcesStart) + "          h(Iter5StorageSources, { data: data, act: act }),\n" + storage.slice(sourcesEnd)
-const migrationStart = storage.indexOf('    var migOutPlaceholder = ')
-const migrationEnd = storage.indexOf("    rows.push(h('div', { 'data-dam-slot': 'timeline', 'data-dam-flow': '' }, migRows))", migrationStart)
-if (migrationStart < 0 || migrationEnd < 0) throw Error('Migration view boundary not found')
-storage = storage.slice(0, migrationStart) + `    var migRows = h(Iter5Migration, {
+storage += `      function selectPack(value){
+        setMigPack(value);setMigPlan(null);setMigResult(null);setMigNote('');setMigErr('');setMigConfirmedLegacyPack('')
+      }
+      var migRows = h(Iter5Migration, {
+      mode:tab[0],
       out: migOut, setOut: setMigOut, outPicking: migOutPicking,
-      pickOut: function () { migPickInto(setMigOut, setMigOutPicking) }, onExport: function () { migExport() },
-      pack: migPack, setPack: function (value) { setMigPack(value); setMigPlan(null); setMigResult(null) }, packPicking: migPackPicking,
-      pickPack: function () { migPickFilePre(function (value) { setMigPack(value); setMigPlan(null); setMigResult(null) }, setMigPackPicking, migAlive, setMigNote, setMigErr) },
-      onPreview: function () { migPreview(migConflict) }, plan: migPlan, onCancelPreview: function () { setMigPlan(null) },
+      pickOut: function () { migPickInto(setMigOut, setMigOutPicking) }, onExport: function () { if(currentWs() && identity===iter5Identity()) migExport() },
+      pack: migPack, setPack: selectPack, packPicking: migPackPicking,
+      pickPack: function () { iter5Ops.pickPack(selectPack, setMigPackPicking, migAlive, setMigNote, setMigErr) },
+      onPreview: function () { migPreview(migConflict) }, plan: migPlan, onCancelPreview: function () { setMigPlan(null); setMigNote('') },
       conflict: migConflict, setConflict: function (value) { setMigConflict(value); migPreview(value) }, onApply: migApply,
-      confirmedLegacyPack: migConfirmedLegacyPack, setConfirmedLegacyPack: setMigConfirmedLegacyPack,
+      confirmedLegacyPack: migConfirmedLegacyPack, setConfirmedLegacyPack: function(value){ setMigConfirmedLegacyPack(value); setMigPlan(null); setMigNote('') },
       busy: migBusy, error: migErr, message: migNote, result: migResult
     })
-` + storage.slice(migrationEnd)
+    function changeSection(key){
+      if(key===tab[0])return
+      if(delId && !window.confirm(L('放弃已填写的记忆标识？','Discard the memory ID?')))return
+      tab[1](key);setMigErr('');setMigNote('');setMigPlan(null);setMigResult(null);setMsg('')
+      setDelFile('');setDelId('');setMigConfirmedLegacyPack('')
+    }
+    return iter5Maintenance(props, {
+      mode:tab[0],choose:changeSection, scan:scan, act:act, msg:msg, busy:working[0] || !!migBusy || migOutPicking || migPackPicking,
+      migration:migRows, delFile:delFile, setDelFile:setDelFile, delId:delId, setDelId:setDelId,
+      confirmation:deleteRequest[0] ? h(Iter5DeleteConfirmation, {payload:deleteRequest[0].payload, onClose:function(){deleteRequest[1](null)},
+        onConfirm:function(){var pending=deleteRequest[0];deleteRequest[1](null);act('delete',pending.payload,pending.onDone,true)}}) : null
+    })
+    }
+`
 storage = replaceOnce(storage, 'function migPreview() {', 'function migPreview(conflict) {')
 // ★2026-11-19（#546 后半截移植）：经典源已改成 Object.assign({...}, body(...)) 形态，
 //   seam 只替换 onConflict 的值（inspect 请求点；import 带 previewToken 不匹配，天然唯一）。
 storage = replaceOnce(storage, "Object.assign({ packPath: migPack, targetWs: currentWs() || undefined, onConflict: migConflict }, globalThis.__damMigrationOptIn.body(migPack, migConfirmedLegacyPack))", "Object.assign({ packPath: migPack, targetWs: currentWs() || undefined, onConflict: conflict || migConflict }, globalThis.__damMigrationOptIn.body(migPack, migConfirmedLegacyPack))")
-storage = replaceOnce(storage, "return h('div', { 'data-dam-slot': 'timeline', 'data-dam-flow': '' }, rows)", `return h('div', { className: 'i5-storage-view i5-panel i5-instrument' }, h(Iter5Screws),
-        deleteRequest[0] ? h(Iter5DeleteConfirmation, { payload: deleteRequest[0].payload, onClose: function () { deleteRequest[1](null) }, onConfirm: function () { var pending = deleteRequest[0]; deleteRequest[1](null); act('delete', pending.payload, pending.onDone, true) } }) : null,
-        h('div', { className: 'i5-stats i5-stats-four' },
-          h(Iter5Stat, { icon: 'storage', hue: 'blue', label: L('扫描来源', 'Scanned sources'), value: data.counts ? counts.total : null, hint: L('当前语料来源数', 'Current corpus sources') }),
-          h(Iter5Stat, { icon: 'check', hue: 'green', label: L('索引一致', 'Consistent'), value: data.indexEnabled === false ? null : data.counts ? counts.ok : null, hint: data.indexEnabled === false ? L('索引尚未启用', 'Index disabled') : L('正文与索引校验一致', 'Source and index agree') }),
-          h(Iter5Stat, { icon: 'pulse', hue: 'orange', label: L('等待修复', 'Needs repair'), value: data.indexEnabled === false ? null : data.counts ? counts.stale : null, hint: L('可以重建的索引副本', 'Rebuildable index copies') }),
-          h(Iter5Stat, { icon: 'note', hue: 'purple', label: L('需人工检查', 'Needs inspection'), value: data.indexEnabled === false ? null : data.counts ? counts.unrepairable : null, hint: L('无法自动修复的来源', 'Sources needing manual review') })),
-        h('div', { className: 'i5-maintenance-grid', 'data-dam-slot': 'timeline', 'data-dam-flow': '' }, rows.map(function (node, i) { return node && node.props && node.props.title === L('删除记忆(三联动)', 'Delete memory (cascading)') ? h('div', { key: i, className: 'i5-maintenance-danger' }, node) : node })))`)
 let skills = client.slice(client.indexOf('    function MemoryHubTab(props) {'), client.indexOf('    function StorageTab(props) {'))
-skills = replaceOnce(skills, 'function MemoryHubTab(props)', 'function Iter5Skills(props)')
-skills = replaceOnce(skills, "      function hubAct(action, procedureId, v) {", `      function hubAct(action, procedureId, v) {
-        var names = { promote: L('晋升技能', 'Promote skill'), approve: L('人工批准技能', 'Approve skill'), 'force-promote': L('强制晋升技能', 'Force promotion'), activate: L('激活技能', 'Activate skill'), deprecate: L('弃用技能', 'Deprecate skill') }
-        if (names[action] && !window.confirm(names[action] + '？' + L('此操作将改变技能的可用状态。', 'This changes the skill availability.'))) return`)
-skills = replaceOnce(skills, "h(SkinEmpty, { slot: 'empty.library', size: skinSlotSize('empty.library') }, t('hubSkillsEmpty'))", "h(Iter5Empty, { title: L('经验，会慢慢长成技能', 'Experience grows into skills'), text: t('hubSkillsEmpty') })")
-skills = replaceOnce(skills, "return h('div', { 'data-dam-slot': 'timeline', 'data-dam-flow': '' }, rows)", `return h('div', { className: 'i5-skills-view i5-panel i5-instrument' }, h(Iter5Screws),
-        h('div', { className: 'i5-stats i5-stats-four' },
-          h(Iter5Stat, { icon: 'skills', hue: 'green', label: L('已生效技能', 'Active skills'), value: procs ? activeList.length : null, hint: L('可复用的工作方法', 'Reusable working methods') }),
-          h(Iter5Stat, { icon: 'pulse', hue: 'orange', label: L('观察与审批', 'Under review'), value: procs ? pipeline.length : null, hint: L('等待积累或人工确认', 'Awaiting evidence or approval') }),
-          h(Iter5Stat, { icon: 'library', hue: 'blue', label: L('事实记忆', 'Facts'), value: facts ? facts.size : null, hint: L('宿主提取的事实记录', 'Facts extracted by the host') }),
-          h(Iter5Stat, { icon: 'timeline', hue: 'purple', label: L('经历记录', 'Episodes'), value: epis ? epis.size : null, hint: L('已有的执行与反馈经验', 'Recorded actions and outcomes') })),
-        h(Iter5SkillBrowser, { active: activeList, pipeline: pipeline, rows: rows }))`)
+// Fail the build if the host introduces a different set of gated actions.
+const hubActions = [...new Set(Array.from(skills.matchAll(/hubAct\('([^']+)'/g), m=>m[1]))].sort()
+if (hubActions.join(',') !== 'activate,approve,deprecate,force-promote,pin,promote' || !skills.includes('hubScopeTransfer('))
+  throw Error('Review skill permissions and native-skills.js against the updated host')
 let stats = client.slice(client.indexOf('function StatsTab() {'), client.indexOf('function WorkspaceTab() {'))
 stats = replaceOnce(stats, 'function StatsTab()', 'function Iter5Stats()')
 // ★2026-10-03（G3 · StatsTab 缩进统一）：StatsTab 函数体整体 +2 空格后，本变换点的实参缩进随之改变
@@ -522,10 +535,17 @@ stats = replaceOnce(stats, "      h('div', { style: { opacity: .72, fontSize: '1
 // Zero-event channels used to repeat statsNoInject in all three cards; their own hint now carries the empty state.
 stats = replaceOnce(stats, "        : h('div', { style: { opacity: .5, fontSize: '12px' } }, t('statsNoInject'))))", "        : ch.events ? h('div', { className: 'i5-native-stat-empty' }, t('statsNoInject')) : null))")
 const readSkin = name => readFileSync(path.join(root, 'skins/iter5', name), 'utf8').replace(/\r\n/g, '\n')
-const cssRaw = (readSkin('skin.css') + '\n' + readSkin('native-tour.css') + '\n' + readSkin('native-panel.css') + '\n' + readSkin('native-settings.css') + '\n' + readSkin('native-workbench.css') + '\n' + readSkin('native-library.css') + '\n' + readSkin('native-operations.css') + '\n' + readSkin('native-secondary.css') + '\n' + readSkin('style-variants.css') + '\n' + policySettingsCss + '\n' + settingsSearchCss + '\n' + sharedSkinTokens).trim()
+const appearance = compileAppearance(JSON.parse(readSkin('appearance.json')))
+const cssRaw = (readSkin('skin.css') + '\n' + readSkin('layout.css') + '\n' + readSkin('native-tour.css') + '\n' + readSkin('native-panel.css') + '\n' + readSkin('native-settings.css') + '\n' + readSkin('native-workbench.css') + '\n' + readSkin('home.css') + '\n' + readSkin('native-library.css') + '\n' + readSkin('native-operations.css') + '\n' + readSkin('native-secondary.css') + '\n' + readSkin('style-variants.css') + '\n' + policySettingsCss + '\n' + settingsSearchCss + '\n' + sharedSkinTokens + '\n' + readSkin('flows.css') + '\n' + readSkin('library.css') + '\n' + readSkin('navigation.css') + '\n' + readSkin('explorer.css') + '\n' + appearance.css).trim()
 let css = replaceT(cssRaw, '[data-iter5]{--i5-blue:', '[data-iter5],[data-dam-theme]{--i5-blue:', 'G0-2/css:370 变体表浅色主题选择器前缀')
 css = replaceT(css, '[data-iter5][data-deep=true]{--i5-blue:', '[data-iter5][data-deep=true],[data-dam-theme][data-deep=true],[data-dam-theme][data-deep=true] [data-iter5]{--i5-blue:', 'G0-2/css:371 变体表深色主题选择器前缀')
-const ui = readSkin('style-choice.js').trimEnd() + '\n' + readSkin('alternate-home.js').trimEnd() + '\n' + readSkin('ui.js').trimEnd() + '\n' + readSkin('views.js').trimEnd() + '\n' + readSkin('surfaces.js').trimEnd() + '\n' + readSkin('policy-settings.js').trimEnd() + '\n' + readSkin('settings-search.js').trimEnd() + '\n' + readSkin('native-panel.js').trimEnd() + '\n' + readSkin('native-workbench.js').trimEnd() + '\n' + readSkin('native-search.js').trimEnd() + '\n' + readSkin('native-skills.js').trimEnd() + '\n' + readSkin('native-storage.js').trimEnd() + '\n' + readSkin('native-team.js').trimEnd() + '\n' + readSkin('native-map.js').trimEnd() + '\n' + readSkin('native-messages.js').trimEnd()
+const ui = '    var ITER5_APPEARANCE_ID = ' + JSON.stringify(appearance.id) + '\n' + [
+  'style-choice.js', 'alternate-home.js', 'host-reads.js', 'memory-reads.js',
+  'routes.js', 'navigation.js', 'library.js', 'flows.js', 'ui.js', 'views.js', 'surfaces.js', 'policy-settings.js',
+  'settings-search.js', 'native-panel.js', 'assistant.js', 'home.js', 'native-workbench.js',
+  'native-search.js', 'native-storage.js', 'native-team.js',
+  'native-map.js', 'native-messages.js'
+].map(name => readSkin(name).trimEnd()).join('\n')
 settings = replaceT(settings, "L('引擎', 'Engine')", "L('查找与回忆', 'Find & recall')", 'G0-2/settings:372 分组标题「引擎」')
 settings = replaceT(settings, "L('记忆', 'Memory')", "L('记录与使用', 'Record & use')", 'G0-2/settings:372 分组标题「记忆」')
 settings = replaceT(settings, "L('行为与维护', 'Behavior & maintenance')", "L('接续与维护', 'Continue & maintain')", 'G0-2/settings:372 分组标题「行为与维护」')
@@ -536,7 +556,40 @@ settings = replaceT(settings, "L('balanced 3×40', 'balanced 3×40')", "L('平�
 settings = replaceT(settings, "L('dense 6×20', 'dense 6×20')", "L('广泛：6 条 × 20 字符', 'Broad: 6 × 20 characters')", 'G0-2/settings:374 回忆预算「dense 6×20」')
 settings = replaceT(settings, "L('custom 自定义', 'custom')", "L('自定义', 'Custom')", 'G0-2/settings:374 回忆预算「custom 自定义」')
 settings = replaceT(settings, "['lexical', t('semLexOnly')], ['js', t('semJs')], ['python', t('semPy')]", "['lexical', L('按关键词查找（无需下载模型）', 'Keywords (no model download)')], ['js', L('按意思查找（需本地模型）', 'Meaning (requires a local model)')], ['python', L('Python 搜索工具（需单独安装）', 'Python search tools (separate setup)')]", 'G0-2/settings:375 检索模式短标三元组')
-const generated = begin + '\n    var ITER5_CSS = ' + JSON.stringify(css) + '\n' + ui + '\n' + readSkin('settings-copy.js') + '\n' + settings + storage + skills + stats + end + '\n'
+skills = readSkin('native-skills.js') + '\n'
+// The inherited settings, migration and statistics views still originate in
+// the compatibility source. Translate their transport at the build boundary.
+function bindFrontendOperations(code) {
+  const calls = [
+    ['currentWs()', 'iter5Services.scope().ws'],
+    ['currentSessionIdClient()', 'iter5Services.scope().sessionId'],
+    ['refreshSem(', 'iter5RefreshSem('],
+    ['apiGet(API.config)', 'iter5Ops.config()'],
+    ['apiGet(API.models)', 'iter5Ops.models()'],
+    ["apiGet(API.updateCheck + '?force=1')", 'iter5Ops.version(true)'],
+    ['apiGet(API.updateCheck)', 'iter5Ops.version()'],
+    ['apiGet(API.handoffState,{sessionId:sid})','iter5Ops.handoff()'],
+    ['apiGet(API.pyStatus)', 'iter5Ops.pythonStatus()'],
+    ['apiGet(API.semanticDeepDetect)', 'iter5Ops.detect()'],
+    ['apiPost(API.pickDir, {})', 'iter5Ops.pickDir()'],
+    ['apiPost(API.update, {})', 'iter5Ops.update()'],
+    ['saveConfigPatch(', 'iter5Ops.saveConfig('],
+    ...Object.entries({browseDir:'browseDir',pyConfig:'pythonConfig',semanticEmit:'emit',
+      semanticDownload:'download',migrateExport:'exportPack',migrateInspect:'inspectPack',
+      migrateImport:'importPack'}).map(([key,op])=>['apiPost(API.'+key+', ', 'iter5Ops.'+op+'('])
+  ]
+  for (const [original,binding] of calls) code = code.split(original).join(binding)
+  code = code.replace(/fetch\(API\.storageManage, \{ method: 'POST',\n[^\n]+JSON\.stringify\(body\) \}\)\n[^\n]+return j \}\) \}\)/, 'iter5Ops.indexChange(body)')
+    .replace("fetch(API.recallStats)\n          .then(function (res) { return res.json() })", 'iter5Ops.statistics(false)')
+    .replace(/fetch\(API\.recallStats \+ '\?reset=1', \{ method: 'POST' \}\)\n        \.then\(function \(res\) \{\n          return res\.json\(\)\.then\(function \(j\) \{\n[^\n]+\n            return j\n          \}\)\n        \}\)/, 'iter5Ops.statistics(true)')
+  return code
+}
+const inheritedViews = bindFrontendOperations(settings + storage + skills + stats)
+const direct = /\b(?:apiGet|apiPost|fetch|saveConfigPatch|currentWs|currentSessionIdClient|memoryDraftIdentity|submitMemoryOperation|refreshSem)\s*\(|\bh\((?:LogsTab|PlanTab|TeamTab)\b|\bAPI\./
+for (const line of (ui.replace(readSkin('host-reads.js').trimEnd(),'') + '\n' + readSkin('settings-copy.js') + '\n' + inheritedViews).split('\n')) {
+  if (!line.trimStart().startsWith('//') && direct.test(line)) throw Error('Unbound F operation: ' + line.trim().slice(0,140))
+}
+const generated = begin + '\n    var ITER5_CSS = ' + JSON.stringify(css) + '\n' + ui + '\n' + readSkin('settings-copy.js') + '\n' + inheritedViews + end + '\n'
 const seam = '    // ===================== dam-skin:end (v4) ====================='
 // ★2026-10-01 修（病根 2）：seam 插入时**一并写出唯一的标记对**，让 generated 恰好被
 //   BEGIN/END 包住。这样每轮产物里产物块恒为 1 份 ⇒ 幂等；
@@ -560,12 +613,6 @@ client = replaceOnce(client, seam, generated + seam)
   if (!client.includes(legacyBegin)) {
     const ni = client.indexOf(newBlockAnchor)
     client = client.slice(0, ni) + legacyWrapped + client.slice(ni)
-  }
-  if (!client.includes('damSkinLegacy()')) {
-    client = replaceT(client, "h('div', { 'data-dam-skin-v4-root': '1' }, h(Iter5Page, { nonce: nonce, onExit: function () { damSkinRemoveCss(); setNonce(nonce + 1) } })))",
-      "h('div', { 'data-dam-skin-v4-root': '1' }, damSkinLegacy()\n" +
-      "            ? h(Legacy5Page, { nonce: nonce, onExit: function () { damSkinRemoveCss(); setNonce(nonce + 1) }, policySettings: createDeliveryPolicySettingsPre() })\n" +
-      "            : h(Iter5Page, { nonce: nonce, onExit: function () { damSkinRemoveCss(); setNonce(nonce + 1) } })))", 'G0-2/mount:395 挂载点皮肤双分派')
   }
   if (!client.includes('function damSkinLegacy()')) {
     client = replaceT(client, '    function damSkinSet(name) {', legacyKnob + '    function damSkinSet(name) {', 'G0-2/knob:401 皮肤旋钮注入')
@@ -605,12 +652,8 @@ client = replaceOnce(client, seam, generated + seam)
     if (!client.includes('function damSkinCssText()')) client = replaceT(client, '    function damSkinEnsureCss() {', helper + '    function damSkinEnsureCss() {', 'G0-2/ensureCss:435 判档助手定义注入')
   }
 }
-client = replaceMigrated(client,
-  "            ? h(Legacy5Page, { nonce: nonce, onExit: function () { damSkinRemoveCss(); setNonce(nonce + 1) } })",
-  "            ? h(Legacy5Page, { nonce: nonce, onExit: function () { damSkinRemoveCss(); setNonce(nonce + 1) }, policySettings: createDeliveryPolicySettingsPre() })",
-  'G0-2/mount:396 Legacy5Page receives the shared delivery policy component',
-  'policySettings: createDeliveryPolicySettingsPre()')
-
+requireAnchor(client, 'function CompatibilityMemoryPage(props)', 'F compatibility entry')
+requireAnchor(client, 'policySettings: createDeliveryPolicySettingsPre()', 'F legacy settings')
 client = replaceMigrated(client, 'try { ensureStyle() } catch', "try { ensureStyle(); if (damSkinActive() !== 'classic') damSkinEnsureCss() } catch", 'G0-2/apply:439 ensureStyle 后补挂皮肤 CSS（目标态为无档位条件，见 H35b）', 'try { ensureStyle(); damSkinEnsureCss() }')
 // Upstream welcome branch called a hook after its early return, causing React #310
 // on first replay. Keep the hook unconditional; all tour actions stay unchanged.
