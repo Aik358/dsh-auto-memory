@@ -4,7 +4,76 @@ All notable changes to dsh-auto-memory.
 
 ---
 
-## [Unreleased] — 2026-12-26 · 记忆注入瘦身：尾注独立投递与「默认项迁移、非默认保留」
+## [3.4.11] — 2026-12-29 · Memory V2 事件库与分层检索、0.4 RC.1 兼容、投递独立性与提案审批闭环
+
+> 本版本是 3.4.10 之后的跨阶段大版本：相对 `v3.4.10`（`bd21eae2`）累计 110+ 个提交、约 422 个文件变动（+67,800 / −5,289 行），新增 75 个后端模块。涵盖 DSH 0.4.0-rc.1 宿主适配、Memory V2 事件库与多预案配置底座、分层语义检索、省 token 注入与独立投递、官方 sessionSearch 检索、右侧栏时间线视图、提案审批 UI 闭环与自动沉淀流水线修复。
+
+### 一、已确认修复（代码与自动化测试已验证）
+
+#### 1. DSH 0.4.0-rc.1 兼容与依赖稳定性（适配 0.4 RC 用户）
+- **适配 DSH 0.4 工作区目录迁移**：`#604`/`#606`/`#607` 相关升级会话与工作区目录识别适配新版 workspaceId 模型，修复工作台因目录口径漂移触发熔断的问题（`81c39ad1`）。
+- **RC.1 子代理与工具面适配**（`dd2cd5cf`、`76e56939`、`bc1` 兼容套件）：修复 `subagent` 调用方默认身份缺失、`dispose` 拒绝或抛错时 Promise 永久悬挂与并发占位（`inflight`）不释放/防超卖平衡问题，新增子代理回收竞态守卫。
+- **`transformers` 依赖精确锁定 `4.3.2`（#617）**：修复 `@huggingface/transformers` 依赖范围导致的 `sharp` 版本 hoist 冲突（与 `dsh-vision-router` 的 `sharp >=0.35.3` 冲突），锁定为无 `^` 的精确版本 `4.3.2` 并保证发版脚本一致（`222c6c54`、`evt_b668e353` 验收记录）。
+- **#616 注入抢占与跨轮串话、#618 首帧读取与单飞发现**：修复事件注入抢占意图、跨轮串话、巨型会话日志首帧读取慢与重复发现的问题（`222c6c54`）；补强测试隔离护栏 `DSH_HOME` 防止测试写穿真实用户目录（`d38bf81e`）。
+- **Python 解释器与模型路径可移植性**：修复非标准安装路径下解释器探测链（配置 / 用户 venv / 开发 venv / 系统四级回退与归因）与模型目录解析，新增路径设置卡（`dbbda3be`）。
+
+#### 2. Memory V2 事件库、Inbox 与投影一致性（P0–P2 演进）
+- **事件库正确性与存储性能**：修复旧形状事件升级后 append/close 被拒、append 部分四段被洗空、跨进程 Inbox 丢写与 Windows 锁 EPERM 问题；接入版本化内存快照缓存（返回深拷贝隔离、写后原子发布、append 返回锁内 `committedCheckpointIndex` 免全库读回）与业务时间资格派生（排除 merge/审计/plan 桩，`tBiz` 与 `tOv` 分离，Python 缺失时间 recency 中性 0.5）（`b0b9a2eb`、`08a59d9d`、`686510e6`）。
+- **白板 `fromEvents` 与目录折叠修复**：修复 `fromEvents` 与 `event_views` 渲染白板误用 7 键 list 投影导致关键约束恒为空的问题，改用完整事件库并按最近活跃时间排序（`b4be6455`、`6356a080`）；64MiB 超线目录改为有界保留 active/paused + 近期 closed 并标 `partial`（不再整源失明），消除 `listUnarchivedPre` N+1 全量解析（`6efc6b2c`）；`PLAN.md` 派生预算收敛保护人工块（`0ae34972`）。
+- **用户硬规则防自动压缩保护**：保护用户硬规则禁止被自动压缩剪除或折叠回写冒充，新增一次性存量超容短规则宽限，修复首锚点前头插规则假成功与超长截断（`9be69d9f`）。
+- **Inbox 两阶段认领与可见性兜底**：新增 `Inbox` 独立记录层（`memory-inbox.js`）、语义归属建议（`inbox-semantic-suggest.js` 候选池 32→128）与两阶段防冲突认领；统一建议回执标题为「【Inbox 归属核对】」；修复 Inbox 前 80/50 字截断撞键与 `deduped` 虚报 `written`、认领保留原随记时间（`af21acd5`、`0305ab5b`）。
+- **回滚兼容与多预案迁移**：新增 `memory-v2-migration.js`（多预案切换与回滚恢复）与 `projectionMode`（`event_views` / `hybrid_views` / `legacy_files`）分流；回滚旧路线时历史事件数据不隐身（`legacy_files` 合并事件交接视图、默认召回含 Inbox），R4 显式 `documentId`/CAS 不被 V2 分支劫持，水位账本兜底仅在 `legacy_files` 写文件；`event_views` 下 `memory_maintain` 改为只读报告并停用定时模型蒸馏（`84c54bce`、`0305ab5b`）。
+
+#### 3. 分层语义检索（BM25/向量/事件双池/原话溯源）
+- **统一召回管线与双池向量**：新增 `recall-unified.js` 与事件/规则双池向量（`recall-vector-pools.js`、稳定 `vectorKey` 向量身份 `vector-identity.js`）；修复统一召回异常降级丢失事件库命中的问题——降级时本地 L0/full 均检索事件、禁止降级顺带触发跨区与外部记忆搜索并显式输出降级说明（`15d6681f`、`ee8d386b`、`234c9a65`）。
+- **会话原话直读与官方 sessionSearch 接入**：新增 `session-transcript.js`（流式多帧 zstd 容错解码、`surfaceOp` 区间合并 shadowed 追踪、真人/助手文本抽取、紧凑游标续扫）与 `event-origin.js`（严格 origin 三态校验），接入官方 `sessionSearch` 适配器/路由器（`session-search-adapter.js`、`session-search-router.js`）与会话检索排队/取消（`session-recall-queue.js`）（`8c6d7a4b`、`b08a56de`、`40d0dded`）。
+- **折叠召回与冷归档检索**：接入折叠目录投影、去父标题检查点嵌入、折叠组内精扫定位与 `coldRecallMode` 冷归档补充（`e76760d6`）。
+
+#### 4. 注入瘦身、独立投递与防重发（省 token 专项，见下方原 Unreleased 完整迁移说明）
+- 修复投递档位横跳、普通用户全新安装因 `@deepseek-ai/dsh-llm` 顶层静态导入导致的 `ERR_MODULE_NOT_FOUND`（改为运行时动态 import + 本地等价工厂兜底，`58b0e887`）。
+- 修复 `human_slim` delivery-units 误传旧 `snapshotSlimMaintain` 维护段问题；`main-snapshot` 短指针准入与恢复、一次性提醒独立 pre-step 投递、`_hubProbe` 默认关闭防硬编码写盘（`fd7444e7`、`62a4af8f`、`f63c2fbb`）。
+
+#### 5. 提案审批闭环、自动沉淀流水线与 PTC 兼容（本轮核心治病根修复）
+- **审批提案队列全链路上线（后端 + 设置页/用户规则页双入口 UI）**：
+  - 新增提案队列 `lib/proposal-queue.js` 与共享批准写入器 `lib/proposal-apply.js`；修复原先在任意项目会话批准 `project_note` 提案都会误写进**当前会话项目** `MEMORY.md` 的跨工作区误写 bug——现在 `project_note` 只写入提案记录的**来源项目**（通过 `originNotesPath`/`originCwd` 校验或 `sourceEventId` 跨工作区唯一反查），来源不明一律拒绝写入并返回 `origin-workspace-unknown`（不污染当前会话缓存或文件）。
+  - **0 新增路由**扩展既有 `/rules`（`?view=proposals` 只读列表）与 `/rules/apply`（`approve-proposal` / `reject-proposal` / `reject-proposals-batch`）接口，路由总数保持 **89** 硬锁不变；原有规则增删改接口行为与响应保持不变。
+  - 前端新增 `ProposalQueuePanel` 组件，在**设置页新增「提案审批」分区**和**用户记忆页 `RulesEditPanel` 旁**双入口呈现：显示来源项目醒目标签（区分不同项目的提案）、历史迁移存量构成、批准/拒绝按钮（点击后同步立即更新行状态为「处理中…」并禁用按钮，成功后更新状态标签与待批计数，失败展示友好原因如「来源项目未知，已保护性取消写入」）；**批量拒绝历史迁移存量**必须经过内联二次确认，且服务端强制要求 `legacyMigrationOnly=true` + `confirmText=REJECT_LEGACY`，绝不误拒近期新提案，绝不删改原 `PENDING-USER-MEMORY.md` 文件。
+  - 新增 `lib/proposal-notice.js`：通过既有 `/notices` 通道在待审批提案数量增长时发出非紧急通知（状态文件记录上次提醒数量与 24 小时节流，同一数量不重复提醒）。
+- **修复 PTC（`run_code`）会话焦点事件失明（自动沉淀上线以来 `acons:` 事件写入为 0 的根因）**：`resolveBoundFocusEventIdPre` 原先只认顶层 `tool/call` 的 `memory_event`/`memory_log`，而 PTC 模式下顶层调用名全是 `run_code`（嵌套调用在 `tool/ptc-dispatch` 完成回执里），导致模型刚写入事件不到 5 分钟也被判「无焦点」。现已兼容 `tool/ptc-dispatch`（以非错误 `isError !== true` 完成回执为准、`subCallId` 去重、支持 `create` 回执提取新事件 ID，并设二级回退窗口），未发生真实记忆写入的会话仍不盲绑。
+- **修复 `consolidateTurn` Prompt/解析自相矛盾死代码**：原 Prompt 教模型输出 `[LOG]/[NOTE]/[USER]`，但解析器只认 `{` 开头的 JSON 导致 `eventProgressItems` 恒空。现已接通严格 JSON 4-kind Prompt（`buildConsolidatePromptFromMaterialsPre`）与 `parseAndValidateConsolidateOutputPre`（候选事件 `validEventIds` 白名单），`event_progress` 以 `cons-json:v2:` 幂等键真实写入事件库；修复 JSON `kind='inbox'` 被误塞进 `logPts` 再次转提案队列的死循环——现在 `inbox` 直接写入 Inbox；空 prompt 兜底不再发起空子代理调用。
+- **修复 `consolidateMemory`（`memory_consolidate` 工具）与提案绑定防洪**：五源 prompt 之外接入事件库增量材料与严格 JSON 解析（保留 `[PROJECT]`/`[NOTE]` 兼容）；修正「绑不上焦点即洪泛 Inbox」的旧逻辑（默认 `bound_event` 下无焦点转提案而非灌 Inbox）；修正 `memory_consolidate` 工具描述中「每轮框架会自动帮你写进事件」的误导表述。
+
+#### 6. 工具 Schema 补齐与提示词/子代理工程同步（找回丢失的 function）
+- **补齐 handler 已实现但 schema 漏声明、导致模型无法合法传参的工具参数**：`memory_note` 补齐 `idemKey`、`sourceRef`、`constraint`、`maintenanceTopic`；`memory_event` 补齐 `constraints`（create 约束字符串数组）与 `idemTag`（稳定迁移幂等标签）；`memory_conflict` 明确 `action`/`choice` 枚举。保持注册工具总数 **22** 硬锁不变，并新增「22 工具 schema 与 handler 属性对账」守卫（缺失数 0）。
+- **外层工具完整性提示 footer（`buildToolCompletenessFooterPre`）**：在外层出口（`systemPrompt.section` 与 `finalizePre`）统一追加固定静态提示（覆盖 `memory_procedure`/`memory_procedure_list`/`calendar_add`/`calendar_list`/`memory_rules`/`memory_event`/`memory_recall` 等 9 个高频工具及提案审批提醒），`legacy` 档位返回空串逐字节不变，预算按 `footerReserveChars/Bytes` 预留不挤压既有内容；提示文本位于 `</memory_system>` 内部收尾前。
+- **主会话铭文与后台子代理提示词现代化（用户裁定：更新过时的，保留有用的）**：
+  - 写入指引由「先写 `memory_log` 日志 / 事件只是索引原文载体仍是 `kind=handoff` 账本 / 必带 sha256 与 quoteRef 溯源 / 宁建勿挂」更新为「显式 `memory_event` 写事件检查点为主、按 `projectionMode` 分流（`event_views` 不手写账本或覆盖 PLAN，`legacy_files` 按配置维护）」，同时**保留**了 `memory_log` 的 `rule=/preference=/fact=/todo=` 四分类、`supersedes/retract/restore` 三态、白板骨架「先把它重写成真内容 / 不要停在骨架」提醒与 `L0 总览，要由你按时重写` 指引。
+  - 清理 `snapshotWaterBody`（含 `lib/index.js` 默认字典与 `client.js` 手写镜像）及迁移/升级/summary 内部子代理提示词中的过时内容：移除「122 个工具」「指定 `win_bash`」「`memory_read(workspace=...)`」「窗口满了必须 `memory_note(kind=handoff)` 写账本、刷新白板、不要跳过账本」等旧指令，对齐当前 `compact_card`（默认免仪式、提取活跃/暂停事件与最近用户原话组装紧凑短卡）与 `no_ritual_carry` / `legacy_ritual` 分流契约；同步更新前端 `continueCardHint`、`autoContHint`、`autoContConfirm` 与接续状态提示文案。
+- **新增元守卫测试**：`smoke-test-subprompt-tool-contract.mjs` 从真实 22 工具 schema 提取合法工具名/参数名/枚举，校验内部子代理 prompt 不教不存在的工具参数或 action；`smoke-test-prompt-tool-completeness.mjs` 扩展覆盖矩阵与真实变异必红测试。
+
+### 二、新增功能与体验改进
+- **右侧栏时间线（Timeline）原生视图与事件直达**：新增 `lib/client/timeline-view.js` 与后端纯模块 `timeline-history.js` / `timeline-evidence.js` / `timeline-snapshot.js` / `timeline-backend.js`；在宿主右侧栏声明并注入时间线视图，支持点击事件链接直接打开该事件的详情视图，新增插件图标 Logo；应用独立审计修复（locate 缓存新鲜度、Inbox 不匹配守卫、`hitKey` 作用域绑定、`sessionId` 透传、Hooks 顺序与折叠预算）（`20349454`、`aa5f9fc4`、`71cf431e`、`1690da65`、`203f0211`）。
+- **一键接续多路线（`continueDeliveryMode`）**：新增 `compact_card`（默认：免旧会话刷新仪式 + 紧凑短卡）、`no_ritual_carry`（免仪式 + 完整 carry）与 `legacy_ritual`（旧刷新仪式全流程），配套接续防唤醒护栏 `continuation-wake-guard.js` 与短卡转写 `continuation-transfer.js`（`666fe820`）。
+- **设置页记忆架构 V2 多预案切换面板**：设置页新增 Memory V2 预案切换与回滚面板（同步所有皮肤生成源 `SYNC-OK`），封禁危险旧 regroup 重建写入口，升级来源覆盖审计 `upgrade-source-coverage.js`（覆盖 `MEMORY.md`、旧账本与 symlink 防护）（`a84b0c24`、`73256b97`）。
+- **事件合并/拆分与逻辑折叠**：新增 `event-merge-split.js`、`event-lifecycle-fold.js`、`cold-recall-policy.js` 核心模块与两阶段事务接口（`39a33bb2`、`b9e44ddb`）。
+
+### 三、内部重构（不改变外部行为或经回归锁定）
+- **`lib/index.js` 瘦身与外置模块化**：将水位测量（`lib/continuation/water.js`）、接续 carry（`lib/continuation/carry.js`）、白板/PLAN 投影（`lib/projection/whiteboard.js`、`plan.js`）、历史会话检索（`lib/recall/session-history.js`）、legacy 旧兼容模块（`lib/legacy-compat/ritual.js`、`curate.js`、`consolidation.js`，白名单懒加载 `compat-loader.js`）以及 23 个 upgrade 方法（`lib/upgrade/job.js`、`state-and-baseline.js`）外置为独立模块，`lib/index.js` 保留静态薄壳委托以保证测试兼容与导出面稳定。
+
+### 四、验证与测试记录（可复算）
+- 全量回归：`tools/run-smoke.mjs --jobs=8 --timeout=180000`（Node v24.18.0，Windows，补充完整 PATH 与模型路径环境）实测 **792 个套件全部验证通过（首轮 PASS 788，唯一隔离环境模型路径失败的 `py-runtime-live` 在真实模型环境下单跑 PASS，另有 3 个并发抢占套件经 runner 串行复验 PASS；最终有效 FAIL=0 / TIMEOUT=0）**。
+- 新增 CR-10 验收套件：`smoke-test-proposal-queue-ui.mjs`（前端 vm 真执行 factory + hook 状态运行时：同步点击即切「处理中…」、成功更新标签与计数、400 来源未知不误判成功、批量拒绝二次确认、SettingsPage 分区真实渲染、变异副本必红）、`smoke-test-proposal-backend.mjs`（真调路由与批准器：22 工具/89 路由锁、A→B 跨项目写隔离、缓存不污染、来源不明拒写、`sourceEventId` 反查、批量拒绝安全门、通知节流）、`smoke-test-subprompt-tool-contract.mjs`（子代理 prompt 工具契约）。
+- 前端加载与皮肤守卫：`smoke-test-client-loadable.mjs` 真执行 `factory()` PASS 34 / FAIL 0；`tools/build-iter5-skin.mjs --check --strict` = `SYNC-OK`；`smoke-test-iter5-skin.mjs` 通过。
+- 底层不变量硬锁：注册工具 **22** 个、后端路由 **89** 条、`lib/index.js` 导出面 43、`function SettingsPage(props)` 恰 1 处、纯 LF 零 BOM。
+
+### 五、仍在问题中 / 未真机复测项（请用户注意）
+- **宿主实机复测边界**：自动化回归与前端 vm 模拟已全绿，且重启宿主后插件正常加载（22 工具与工具描述已生效）；但**自动沉淀端到端在 PTC 长会话中的实际写入效果、提案通知弹窗频次体感、审批面板在真实浏览器点击交互的完整视觉体验**仍需日常使用观察（重启后可在设置页「提案审批」分区直接查看当前存量提案并逐条试批/试拒验证）。
+- **历史存量提案**：当前全局队列中仍有约 189 条自旧 `PENDING-USER-MEMORY.md`（2026-10-06 ~ 12-26）迁移来的历史 `user_rule` 提案与少量早期 `project_note` 提案（早期存量无来源字段，受跨项目写保护限制不能直接批准，但可放心使用「批量拒绝历史迁移存量」或逐条「拒绝」处理；原文件不会被删除）。
+- **事件自动唤回（事件库接入 M4）**：经实验审计，当前自动唤回仍主要检索用户 `MEMORY.md` 与项目 `MEMORY.md`；事件库直接并入 M4 会触发 `miv` 版本狂变与 Python `index_sync` 全量重同步（已证实为真实协议障碍），事件旁路唤回开关 `eventAutoRecallMode` **尚未在本版本默认开启**（列入后续版本）。
+- **MoE 专家路由 / 3D 空间可视化**：目前仅停留在离线研究阶段，**未并入本版本生产代码**。
+- **特殊环境未复测**：Android/proot 上的工作台与 Python 侧车行为、macOS/Linux 实机安装（本次全量回归在 Windows 11 上执行）。
+
+#### 附：省 token 默认项迁移与尾注独立投递专项细则（原 Unreleased 段，已并入本版）
 
 ### ⚠️ 升级配置变更与迁移规则（省 token 专项，请老用户阅读）
 

@@ -745,7 +745,8 @@ assert.equal(createHash('sha256').update(classicLF).digest('hex'), "c8ed05c18565
   // ★2026-12-28 有意演进重钉（actual 由守卫自身报出）：修复 exports.inject 漏声明 'sidebarRight' 导致 ctx.sidebarRight 恒为 undefined、点击事件链接只展开侧栏不打开页签；新增 damResolveSidebarRight 统一解析（ctx.sidebarRight → ctx.reflect.get → ctx.get）并加 openTab 失败告警。
 // 2026-12-29 提案审批面板（fix/root-cure-frontend，有意手写区演进）重钉：12f9fd06… → f0f6f5d3…。归因（可复算）：手写区新增 ProposalQueuePanel（约 220 行）、LogsTab 挂载 1 行、SettingsPage 新增 proposals 分区（sectionLabels + section(...) 共约 7 行），均在生成块之外；剥掉生成块后的 classicLF actual 由本守卫自报为 f0f6f5d38060f7cd07ea34b912fbdca0845edade8e6dc452e26cf247065214e8（生成器 build-iter5-skin 无 --force 运行 exit 0、--check SYNC-OK 同步派生副本仅 +5 行，重跑前后 classicLF actual 不变，证明手写区零额外混入）。判据意图不变（经典手写区不得无痕漂移）。
 // 2026-12-29 Lead 合并前后端后重钉 classicLF（12f9fd06 / f0f6f5d3 → ae4caae3…）：后端同步了手写区 snapshotInscription / snapshotSlimMaintain / snapshotWaterBody 铭文镜像、continueCardHint 并更新了自动接续提示文案（及 native-messages.js 生成源同步），全部位于生成块之外或经 build-iter5-skin（--check = SYNC-OK）正式派生；漂移值取自本守卫自身 actual，判据意图不变。
-assert.equal(createHash('sha256').update(classicLF).digest('hex'), "ae4caae3c7beda4f3964722e6a338bb75bfafdf057c0aba0dc4546dab88c447c",   'Reviewed native-reference entry (LF-normalized) baseline')
+// v3.4.11 发版版本标识（指纹行 client v3.4.11 fingerprint + CHANGELOG 字典 '3.4.11' zh/en 条目）重钉：classicLF 锁更新为守卫实测 actual（旧锁 ae4caae3… 作废）。生成区未手改，build-iter5-skin --check = SYNC-OK。
+assert.equal(createHash('sha256').update(classicLF).digest('hex'), "a3ef219da36680d292fcf1c835d28bf1bb838f68be893b1e814487c6ef7078aa",   'Reviewed native-reference entry (LF-normalized) baseline')
 // ★★R202 重钉（2026-11-11 · classic 刷新真机修复）：classicLF 1,552,810 → **1,552,897**（Δ **+87**），
 //   sha256 8a18539a… → **0c28c65a…**。MemoryTabBody 的 plan 分支补传 {nonce}，修复真实面板点击刷新不重取；维护文档正文覆盖共享 max-height:220px，随面板完整滚动。
 //   值取本套件自身 9-replace 管道 actual；生成区零触碰，build-iter5-skin --check = SYNC-OK。
