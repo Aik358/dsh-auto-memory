@@ -1,0 +1,27 @@
+.userMode{display:flex;align-items:center;gap:8px;padding:14px 0;font-size:15px}.userMode input{width:17px;height:17px;accent-color:#245bed}
+.scenario{display:flex;align-items:center;gap:10px;font-size:13px;margin-right:15px;color:#52647d}
+#scenario{border:1px solid #ccd9ed;border-radius:7px;font:inherit;padding:4px 10px;color:#194eae;background:#fff}
+aside .scroll [data-help],nav span,.window,.bar>span:not(.fill),#guide{display:none}
+.mailTabs{display:flex;gap:6px;margin-top:16px}.mailTabs button{font-size:14px}.mailTabs [aria-pressed=true]{color:#245bed;background:#edf4ff}
+.mail{border-bottom:1px solid #edf1f6;padding-block:5px}.mail .inboxRow{border:none;padding-bottom:6px}.inboxRow .dot{flex:none}.inboxRow small{color:#576884}.mail .ignore{font-size:12px;color:#5d708d;margin-left:15px}.emptyMail{color:#5d708d;padding-block:15px}
+@media(max-width:550px){.scenario{font-size:0;margin-right:3px;gap:0}#scenario{font-size:12px;max-width:119px;padding:5px 2px}#app,.heading small{display:none}.bar{gap:3px}.version{margin:0}.heading strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bar .version button{padding:5px 7px}}
+
+.quickNow{background:linear-gradient(115deg,#edf4ff,#f5f9ff);padding:15px 18px;border-radius:12px;color:#172b52;margin-top:10px}
+.quickNow strong{display:block;font-size:18px;margin-top:7px}
+.quickNow p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.quickNow p,.quickDay span{font-size:14px;line-height:1.55;color:#526887;margin:5px 0 10px}
+#inboxPanel .quickNow button{background:#245bed;color:white;padding:8px 14px;font-size:14px}
+#inboxPanel .quickDay{display:grid;text-align:left;width:100%;padding:12px 6px 0;font-size:14px}
+.quickDay span{overflow-wrap:anywhere}
+#inboxPanel .mailTabs{margin-top:4px;border-top:1px solid #e2eaf7;padding-top:10px}
+#inboxPanel{overscroll-behavior:contain}
+
+.bar #scenario{border:none;background:#eef1f5;gap:1px;padding:2px;max-width:none}
+.bar #scenario button{padding:5px 9px;font-size:13px;white-space:nowrap;color:#53647b}
+.bar #scenario [aria-pressed=true]{background:white;color:#245bed;box-shadow:0 1px 4px #152e5017}
+@media(max-width:550px){.bar #scenario button{padding:5px;font-size:12px}}
+
+@media(min-width:1100px){
+ .heading #list{width:auto;gap:6px;font-size:14px;padding-inline:10px}
+ .heading #list::after{content:"全部功能"}
+}

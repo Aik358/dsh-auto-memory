@@ -1,0 +1,6 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>白板看板</title>
+<style>/*BOARD_STYLE*/</style>
+<body><header><div id="title" class="line"></div><div class="toolbar"><div id="tabs"></div><div class="fill"></div><div class="filters"><input id="query" type="search" placeholder="搜索事件或来源" aria-label="搜索事件或来源"><div id="scope" class="switchPair" role="group" aria-label="筛选状态"><button value="all" aria-pressed="true">全部</button><button value="active">进行中</button><button value="blocked">有阻塞</button></div></div></div></header>
+<main><div id="summary" class="line"></div><div id="output"></div></main>
+<dialog aria-labelledby="recordTitle"><div class="line"><h2 id="recordTitle"></h2><span class="fill"></span><button data-do="close" aria-label="关闭">×</button></div><div id="recordList"></div></dialog>
+<script>/*BOARD_SCRIPT*/</script></body></html>

@@ -45,6 +45,7 @@ function bootFlavor(store) {
     'var DAM_SKIN_KEY = ' + JSON.stringify(KEY),
     'var DAM_SKIN_STYLE_KEY = ' + JSON.stringify(STYLE_KEY),
     'var DAM_SKIN_VARIANT_IDS = ["legacy","instrument","editorial","water"]',
+    source.slice(source.indexOf('    var damFrontendMode = (function () {'),source.indexOf('    function damSkinActive() {')),
     fnAt('    function damSkinActive() {'),
     fnAt('    function damSkinStyleGet() {'),
     "    function damSkinLegacy() { return damSkinStyleGet() === 'legacy' }",
@@ -109,12 +110,14 @@ console.log('PASS frozen block keeps its own 3.2.5 sheet (LEGACY_ITER5_CSS decla
 
 // ---- 5) 四档全矩阵（与用户「确保开关·显示同步」对齐）----
 const matrix = [
-  ['新款（出厂默认·未选过）', new Map(), 'legacy', 'LEGACYSHEET'],
+  ['新款（出厂默认·未选过）', new Map(), 'iter5', 'VARIANTSHEET'],
   ['仪器', new Map([[KEY, 'v4'], [STYLE_KEY, 'instrument']]), 'iter5', 'VARIANTSHEET'],
   ['编辑', new Map([[KEY, 'v4'], [STYLE_KEY, 'editorial']]), 'iter5', 'VARIANTSHEET'],
   ['活水', new Map([[KEY, 'v4'], [STYLE_KEY, 'water']]), 'iter5', 'VARIANTSHEET'],
-  ['新款（经典·3.2.5 基线）', new Map([[KEY, 'v4'], [STYLE_KEY, 'legacy']]), 'legacy', 'LEGACYSHEET'],
-  ['经典（宿主原生）', new Map([[KEY, 'classic']]), 'classic', 'LEGACYSHEET'],
+  ['历史基线偏好', new Map([[KEY, 'v4'], [STYLE_KEY, 'legacy']]), 'iter5', 'VARIANTSHEET'],
+  ['历史经典偏好', new Map([[KEY, 'classic']]), 'iter5', 'VARIANTSHEET'],
+  ['兼容基线', new Map([['dsh-auto-memory.frontend.v1','legacy']]), 'legacy', 'LEGACYSHEET'],
+  ['经典（宿主原生）', new Map([['dsh-auto-memory.frontend.v1', 'classic']]), 'classic', 'LEGACYSHEET'],
 ]
 for (const [label, store, wantFlavor, wantSheet] of matrix) {
   const f = bootFlavor(store).damSkinCssFlavor()
@@ -122,6 +125,6 @@ for (const [label, store, wantFlavor, wantSheet] of matrix) {
   assert.equal(pickShared(f), wantSheet, label + ': shared sheet must be ' + wantSheet)
   console.log('  ok - ' + label + ' → flavor=' + f + ' sheet=' + wantSheet)
 }
-console.log('PASS 6/6 skin × shared-sheet matrix (no combination yields an empty stylesheet)')
+console.log('PASS 8/8 skin × shared-sheet matrix (no combination yields an empty stylesheet)')
 
 console.log('== H1/H3-1 outer-surface skin dispatch: all assertions passed ==')

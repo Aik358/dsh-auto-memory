@@ -1,0 +1,95 @@
+/* A single content column, common field rails and one action area for both audiences. */
+body:is([data-page=preferences],[data-page=tuning]) main>.body:has(.nativePrefs){
+ display:block;flex:none;max-width:1160px;width:100%;min-width:0;margin:0 auto
+}
+body:is([data-page=preferences],[data-page=tuning]) main:not(:has(#directoryPage,#memoryTask)){
+ display:flex;flex-direction:column;scrollbar-gutter:auto
+}
+body:is([data-page=preferences],[data-page=tuning]) main:not(:has(#directoryPage,#memoryTask))>.body:has(.nativePrefs){
+ flex:1;min-height:0
+}
+.nativePrefs{max-width:none;margin:0;min-width:0;display:flex;flex-direction:column;height:100%}
+.prefScroll{overflow:auto;min-height:100px;scrollbar-gutter:stable;padding:3px}
+.nativePrefs .nativeActions>span{max-height:12dvh;overflow:auto}
+.nativePrefs :is(.nativeRow,.settingsBlock,.nativeActions)[hidden]{display:none}
+.nativePrefs .prefIndex{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--am-gap,16px);overflow:visible;padding:0}
+.nativePrefs .prefIndex section{padding:14px 18px 6px}
+.nativePrefs .prefIndex h2{font-size:16px;margin-bottom:5px}
+.nativePrefs .prefIndex button{grid-template-columns:20px minmax(0,1fr) auto 12px;gap:10px;padding:10px 3px;font-size:14px}
+.nativePrefs .prefIndex button>span:nth-child(2){overflow-wrap:anywhere}
+.nativePrefs .prefIndex .prefValue{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;text-align:right}
+.nativePrefs .prefIndex small{margin-top:2px}
+.nativePrefs .nativeTitle{gap:8px;margin:0 0 10px}
+.nativeTitle h2{font-size:18px;line-height:1.4;margin:0;outline-offset:2px}
+.nativeTitle .prefJump{margin-left:auto}
+.nativeTitle .resetSettings{font-size:13px;color:var(--sub)}
+.nativePrefs .resetSettings[hidden]{display:none}
+.nativePrefs :is(.prefJump,.prefBack,.prefFoot button){color:var(--blue);font-size:14px;padding:6px 9px;white-space:normal}
+.nativePrefs .prefBack{color:var(--sub);padding-left:1px}
+.nativeBody.panel{padding:0 clamp(14px,2.2cqw,26px);min-width:0;overflow:visible}
+.nativeBody .prefOutcome,.schemeLink,.prefFoot{
+ display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;color:var(--sub);font-size:14px;line-height:1.6;padding:12px 0
+}
+.nativeBody .prefOutcome{color:var(--text);border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.settingsBlock h3,.settingsBlock summary{font-size:15px;font-weight:600;margin:0;padding:15px 0 4px;color:var(--blue)}
+.settingsBlock+.settingsBlock,.settingsBlock>.schemeLink{border-top:1px solid var(--line)}
+.settingsBlock h3{color:var(--text)}
+.settingsBlock summary{padding-block:14px}
+.nativeBody .receipt{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line);font-size:13px;color:var(--sub)}
+.nativeBody .receipt button{margin-left:auto;color:var(--blue);font-size:14px}
+.settingsBlock .nativeRow{
+ display:grid;grid-template-columns:minmax(0,1.14fr) minmax(240px,1fr);align-items:center;
+ gap:12px 36px;padding:13px 0;min-width:0;font-size:var(--am-label,15px);scroll-margin:74px
+}
+.nativeRow .fieldText{min-width:0;overflow-wrap:anywhere;display:block;max-width:none}
+.fieldText small{font-family:inherit;font-size:13px;line-height:1.5;margin-top:4px;color:var(--sub)}
+.fieldText code{font:12px/1.4 Consolas,monospace;display:block;margin-top:4px;color:var(--sub)}
+.settingsBlock .nativeRow fieldset{justify-content:flex-end;gap:12px}
+.nativeRow .liveChoice{display:inline-block;font-size:12px;font-weight:400;margin-left:10px;color:var(--sub)}
+.nativeRow :is(input:not([type=checkbox]),textarea){font-variant-numeric:tabular-nums}
+.nativeRow input:is([type=text],[type=time]){width:min(100%,340px)}
+.nativeRow input[type=time]{max-width:156px}
+.nativeRow input[type=number]{width:108px;min-width:0}
+.nativeRow input[type=range]{flex:1 1 80px;max-width:280px;height:26px}
+.settingsBlock .nativeRow:has(.prefChecks){grid-template-columns:minmax(0,1fr);gap:4px}
+.nativeRow .prefChecks{column-gap:16px}
+.nativePrefs .prefChoices{max-width:100%;gap:2px}
+.nativePrefs .prefChoices button{padding:6px 9px}
+.nativePrefs .prefChoices button:disabled{cursor:default}
+.nativePrefs .checkItem{margin:0;min-height:28px;font-size:14px;cursor:pointer;font-weight:400}
+.nativePrefs .checkItem:has(:disabled),.nativePrefs [data-inactive]{opacity:.6}
+.nativePrefs .nativeRow.locatedSetting{background:var(--light);outline:1px solid var(--line);outline-offset:3px;border-radius:5px}
+.nativeRow.changed .fieldText b:after{content:' · 待保存';font-weight:400;font-size:12px;color:var(--blue)}
+.nativePrefs .nativeActions{
+ flex:none;margin:0;padding:10px 0;border:0;border-top:1px solid var(--line);
+ border-radius:0;background:var(--paper);box-shadow:0 -6px 0 var(--paper)
+}
+.nativePrefs .nativeActions>span{padding-inline:12px}
+.nativePrefs .nativeActions button{font-size:14px}
+.nativePrefs .nativeActions .primary{margin-right:12px}
+.nativePrefs .nativeRow .fieldError{color:var(--red,#b52538)}
+.nativePrefs [aria-invalid=true]{border-color:var(--red,#b52538)}
+.nativePrefs .prefFoot{justify-content:flex-end}
+@container(max-width:940px){
+ .nativePrefs .prefIndex button{grid-template-columns:20px minmax(0,1fr) 12px}
+ .nativePrefs .prefIndex .prefValue{display:none}
+ .settingsBlock .nativeRow:has(.prefChoices){grid-template-columns:1fr;gap:8px}
+ .settingsBlock .nativeRow:has(.prefChoices) fieldset{justify-content:flex-start}
+}
+@container(max-width:700px){
+ .nativePrefs .prefIndex{grid-template-columns:minmax(0,1fr)}
+ .settingsBlock .nativeRow{grid-template-columns:minmax(0,1fr);gap:6px}
+ .settingsBlock .nativeRow fieldset{justify-content:flex-start}
+ .settingsBlock .nativeRow:has([role=switch]){grid-template-columns:minmax(0,1fr) 44px}
+ .nativePrefs .prefChoices button{flex:1 1 auto}
+ .nativePrefs .nativeTitle{gap:4px 8px}
+ .nativePrefs .nativeActions{padding:8px;gap:6px}
+ .nativePrefs .nativeActions>span{padding:0}
+ .nativePrefs .nativeActions .primary{margin:0}
+}
+@media(max-height:620px){
+ .nativePrefs .prefIndex button,.settingsBlock .nativeRow{padding-block:9px}
+ .nativePrefs .prefIndex section{padding-top:10px}
+ .nativePrefs .nativeTitle{margin-bottom:6px}
+ .settingsBlock h3{padding-top:11px}
+}

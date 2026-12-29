@@ -1,0 +1,91 @@
+main:has(#memoryTask)>:is(header,.body,#noteTools){display:none!important}
+#memoryTask{container-type:inline-size;width:100%;min-width:0}
+#memoryTask .pagePath{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:16px}
+#memoryTask .pagePath button{padding-inline:0}
+#memoryTask h1{font-size:var(--am-title,20px);margin:0;outline:none}
+.taskArea{--space:clamp(16px,2.5cqi,28px);background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:var(--space);overflow-wrap:anywhere}
+.taskArea h2{font-size:19px;margin:0}
+.taskArea h3{font-size:17px;margin:6px 0 12px}
+.taskArea p{color:var(--sub);font-size:14px;line-height:1.7;margin:8px 0 16px}
+.taskArea small{font-size:13px;color:var(--sub);line-height:1.6}
+.taskFoot,.taskIntro{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.taskFoot{margin-top:16px}
+.taskFoot small,.taskIntro h2{margin-right:auto}
+.taskFoot [hidden]{display:none}
+.taskArea :is(.choiceGrid,.workspaceGrid,.writeGrid){display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.choiceGrid label,.workspaceGrid section,.writeInfo{border:1px solid var(--line);border-radius:11px;padding:18px;min-width:0}
+.choiceGrid label{cursor:pointer}
+.choiceGrid label:has(:checked){border-color:var(--blue);background:var(--tint)}
+.choiceGrid label span{display:flex;align-items:center;gap:10px;font-weight:600}
+.choiceGrid input{width:17px;height:17px;margin:0;accent-color:var(--blue)}
+.taskArea .workspaceGrid{margin-top:20px}
+.workspaceGrid strong{font-size:14px}
+.taskArea details{border-top:1px solid var(--line);font-size:14px}
+.taskArea summary{color:var(--blue);cursor:pointer;padding:12px 0}
+.taskArea .editor{min-width:0}
+.editor label{display:block;font-size:14px;font-weight:600}
+.editor label+label{margin-top:16px}
+.taskArea .editor :is(input,textarea){width:100%;display:block;min-width:0;margin-top:7px;padding:10px 12px;background:var(--paper);border:1px solid var(--line);border-radius:9px;font-size:15px;font-family:inherit;font-weight:400;color:var(--text)}
+.taskArea .editor textarea{height:clamp(130px,31dvh,370px);min-height:104px;line-height:1.7;resize:vertical}
+.writeInfo{background:var(--light);align-self:start}
+.writeInfo>small{display:block;margin-top:10px}
+@container(min-width:580px){
+ .taskArea .choiceGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container(min-width:700px){
+ .taskArea .writeGrid{grid-template-columns:minmax(0,1fr) clamp(225px,30%,350px);gap:var(--space)}
+}
+@container(min-width:820px){
+ .taskArea .workspaceGrid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+}
+@container(max-width:819px){
+ .workspaceGrid section{border:0;border-top:1px solid var(--line);padding:12px 0 0;border-radius:0}
+ .workspaceGrid details{border:0}
+ .workspaceGrid summary{padding:2px 0}
+}
+body[data-rail=compact] .taskArea{--space:16px}
+@media(max-height:540px){
+ #memoryTask .pagePath{margin-bottom:8px}
+ #memoryTask .taskArea{--space:12px}
+ .taskArea .editor textarea{height:clamp(104px,26dvh,140px)}
+ .taskArea .editor label+label,.taskArea .taskFoot{margin-top:9px}
+ .taskArea :is(.choiceGrid label,.writeInfo){padding:12px}
+ .taskArea p{margin:5px 0 9px}
+}
+
+#memoryTask[data-kind=append] .taskArea{max-width:800px;margin-inline:auto}
+#memoryTask[data-kind=append] .writeGrid{display:block}
+.writeLocation{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-bottom:16px}
+.writeLocation strong{font-size:16px;color:var(--text)}
+.writeLocation small{margin-left:auto}
+@media(max-height:540px){.writeLocation{margin-bottom:6px}}
+
+.navStudio{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,30%);gap:24px}
+.navEditRow{display:grid;grid-template-columns:22px 1fr 54px 34px 34px;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
+.navEditRow .bare{padding:5px;font-size:18px}
+.navEditRow svg,.navSample svg{color:var(--sub);width:18px;height:18px}
+.navSample{background:var(--light);padding:16px;border-radius:12px;align-self:start}
+.navSample strong{display:block;margin-bottom:10px}
+.navSample span{display:flex;gap:9px;align-items:center;padding:7px 0;font-size:14px}
+#memoryTask[data-kind=orderNav] .taskArea{max-width:940px;margin:auto}
+#memoryTask[data-kind=orderNav] .taskFoot{border-top:1px solid var(--line);margin:0;padding-top:12px;flex:none}
+@media(min-height:390px){
+ #memoryTask[data-kind=orderNav]{height:100%;display:flex;flex-direction:column}
+ #memoryTask[data-kind=orderNav] .taskArea{display:flex;flex-direction:column;width:100%;min-height:0;margin-block:0}
+ #memoryTask .navStudio{overflow:auto;scrollbar-gutter:stable;min-height:100px}
+ #memoryTask .navEditRow{scroll-margin-block:6px}
+}
+.eventWhen,.importCompare{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.eventWhen{margin-top:16px}
+.taskArea .eventWhen label+label{margin-top:0}
+.eventWhen label{min-width:0}
+.importLine{border-top:1px solid var(--line);padding:14px 0}
+.importLine h3{margin-right:auto}
+.importLine .taskIntro small{background:var(--tint);color:var(--blue);border-radius:6px;padding:4px 9px}
+.importCompare>div:only-child{grid-column:1/-1}
+@container(max-width:620px){
+ .navStudio,.importCompare{grid-template-columns:minmax(0,1fr);gap:6px}
+ .navSample{display:none}
+ .navEditRow{gap:3px;grid-template-columns:20px 1fr 48px 30px 30px}
+ .eventWhen{grid-template-columns:minmax(0,1fr);gap:12px}
+}

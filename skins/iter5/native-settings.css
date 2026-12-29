@@ -84,11 +84,6 @@
 /* ========== 账册纸表格：凹井容器 + 发丝行线 + 刻字表头 + 斑马纹 ========== */
 [data-iter5] .i5-storage-view .i5-storage-table-wrap{margin:14px 0;background:var(--i5-recess);border:1px solid var(--i5-line);border-radius:10px;box-shadow:inset 0 2px 6px color-mix(in srgb,var(--i5-blue) 5%,transparent);}
 [data-iter5] .i5-native-team .i5-native-team-table{background:var(--i5-recess);border:1px solid var(--i5-line);border-radius:10px;box-shadow:inset 0 2px 6px color-mix(in srgb,var(--i5-blue) 5%,transparent);}
-[data-iter5] :is(.i5-storage-view,.i5-native-team) .i5-storage-table{font-size:calc(14px * var(--dam-user-scale,1));}
-[data-iter5] :is(.i5-storage-view,.i5-native-team) .i5-storage-table th{background:transparent;font-size:calc(12px * var(--dam-user-scale,1));font-weight:600;letter-spacing:.14em;color:var(--i5-muted);border-bottom:1px solid var(--i5-line);}
-[data-iter5] :is(.i5-storage-view,.i5-native-team) .i5-storage-table td{border-bottom:1px solid var(--i5-hair);font-variant-numeric:tabular-nums;}
-[data-iter5] :is(.i5-storage-view,.i5-native-team) .i5-storage-table tbody tr:nth-child(even){background:color-mix(in srgb,var(--i5-face) 55%,transparent);}
-[data-iter5] :is(.i5-storage-view,.i5-native-team) .i5-storage-table tbody tr:last-child td{border-bottom:0;}
 [data-iter5] .i5-migration .i5-storage-table th:last-child,[data-iter5] .i5-migration .i5-storage-table td:last-child{text-align:right;}
 /* 迁移属于同一机箱，以分隔线组织导入导出。 */
 [data-iter5] .i5-storage-view .i5-migration>section{border:0;border-top:1px solid var(--i5-line);border-radius:0;background:transparent;box-shadow:none;padding:20px 0;}
@@ -97,21 +92,8 @@
 [data-iter5] .i5-dialog .i5-delete-target{background:var(--i5-recess);border:1px solid var(--i5-line);border-radius:10px;box-shadow:inset 0 2px 6px color-mix(in srgb,var(--i5-blue) 5%,transparent);}
 [data-iter5] .i5-dialog .i5-delete-target dt{font-size:calc(12px * var(--dam-user-scale,1));letter-spacing:.1em;color:var(--i5-muted);}
 /* 团队横幅 = 面板铭牌头；本组页面主操作键 = 实心 primary（去蓝渐变） */
-[data-iter5] .i5-native-team>.i5-native-team-banner{background:linear-gradient(180deg,var(--i5-face) 0%,color-mix(in srgb,var(--i5-face) 96%,var(--i5-bg)) 60%);border:1px solid var(--i5-line);border-radius:14px;box-shadow:var(--i5-shadow),inset 0 1px 0 color-mix(in srgb,var(--i5-face) 90%,transparent);padding:18px 22px;}
-[data-iter5] .i5-native-team-banner h2{font-family:var(--i5-font-display);letter-spacing:.01em;}
 [data-iter5] :is(.i5-native-team,.i5-storage-view) button.i5-primary{background:var(--i5-primary);color:var(--i5-on-accent);border-color:var(--i5-primary);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--i5-on-accent) 35%,transparent);}
 [data-iter5] :is(.i5-native-team,.i5-storage-view) button.i5-primary:not(:disabled):hover{background:color-mix(in srgb,var(--i5-primary) 90%,var(--i5-chan-deep));transform:none;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--i5-on-accent) 35%,transparent),0 4px 12px color-mix(in srgb,var(--i5-blue) 20%,transparent);}
-/* 技能筛选 chips = 实心选择钮（去渐变）；选中 = 实心 primary 白字 */
-[data-iter5] .i5-native-skills .i5-filter-chips button{border:1px solid var(--i5-bezel);border-radius:7px;background:var(--i5-face);color:var(--i5-secondary);padding:6px 12px;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--i5-face) 90%,transparent),0 1px 0 var(--i5-bezel-dark);}
-[data-iter5] .i5-native-skills .i5-filter-chips button:hover{background:color-mix(in srgb,var(--i5-soft) 55%,var(--i5-face));color:var(--i5-text);}
-[data-iter5] .i5-native-skills .i5-filter-chips button[aria-pressed=true]{background:var(--i5-primary);border-color:var(--i5-primary);color:var(--i5-on-accent);font-weight:600;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--i5-on-accent) 35%,transparent);}
-[data-iter5] .i5-native-skills .i5-native-skill-list{border-radius:10px;background:var(--i5-recess);border:1px solid var(--i5-line);box-shadow:inset 0 2px 6px color-mix(in srgb,var(--i5-blue) 6%,transparent);}
-[data-iter5] .i5-native-skill-list .i5-native-skill-row{border-bottom:1px solid var(--i5-hair);}
-[data-iter5] .i5-native-skill-list .i5-native-skill-row[aria-current=true]{background:var(--i5-soft);box-shadow:inset 2px 0 0 var(--i5-fill);}
-[data-iter5] .i5-native-skill-list .i5-native-skill-row[aria-current=true] strong{color:var(--i5-blue);font-weight:650;}
-/* 经典注入区 = 凹井仓；!important 字号压制保留在 native-operations.css，不动 */
-[data-iter5] .i5-native-skill-detail .i5-native-skill-actions{background:var(--i5-recess);border:1px solid var(--i5-line);border-radius:10px;box-shadow:inset 0 2px 6px color-mix(in srgb,var(--i5-blue) 5%,transparent);padding:12px 14px;}
-[data-iter5] .i5-native-skill-detail .i5-native-skill-actions [data-dam-card]{background:var(--i5-face);border:1px solid var(--i5-line);border-radius:8px;box-shadow:none;margin-bottom:12px;}
 /* ========== 统计页：三通道卡 = 迷你 LED 通道条（首页 i5-chan 语言缩小版）；工作页零入场动画 ========== */
 [data-iter5] .i5-native-stats *{animation:none!important;}
 [data-iter5] .i5-native-stats>.i5-native-stat-card{border-radius:14px;background:linear-gradient(180deg,var(--i5-face) 0%,color-mix(in srgb,var(--i5-face) 96%,var(--i5-bg)) 60%);box-shadow:var(--i5-shadow),inset 0 1px 0 color-mix(in srgb,var(--i5-face) 90%,transparent);}

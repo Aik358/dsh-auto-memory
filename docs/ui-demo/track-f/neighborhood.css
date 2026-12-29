@@ -1,0 +1,58 @@
+.mapPanel{--teal:#008878;--violet:#8555c8;container-type:inline-size}
+.dark .mapPanel{--teal:#55d7c4;--violet:#c4a1ff}
+.mapPanel .taskBar{margin:0;padding:9px 13px;border-bottom:1px solid var(--line);gap:6px}
+.mapPanel .taskBar button,.mapPanel select{padding:7px 10px;font-size:14px;min-height:34px}
+.mapPanel button:disabled{opacity:.4}
+.mapZoom{display:flex;align-items:center;border-radius:10px;background:var(--light)}
+.journey,.keyRow,.relationDetail{display:flex;align-items:center;gap:12px;padding:10px 20px;flex-wrap:wrap}
+.journey{font-size:14px;gap:8px;background:var(--light)}
+.journey button{font-size:14px;padding:0;color:var(--sub)}
+.journey i{color:var(--sub);font-style:normal}
+.journey small,.keyRow small{margin-left:auto;color:var(--sub)}
+.mapPanel .graph.explore{height:clamp(350px,calc(100dvh - 412px),790px);overflow:auto;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--blue) 7%,transparent),transparent 61%),radial-gradient(var(--line) .9px,transparent 1px) 0 0/19px 19px,var(--paper)}
+.focus .mapPanel .graph.explore{height:clamp(355px,calc(100dvh - 320px),900px)}
+.constellation{margin:auto;position:relative;top:max(0px,0%);isolation:isolate;max-width:none}
+.growth .wires{stroke-width:2.3;opacity:.8}
+.constellation.growth .point{border-radius:24px}
+.constellation.growth .point:not(.center)::before{content:'';width:8px;height:8px;background:var(--blue);border-radius:50%;position:absolute;left:-5px}
+.constellation.growth .point.shared::before{background:var(--teal)}
+.constellation.growth .point.near::before{background:var(--violet)}
+@container (max-width:420px){.constellation.growth .point.center small{display:none}}
+.wires{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--blue);stroke-width:1.65;opacity:.68}
+.wires .shared{stroke:var(--teal)}
+.wires .near{stroke:var(--violet);stroke-dasharray:4 5}
+.constellation button{position:absolute;transform:translate(-50%,-50%);white-space:nowrap}
+.constellation .point{background:var(--paper);color:var(--text);border:1px solid var(--line);text-align:left;padding:12px 16px;gap:10px;border-radius:15px;font-size:calc(16px * var(--pointScale));box-shadow:0 4px 14px #2136750b}
+.point svg{color:var(--blue);width:19px;height:19px}
+.point.shared svg{color:var(--teal)}.point.near svg{color:var(--violet)}
+.point small{display:block;font-size:.76em;color:var(--sub);margin-top:3px}
+.constellation .point:hover{border-color:var(--blue);box-shadow:0 4px 18px #225ad422}
+.constellation .center{color:white;background:var(--solid);border-color:transparent;box-shadow:0 0 0 7px var(--tint),0 8px 24px #2354b525;cursor:default;z-index:2}
+.constellation .center small,.constellation .center svg{color:white}
+.constellation .edgeTag{color:var(--blue);font-size:12px;background:var(--paper);border:1px solid var(--line);border-radius:30px;padding:4px 10px}
+.edgeTag.shared{color:var(--teal)}.edgeTag.near{color:var(--violet);border-style:dashed}
+.edgeTag:hover,.edgeTag[aria-pressed=true]{border-color:currentColor;box-shadow:0 0 0 3px var(--tint)}
+.keyRow{gap:15px;color:var(--sub);font-size:12px;padding-block:8px}
+.keyRow span:before{content:"";display:inline-block;vertical-align:middle;width:18px;border-top:2px solid var(--blue);margin-right:6px}
+.keyRow span:nth-child(2):before{border-color:var(--teal)}
+.keyRow span:nth-child(3):before{border-color:var(--violet);border-top-style:dashed}
+.relationDetail{border-top:1px solid var(--line);min-height:78px}
+.relationDetail p{font-size:14px;color:var(--sub);margin:2px 0}
+.relationDetail .grow{min-width:160px}
+@container (max-width:880px){
+ .constellation .point{padding:11px;font-size:14px;gap:6px}.point svg{display:none}
+ .constellation .edgeTag{padding:4px 6px;font-size:11px}
+}
+@container (max-width:649px){
+ .mapPanel .graph.explore,.focus .mapPanel .graph.explore{height:clamp(290px,calc(100dvh - 263px),430px)}
+ .relationDetail button{font-size:12px;padding:6px}
+ .mapPanel .mapZoom button{padding:4px}
+ .mapPanel .taskBar{justify-content:space-between}
+ .mapPanel .taskBar .grow{display:none}
+ .constellation .point:not(.center) small{display:none}
+ .constellation .point{font-size:13px;padding:10px 8px}
+ .mapPanel .taskBar{padding:7px;gap:4px}
+ .mapPanel .taskBar button,.mapPanel select{font-size:12px;padding:5px 7px}
+ .journey,.journey button{font-size:12px}.journey,.keyRow,.relationDetail{padding:9px 10px;gap:7px}
+ .keyRow small{display:none}.keyRow span:before{width:12px;margin-right:3px}
+}

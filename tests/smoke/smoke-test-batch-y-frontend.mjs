@@ -13,6 +13,7 @@ import vm from 'node:vm'
 const client = readFileSync(new URL('../../lib/client.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const frozen = readFileSync(new URL('../../skins/legacy/iter5-325.js.frozen', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const views = readFileSync(new URL('../../skins/iter5/views.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const hostReads = readFileSync(new URL('../../skins/iter5/host-reads.js', import.meta.url), 'utf8')
 const ui = readFileSync(new URL('../../skins/iter5/ui.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const panel = readFileSync(new URL('../../skins/iter5/native-panel.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -23,7 +24,7 @@ const cnt = (s, x) => s.split(x).length - 1
 /* ── A. 共享草稿设施（手写区，三面共用真源） ── */
 ok(cnt(client, 'var memoryNoteDrafts = Object.create(null)') === 1, 'A1 memoryNoteDrafts 唯一定义')
 ok(cnt(client, 'function memoryDraftIdentity()') === 1, 'A2 memoryDraftIdentity 唯一定义')
-ok(cnt(client, 'function submitMemoryOperation(kind, key, submitted, endpoint, payload)') === 1, 'A3 submitMemoryOperation 单出口')
+ok(cnt(client, 'function submitMemoryOperation(kind, key, submitted, endpoint, payload)') === 1, 'A3 兼容版 submitMemoryOperation 唯一定义')
 ok(cnt(client, 'function useMemoryOperation(kind, key, apply)') === 1 && (cnt(client, "useMemoryOperation('note'") + cnt(client, "useMemoryOperation('calendar'")) >= 6, 'A4 useMemoryOperation 定义 1（工厂层）+ 三面接线 ≥6 处')
 ok(cnt(client, 'function prepareSettingsPatch(patch)') === 1, 'A5 prepareSettingsPatch 唯一定义（保存唯一出口内归一化）')
 ok(cnt(client, 'function TeamSecretInput(props)') === 1, 'A6 TeamSecretInput 唯一定义（密钥不明文回显）')
@@ -80,14 +81,15 @@ const norm = (s) => s.split('\n').map((l) => l.replace(/^\s+/, '')).join('\n')
 const bodies = migBodies.map(norm)
 // frozen 版含额外注释行 ⇒ 仅比对可执行行
 const code = (s) => s.split('\n').filter((l) => l && !l.startsWith('//')).join('\n')
-ok(code(bodies[0]) === code(bodies[1]), 'B9 手写 StorageTab 与生成变体 migPickInto 逐字一致')
-ok(code(bodies[0]) === code(bodies[2]), 'B10 手写 StorageTab 与 legacy 生成块 migPickInto 逐字一致')
-ok(code(bodies[2]) === code(bodies[3]), 'B11 legacy 生成块与 frozen 源 migPickInto 逐字一致（镜像守恒）')
+ok(code(bodies[0]) === code(bodies[1]), 'B9 host and legacy picker logic match')
+ok(code(bodies[1]) === code(bodies[3]), 'B10 frozen and legacy pickers match')
+ok(hostReads.includes('pickDir: function () { return apiPost(API.pickDir,{}) }'), 'B11 host picker binding')
+ok(code(bodies[2]) === code(bodies[0]).replace('apiPost(API.pickDir, {})','iter5Ops.pickDir()'), 'B12 F picker changes only the transport')
 
 /* ── C. #212 前端字段接线（X2 服务端两字段必填） ── */
-ok(cnt(client, 'expectedNotesPath') >= 6, 'C1 client expectedNotesPath 接线 ≥6（手写 NotesTab + 三份 Iter5Note + 生成/frozen）')
+ok(cnt(client, 'sessionId:sid,expectedNotesPath:props.source') === 2, 'C1 两份生成的 Iter5Note 都传会话与笔记目标（经典版另见 C7）')
 ok(cnt(client, 'noteSessionId') >= 6, 'C2 client noteSessionId 快照注入 ≥6')
-ok(cnt(ui, 'noteSessionId') >= 2, 'C3 skins/iter5/ui.js 快照注入 noteSessionId')
+ok(hostReads.includes('noteSessionId: scope.sessionId') && ui.includes('sessionId: rowsData.data.noteSessionId'), 'C3 目录快照与记忆库笔记共用原会话')
 ok(panel.includes('sessionId: state && state.noteSessionId'), 'C4 native-panel 面板笔记挂载带 sessionId')
 ok(views.includes('expectedNotesPath:props.source'), 'C5 views.js Iter5Note 发 expectedNotesPath')
 ok(frozen.includes('expectedNotesPath:props.source'), 'C6 frozen Iter5Note 发 expectedNotesPath')
@@ -95,8 +97,8 @@ ok(client.includes("submitMemoryOperation('note',identity,draft,API.note,{conten
 
 /* ── D. 草稿作用域（#213 claim2） ── */
 ok(client.includes('var memoryNoteDrafts') && frozen.includes('memoryNoteDrafts'), 'D1 frozen 复用共享草稿表')
-ok(views.includes('iter5NoteDrafts = memoryNoteDrafts'), 'D2 变体 Iter5Note 复用共享草稿表')
-ok(views.includes('calendarKey=memoryDraftIdentity()'), 'D3 变体 Iter5Calendar 草稿作用域')
+ok(views.includes('iter5NoteDrafts = iter5Services.drafts.values.note') && hostReads.includes('note:memoryNoteDrafts'), 'D2 变体 Iter5Note 复用共享草稿表')
+ok(views.includes('calendarKey=iter5Identity()') && views.includes('identity=iter5Identity(),draftKey=identity'), 'D3 变体 Iter5Calendar 草稿作用域')
 ok(frozen.includes('calendarKey=memoryDraftIdentity()'), 'D4 frozen Iter5Calendar 草稿作用域')
 ok(cnt(client, "h(NotesTab,{key:memoryDraftIdentity()})") === 1, 'D5 经典 NotesTab 按身份重挂')
 ok(cnt(client, "h(CalendarTab,{key:memoryDraftIdentity()})") === 1, 'D6 经典 CalendarTab 按身份重挂')

@@ -116,7 +116,7 @@ const REQUIRED_SOURCE_FILES = [
   'lib/index.js', 'lib/client.js',
   'cordis.patch.yml', 'CHANGELOG.md',
   // 上游回流自检的调用目标：缺它 ⇒ 发布物自带断链（#256），属「源不能用」而非「产物没交」
-  'tools/run-smoke.mjs', 'tools/smoke-impact.mjs', 'tools/release.mjs', 'tools/build-iter5-skin.mjs',
+  'tools/run-smoke.mjs', 'tools/smoke-impact.mjs', 'tools/release.mjs', 'tools/build-iter5-skin.mjs', 'tools/iter5-appearance.mjs',
   'tools/reconcile-upstream.mjs',
 ]
 // Python 运行时四件套。判据用「按需」：python/ 里没有任何 .py 视为该树不含 Python 运行时（最小夹具），
@@ -344,7 +344,7 @@ if (existsSync(path.join(DEV, 'tools', 'lib'))) {
 //   即：皮肤源码进了包，**重新生成它的工具却没进** —— 与 appearance-scan 完全同型（发布物自相矛盾）。
 //   闸门安全性（已核对）：残留闸门 scanTargets 与凭据闸门 walk 面都不含 tools/，且 tools/ 不在
 //   transformFiles 里 ⇒ 本文件以原样入包；其内不写字面 `-pre.js` 引用，不会触发残留判断。
-for (const toolFile of 'build-iter5-skin.mjs'.split(',')) {
+for (const toolFile of 'build-iter5-skin.mjs,iter5-appearance.mjs'.split(',')) {
   const src = path.join(DEV, 'tools', toolFile)
   if (!existsSync(src)) { console.error('[release] ❌ tools/' + toolFile + ' 缺失 — 发布树将无法重新生成皮肤'); process.exit(1) }
   mkdirSync(path.join(REL, 'tools'), { recursive: true })
@@ -354,7 +354,7 @@ for (const toolFile of 'build-iter5-skin.mjs'.split(',')) {
 //   （**静默跳过**）—— 这正是本缺陷的成因：文件没被列入，构建照样「成功」。
 //   故此处**不信任清单**，直接核对**交付结果**：每个必需工具必须已落在 REL 里。
 //   判据从「源侧有没有」改为「产物侧有没有」—— 与 3.7 的调用点严格配套。
-const REQUIRED_RELEASE_TOOLS = ['run-smoke.mjs', 'smoke-impact.mjs', 'release.mjs', 'build-iter5-skin.mjs', 'reconcile-upstream.mjs', 'guard-tracked-imports.mjs']
+const REQUIRED_RELEASE_TOOLS = ['run-smoke.mjs', 'smoke-impact.mjs', 'release.mjs', 'build-iter5-skin.mjs', 'iter5-appearance.mjs', 'reconcile-upstream.mjs', 'guard-tracked-imports.mjs']
 // Minimal release fixtures can omit the EV4 suites. A release that ships them needs the generator.
 if (existsSync(path.join(REL, 'tests/smoke/smoke-test-v4-ev4-marker-guard.mjs'))) {
   REQUIRED_RELEASE_TOOLS.push('gen-ev4-blocks.mjs')

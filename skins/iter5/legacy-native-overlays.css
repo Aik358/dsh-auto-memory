@@ -106,3 +106,6 @@ body:has([data-native-continuation]) aside.i5-native-notice[data-native-dialog=w
 [data-iter5] .i5-workspaces-view .i5-map-card>.i5-section-heading{padding:16px 16px 0;}
 [data-iter5] .i5-workspaces-view .i5-map-card>.i5-map-legend{padding:12px 16px;}
 [data-iter5] .i5-workspaces-view .i5-map-detail{border-left:0;border-top:1px solid var(--i5-line);padding:20px 0 0;}
+
+/* The frozen bundle keeps its original markup. Compatibility is startup-only. */
+[data-dam-skin-v4-root] [data-dam-skin-v4-exit] { display: none !important; }

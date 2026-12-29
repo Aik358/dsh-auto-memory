@@ -1,0 +1,27 @@
+const fs=require('fs')
+process.chdir(__dirname)
+const read=f=>fs.readFileSync(f,'utf8').replace(/^\uFEFF/,'').replace(/\r\n/g,'\n')
+const html=read('F-suite.html'),i=html.indexOf('const source={')+13,j=html.indexOf('};\n',i)+1
+const src=JSON.parse(html.slice(i,j))
+let f=src.fresh
+function sub(a,b){if(!f.includes(a))throw Error(a);f=f.replace(a,()=>b)}
+sub('</head>','<style>'+read('focus.css')+'</style></head>')
+sub('if(k==="graph" && available(k))return parent.openGraph();','')
+sub('function enhance(){','function enhance(){if(focused())return;')
+sub('const moreCommands=',read('focus.js')+'\nconst moreCommands=')
+sub("['advanced','详细设置','高级配置","['dev','开发者工具','详细设置 冷却 预算 索引 诊断 高级配置")
+sub("$('.hostContent h2').insertAdjacentHTML('afterend',btn('advanced','详细设置与配置搜索','advanced'))","$('.hostContent').insertAdjacentHTML('beforeend',btn('dev','开发者工具','advanced','bare devLink'))")
+sub('function extendedAction(a,k){','function extendedAction(a,k){if(special(a,k))return true;')
+sub("if (page === 'handoff') {","if(page==='home'){landing();return} if (page === 'handoff') {")
+sub("function openDoc(i) {","function openDoc(i) { if(page==='graph'){saveMap();fromMap=true}else fromMap=false;")
+sub("function go(k) {","function go(k) { fromMap=false; if(k==='graph'&&page!=='graph')homeY=main.scrollTop;")
+sub("case 'continue':","case 'continue': fromMap=false;")
+sub("btn('reflect','一键反思')","''")
+sub("library: '记忆管理'","library: '记忆浏览'")
+sub("graph: '工作区关系'","graph: '记忆关系'")
+
+sub('function settings(target) {','function settings(target) { draft=[...tuning];')
+sub('const previous = {enabled, packOrder','const oldTune=tuning;tuning=[...draft];const previous = {enabled, packOrder')
+sub('enabled = previous.enabled;', 'tuning=oldTune;enabled = previous.enabled;')
+src.fresh=f.replaceAll('记忆管理','记忆浏览')
+fs.writeFileSync('F-focus.html',html.slice(0,i)+JSON.stringify(src).replace(/</g,'\\u003c')+html.slice(j))
