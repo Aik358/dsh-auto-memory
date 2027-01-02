@@ -846,7 +846,9 @@ ok(damNoMixedEol(SRC), 'E2 纯 CRLF')
 // 2026-12-28 round3 C 重钉：只接 debugInfo 的 opt-in 只读主快照统计与安全忽略标记，不改投递内容。
 //   LF-normalized index.js：sha16 C71366186C99A47D -> B9BBF81125C89212；长度 1742461 -> 1743362（Δ +901）。
 // 2026-12-29 root-cure backend：sha16/length actual 以本次 proposal backend/notice、22-tool schema、footer/prompt guidance 与 CR-10 wiring 有意变更重钉；导出/路由关系式保持不变。
-eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), '386ABE87FFB5A7B5', '2026-12-29 root-cure backend re-stamp: intentional proposal/schema/footer/prompt/CR-10 changes; exports 43 and routes 89 unchanged')
+// 重钉：memoryToolSet lite 提示词条件化（PR #630）—— lite 下所有模型可见文案不再引导未注册工具；
+//   386ABE87FFB5A7B5 -> 8C1E6794D5EF2C8A（长度 1767228 -> 1776908，Δ +9680；本套件自身 IX 口径复算）。
+eq(createHash('sha256').update(IX).digest('hex').slice(0, 16).toUpperCase(), 'A20B886C611C0061', '2027-01-02 PR #630 lite prompt conditionalization + E2 honest ack wording re-stamp; exports/routes unchanged')
 // 2026-12-27 P1 consolidate 提案审批闭环接线重钉：E42A8CCF6030438D -> D06AC32F5F17969C（长度 1782929 -> 1800221）。归因：userPts 非 legacy 落 proposal-queue、memory_rules 增 proposals/approve/reject、consolidateMemory 拼事件库检查点增量材料、DEFAULT_CONFIG 补 5 个召回/生命周期默认键。
 // ★★2026-10-25 E3c（Lead 二次裁决：**删掉 E3b**）：
 //
@@ -1117,7 +1119,7 @@ const R153_CHARS = 1635484  // ★B3-CA-AD1：旧锁过期，按本套件LF归�
 // V2 更新（2026-12-26）：原长度 1782115，现更新为 1869318（Memory V2 主控 + 接续三档合入后 LF 归一化实测长度，与上方 sha16 同源同批）。
 // ★2026-12-28 round3 C 重钉：debugInfo 仅在 memoryDeliveryDiagnostics=true 时读取 Session append 计数；主快照链不变。
 //   本套件 IX 复算：1742461 -> 1743362（Δ +901），sha16=CE01100E8D0976C8；含 dormant-field 兼容说明，导出/工具/路由锁保持原值。
-const BASELINE_DEBT_R153_CHARS = 1767228 // 2026-12-29 root-cure backend 重钉：proposal routes/notice, schema fields, footer/prompt corrections, CR-10 backend wiring（按 E3c actual）
+const BASELINE_DEBT_R153_CHARS = 1777056 // 重钉：memoryToolSet lite 提示词条件化（PR #630）+ E2 诚实 ack 文案（按 E3c actual，本套件 IX 口径复算 1776908 -> 1777056）
 eq(IX.length, BASELINE_DEBT_R153_CHARS,
   'E3c ★实际长度必须等于登记长度（防「锁定了一个陈旧读数」）：实际 ' + IX.length + ' 应 = ' + BASELINE_DEBT_R153_CHARS)
 // ★2026-10-08 R1 重钉（R87 → R88）：lib/index.js **有意演进** —— R1 收口修 issue #174：
