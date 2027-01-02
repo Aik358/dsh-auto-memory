@@ -26,6 +26,28 @@
     "!lib/*.*.*"
   ],
   "dsh": {
+    "dataDirsVersion": 2,
+    "dataDirs": [
+      {
+        "id": "auto-memory-user",
+        "root": "dshHome",
+        "path": "memory",
+        "role": "config",
+        "label": {
+          "zh": "自动记忆数据",
+          "en": "Auto Memory data"
+        },
+        "exclude": [
+          "*.lock",
+          "*.tmp",
+          "*.tmp-*",
+          "*.bak",
+          "*.bak-*",
+          "models",
+          "cache"
+        ]
+      }
+    ],
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
