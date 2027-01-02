@@ -50,5 +50,17 @@ await engine.withAgent(b, async () => {
   await engine.refresh(b)
   T.eq(engine.state.recentLogs, [], '另一会话的空工作区不继承日志')
 })
+
+const c = session('c')
+await engine.withAgent(c, async () => {
+  engine.config.inboxVisibilityMode = 'A'
+  const p = await engine.resolvePaths(c)
+  mkdirSync(p.projectDir, { recursive: true })
+  writeFileSync(p.logPath, 'LOG_ON_DISK')
+  await engine.refreshEventStatePre(c)
+  T.eq(engine.state._baseRecentLogsPre, [], '单独刷新事件时尚未读取已有的磁盘日志')
+  await engine.refresh(c)
+  T.eq(engine.state.recentLogs.map(row => row.text.trim()), ['LOG_ON_DISK'], '首次完整刷新用磁盘日志替换空快照')
+})
 await engine.withAgent(a, () => T.eq(engine.state.recentLogs[0]?.text, 'LOG_NEXT', '原会话保留自己的日志'))
 T.done()
