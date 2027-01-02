@@ -619,9 +619,10 @@ function legacyHost(client, frozen, initialConfig) {
     removeItem: key => values.delete(key),
     get length() { return values.size },
   }
+  const queriedIds = []
   const document = {
     documentElement: { getAttribute: () => '', style: { setProperty() {} }, classList: { contains: () => false } },
-    querySelector: () => null, getElementById: () => null, addEventListener() {}, removeEventListener() {},
+    querySelector: () => null, getElementById: id => { queriedIds.push(String(id)); return null }, addEventListener() {}, removeEventListener() {},
   }
   let exposed
   const legacySetKeys = []
@@ -735,6 +736,7 @@ ${traceSet(frozen)}
   }
   return {
     posts,
+    queriedIds,
     legacySetKeys,
     managedKeys,
     config: () => structuredClone(config),
@@ -1785,6 +1787,83 @@ async function exerciseRunTierSetting(client, face) {
     'saveConfigPatch({ deliveryPolicy: { runTierInjectEnabled: enabled } })')
   await assert.rejects(exerciseRunTierSetting(mutant, 'v4'), /save sends only the top-level switch/)
   check(true, '26 unattended delivery is independently saved, reloaded and retried from every settings face; a nested-policy write is rejected')
+}
+
+
+// 27. Issue #621: the Approvals (proposals) section must be reachable on every settings face — it used to be
+//     rendered with hidden=true (not in any group) and the nav click switched no group plus scrolled to a stale id.
+{
+  const approvalsLabel = 'Approvals'
+  const isApprovalsSection = node => Object.hasOwn(node.props, 'data-dam-settings-group') && (String(node.props.id || '').endsWith('-section-proposals') || node.props.id === 'dam-settings-proposals')
+  const isProposalsId = node => node.type === 'section' && node.props.id === 'dam-settings-proposals'
+  function approvalsNavButton(tree) {
+    const nav = nodes(tree, node => node.props && node.props['data-dam-settings-nav'] !== undefined)[0]
+    return nav ? buttonFor(nav, node => textOf(node).trim() === approvalsLabel) : null
+  }
+  function approvalsSection(tree, predicate = isApprovalsSection) {
+    const all = nodes(tree, predicate)
+    return all[0] || null
+  }
+  function hasProposalPanel(section) {
+    return nodes(section, node => typeof node.type === 'function' && node.type.name === 'ProposalQueuePanel').length === 1
+  }
+  function visibleApprovals(tree) {
+    const visible = visibleNodes(tree, isApprovalsSection)
+    return visible.length === 1 && hasProposalPanel(visible[0])
+      && (visible[0].props.id === 'dam-settings-proposals'
+        ? true : visible[0].props.hidden === false)
+  }
+  for (const face of ['classic', 'v4', 'frozen', 'embedded']) {
+    const host = legacyHost(clientSource, frozenSource)
+    let tree = await host.mount(face)
+    const section = approvalsSection(tree, face === 'classic' ? isProposalsId : isApprovalsSection)
+    assert(section, face + ': proposals section element exists')
+    if (face === 'classic') {
+      assert(!Object.hasOwn(section.props, 'hidden') || section.props.hidden === false, face + ': classic proposals section is visible (flat layout)')
+    } else {
+      assert.equal(section.props.hidden, false, face + ': proposals section is NOT hidden in its memory group at mount')
+      tree = host.selectGroup(face, tree, 'engine')
+      assert.equal(approvalsSection(tree).props.hidden, true, face + ': proposals hidden while another group is selected')
+    }
+    const navButton = approvalsNavButton(tree)
+    assert(navButton, face + ': Approvals nav button exists')
+    navButton.props.onClick()
+    tree = host.render(face)
+    if (face !== 'classic') {
+      const tabSet = nodes(tree, node => typeof node.type === 'function' && node.type.name === 'Iter5Tabs')[0]
+      const selected = tabSet ? tabSet.props.value : '<no tabs>'
+      assert.equal(selected, 'memory', face + ': Approvals nav click switches to the memory group (value=' + selected + ')')
+    }
+    assert(visibleApprovals(tree), face + ': Approvals section becomes visible after its nav button is clicked')
+    const active = nodes(tree, node => node.type === 'button' && textOf(node).trim() === approvalsLabel)[0]
+    assert(active && active.props['data-active'] === 'true', face + ': Approvals nav button is marked active')
+    await new Promise(resolve => setTimeout(resolve, 5))
+    if (face !== 'classic') {
+      assert(host.queriedIds.some(id => /-section-proposals$/.test(id)), face + ': jumpToSection scrolls to the real instance-scoped section id')
+    }
+  }
+  // Mutant 1: drop proposals from the memory group table in v4 — visibility check must fail.
+  {
+    const [mutClient, mutFrozen] = editFace('v4', source => replaceOnce(source,
+      "memory: ['proposals', 'window', 'capacity', 'skills']", "memory: ['window', 'capacity', 'skills']"))
+    const host = legacyHost(mutClient, mutFrozen)
+    let tree = await host.mount('v4')
+    const rejected = approvalsSection(tree).props.hidden !== false
+    assert(rejected, 'department guard: mutant missing proposals from its group must be detected')
+  }
+  // Mutant 2: drop the group switch from jumpToSection — clicking Approvals from another group must fail.
+  {
+    const [mutClient, mutFrozen] = editFace('v4', source => replaceOnce(source,
+      "        if (group && typeof i5Group !== 'undefined') i5Group[1](group)\n", ''))
+    const host = legacyHost(mutClient, mutFrozen)
+    let tree = await host.mount('v4')
+    tree = host.selectGroup('v4', tree, 'engine')
+    const nav = approvalsNavButton(tree)
+    nav.props.onClick()
+    tree = host.render('v4')
+    assert(!visibleApprovals(tree), 'negative mutant: without the group switch, proposals stays invisible from engine group')
+  }
+  check(true, '27 issue #621 Approvals section is reachable from the settings nav on classic/v4/frozen/embedded and both regressions are caught')
 }
 
 console.log('Delivery settings UI guards: ' + pass + ' PASS / ' + fail + ' FAIL')

@@ -218,7 +218,7 @@ settings = replaceOnce(settings, '      var tickPair = useTick()', `      var ti
       var i5Initialized = useRef(false), i5AppliedRead = useRef(0)
       var i5Identity = iter5Identity()
       var i5DraftKey = i5Identity + '|' + (props && props.draftScope || 'workbench')
-      var i5GroupsDef = { engine: ['engine'], memory: ['window', 'capacity', 'skills'], appearance: ['store', 'look', 'skin'], behavior: ['policy', 'handoff', 'auto', 'team', 'about'] }
+      var i5GroupsDef = { engine: ['engine'], memory: ['proposals', 'window', 'capacity', 'skills'], appearance: ['store', 'look', 'skin'], behavior: ['policy', 'handoff', 'auto', 'team', 'about'] }
       useEffect(function () {
         i5Alive.current = true
         function before(e) { if (!Object.keys(i5Draft.current).length) return; e.preventDefault(); e.returnValue = '' }
@@ -396,6 +396,7 @@ settings = replaceOnce(settings,
         var subs = {}
         return h('section', { id: 'dam-settings-' + key, 'data-dam-settings-group': '', hidden: hidden }, h('h3', { className: 'i5-card-title' }, h('span', { className: 'i5-badge', 'data-hue': key === 'skills' ? 'green' : key === 'handoff' ? 'cyan' : key === 'auto' ? 'orange' : 'blue' }, h(Iter5Icon, { name: icons[key] || 'settings' })), h('span', { className: 'i5-card-title-txt' }, title, subs[key] ? h('span', { className: 'i5-card-sub' }, subs[key]) : null)), content)
       }`)
+settings = replaceOnce(settings, "      function jumpToSection(key) {\n        setSettingsSection(key)\n        try { var el = document.getElementById('dam-settings-' + key); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }) } catch (e) {}\n      }", "      function jumpToSection(key) {\n        var group = Object.keys(i5GroupsDef).find(function (name) { return i5GroupsDef[name].indexOf(key) >= 0 })\n        if (group && typeof i5Group !== 'undefined') i5Group[1](group)\n        setSettingsSection(key)\n        setTimeout(function () {\n          try {\n            var el = document.getElementById(i5SettingsId + '-section-' + key) || document.getElementById('dam-settings-' + key)\n            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })\n          } catch (e) {}\n        }, 0)\n      }")
 settings = replaceOnce(settings, "      return h('div', { 'data-dam-settings': '', ref: settingsSearchRoot },", `      return h('div', { 'data-dam-settings': '', ref: settingsSearchRoot, 'data-i5-dirty': dirty ? 'true' : 'false' },
         h(Iter5Tabs, { id: 'i5-settings', label: L('设置分组', 'Settings groups'), value: i5Group[0], onChange: i5Group[1], items: [['engine', L('引擎', 'Engine')], ['memory', L('记忆', 'Memory')], ['appearance', L('外观与目录', 'Appearance & paths')], ['behavior', L('行为与维护', 'Behavior & maintenance')]].map(function (r) { return [r[0], r[1], Object.keys(i5Groups.current).some(function (k) { return i5Groups.current[k] === r[0] })] }) }),`)
 settings = replaceOnce(settings, "h('div', { 'data-dam-settings-content': '' },", "h('div', { 'data-dam-settings-content': '', role: 'tabpanel', id: 'i5-settings-panel', 'aria-labelledby': 'i5-settings-tab-' + i5Group[0] }, iter5SettingsIntro(i5Group[0]),")
