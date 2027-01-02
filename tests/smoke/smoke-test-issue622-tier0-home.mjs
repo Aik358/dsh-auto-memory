@@ -13,6 +13,7 @@ if (resolve(homedir()) !== resolve(profile.home)) throw new Error('未隔离用�
 const fallback = join(profile.home, '.dsh')
 const a = T.tmpdir()
 const b = T.tmpdir()
+// #622 只验证台账随 DSH_HOME 隔离。这里的 userDir() 不读取自定义 userMemoryDir 配置。
 const file = root => join(root, 'memory', 'tier0-usage.json')
 const item = { id: 'mem_' + 'a'.repeat(32), title: 'sample' }
 const entry = root => existsSync(file(root))
