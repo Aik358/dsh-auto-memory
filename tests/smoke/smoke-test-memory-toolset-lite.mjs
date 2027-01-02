@@ -157,10 +157,10 @@ try {
   //   只去掉 memory_upgrade ack 死胡同句。
   engineL.state.upgradeState = { phase: 'done', notified: false, summary: '整理了 3 条' }
   const dynDone = String(engineL.renderMemoryDynamic({}) || '')
-  ok(dynDone.includes('[★记忆整理完成]') && dynDone.includes('请向用户汇报成果') && dynDone.includes('整理了 3 条') && !dynDone.includes('memory_upgrade'), 'LITE-26 lite done 提醒保留汇报纪律与摘要，去掉 memory_upgrade ack 句')
+  ok(dynDone.includes('[★记忆整理完成]') && dynDone.includes('请向用户汇报成果') && dynDone.includes('整理了 3 条') && !dynDone.includes('memory_upgrade') && dynDone.includes('lite 工具集无 ack 入口'), 'LITE-26 lite done 提醒保留汇报纪律与摘要，ack 句为诚实说明（无 ack 入口，提醒会重复）')
   engineL.state.upgradeState = { phase: 'failed', notified: false, error: 'x' }
   const dynFailed = String(engineL.renderMemoryDynamic({}) || '')
-  ok(dynFailed.includes('[★记忆整理失败]') && dynFailed.includes('请告知用户') && !dynFailed.includes('memory_upgrade'), 'LITE-27 lite failed 提醒保留汇报纪律，去掉 memory_upgrade ack 句')
+  ok(dynFailed.includes('[★记忆整理失败]') && dynFailed.includes('请告知用户') && !dynFailed.includes('memory_upgrade') && dynFailed.includes('lite 工具集无 ack 入口') && !dynFailed.includes('可重新 start') && dynFailed.includes('可在记忆整理向导中重新发起'), 'LITE-27 lite failed 提醒保留汇报纪律，去掉 start/ack 隐藏工具词，给出向导内重发起路径')
   engineL.state.upgradeState = null
 
   // ⑤ memory_recall scope=archive 空文案 —— **源码级**：engine.recall 内部用动态
@@ -189,6 +189,8 @@ try {
     return true
   }).length
   ok(adaptCallLines === 6, 'LITE-29e 源码级：liteAdaptPromptLayerTextPre 调用点精确 6 处（去注释/定义后）', 'n=' + adaptCallLines)
+  // ★终审：done/failed lite 诚实句与默认 ack 原文双分支都在（源码级）
+  ok(srcLite.split('lite 工具集无 ack 入口，本提醒会重复出现；如需关闭，切回 full 工具集（重启生效）后 ack。').length - 1 === 2 && srcLite.includes('汇报后调用 memory_upgrade({ action: "ack" }) 关闭本提醒。') && srcLite.includes("'可重新 start'"), 'LITE-33 源码级：done/failed lite 诚实句×2 + 默认 ack/start 原文都在')
   // ★评审 C：memory_procedure（注册工具）失败文案 lite/默认双分支
   ok(srcLite.includes('lite 工具集下无浏览入口，请向用户确认后直接指定 procedureId。') && srcLite.includes('可先用 memory_procedure_list 查 id。') && srcLite.includes('可先用 memory_procedure_list 浏览现有条目。'), 'LITE-29f 源码级：memory_procedure 失败文案 lite/默认双分支都在')
   // ★评审 F：unit-delivery READ_POINTER lite 化（源码级双分支 + 注册循环调用点）
@@ -251,6 +253,26 @@ try {
   let dynMut = ''
   try { dynMut = String(engineM.renderMemoryDynamic({}) || '') } catch (e) { dynMut = 'THREW: ' + (e && e.message) }
   ok(hasHidden(dynMut).length > 0, 'LITE-31 变异敏感：改坏后 lite 动态注入重现 memory_procedure_list 引导（LITE-23 必红）', hasHidden(dynMut).slice(0, 3).join(',') || dynMut.slice(0, 60))
+
+  // ★终审变异敏感：隔离副本里删掉 done 段 lite 诚实句 ⇒ LITE-26 正向断言必红
+  await fs.writeFile(cfgPath, JSON.stringify({ memoryToolSet: 'lite' }))
+  const ackSentence = 'lite 工具集无 ack 入口，本提醒会重复出现；如需关闭，切回 full 工具集（重启生效）后 ack。'
+  assert.notEqual(srcLite.includes(ackSentence), false, 'E2 变异锚点存在')
+  const mutSrc2 = srcLite.replace(ackSentence, '')
+  assert.notEqual(mutSrc2, srcLite, 'E2 mutation did not apply')
+  const mutPath2 = path.join(root, 'index.mutant-e2.js')
+  await fs.writeFile(mutPath2, mutSrc2)
+  process.env.DAM_STATE_ENGINE_SOURCE = mutPath2
+  let seMut2
+  try {
+    seMut2 = await import(pathToFileURL(path.join(here, '..', 'lib', 'state-engine.mjs')).href + '?mut-e2')
+  } finally { delete process.env.DAM_STATE_ENGINE_SOURCE }
+  seMut2.apply(fakeCtx([]), {})
+  const engineM2 = seMut2.getTestEngine()
+  engineM2.state.upgradeState = { phase: 'done', notified: false, summary: 's' }
+  let dynMut2 = ''
+  try { dynMut2 = String(engineM2.renderMemoryDynamic({}) || '') } catch (e) { dynMut2 = 'THREW: ' + (e && e.message) }
+  ok(dynMut2.includes('[★记忆整理完成]') && !dynMut2.includes('lite 工具集无 ack 入口'), 'LITE-32 变异敏感：删掉 done 段 lite 诚实句后 LITE-26 正向断言变红', dynMut2.slice(0, 50))
 
   console.log(`[memory-toolset-lite] ALL ${passed} PASSED`)
 } finally {
